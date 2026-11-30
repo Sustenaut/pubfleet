@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.2.2 is released as v0.2.2 from commit 1cc52d773c227089a0d5a7411a6b147ae8e5d0a0.",
+      "content": "pubfleet 0.3.0 is released as v0.3.0 from commit dc9dd3baf731047273740fed4c8ea45ba1eb7764.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.2.2",
+            "0.3.0",
             "pubfleet --version",
-            "pubfleet 0.2.2",
-            "v0.2.2",
-            "1cc52d773c227089a0d5a7411a6b147ae8e5d0a0"
+            "pubfleet 0.3.0",
+            "v0.3.0",
+            "dc9dd3baf731047273740fed4c8ea45ba1eb7764"
           ]
         ]
       },
-      "scope": "the published release v0.2.2 of pubfleet",
+      "scope": "the published release v0.3.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "1cc52d773c227089a0d5a7411a6b147ae8e5d0a0"
+          "revision": "dc9dd3baf731047273740fed4c8ea45ba1eb7764"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.2.2 was released on 2026-11-25 from commit 1cc52d773c227089a0d5a7411a6b147ae8e5d0a0 with these changes.",
+      "content": "pubfleet 0.3.0 was released on 2026-11-30 from commit dc9dd3baf731047273740fed4c8ea45ba1eb7764 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,40 +57,36 @@
         ],
         "rows": [
           [
-            "internal",
-            "The suite's scenarios are Given/When/Then on pubtest's steps"
+            "changed",
+            "nightly.yml takes the nightly app's client id: the secret client-id, or run by hand the variable NIGHTLY_APP_CLIENT_ID, in place of app-id and NIGHTLY_APP_ID, and passes it to actions/create-github-app-token as client-id; a caller renames its app-id secret to client-id and passes the client id"
+          ],
+          [
+            "changed",
+            "pubfleet takes everything it uses of pubrules from pubrules.api, the surface pubrules holds steady, and needs pubrules 0.50.1 or later; tests/features/pubrules.feature fails on any import of pubrules from elsewhere"
           ],
           [
             "added",
-            "pubfleet owns a state file's SLA block (version 1, chained transformers): tiers named once, each with deadline_seconds and maybe heartbeat_seconds, misses (at least 2) and uptime_minutes, and each service's senders' and address's tiers; pubfleet sla --derive prints each sender's absence window (misses × heartbeat + 180 s), each address's uptime check (half the tier's minutes, three regions, alarm on two failing twice) and the derived variables as JSON, and sla --budget counts them against Cloud Monitoring's free tiers"
+            "pubfleet cycles reads every listed repository's pyproject.toml, Cargo.toml, package.json, release.json and test requirements through the board's github connector and fails on a dependency cycle among them, test time included; pubrules' managed toolchain line and workflow pins are not edges, and a locked package nothing declared needs is reported as undeclared. The reusable nightly.yml runs it in a cycles job on every repository its repos input names, with the nightly app's token for the owner, contents read only"
           ],
           [
-            "added",
-            "pubfleet variables gives each service the CALL_LOG_DEADLINE_SECONDS (and while observability judges silence its OBSERVABILITY_SENDERS; never CALL_LOG_HEARTBEAT_SECONDS, the call log's file heartbeat, which stays the state's) its SLA block derives, leaving one alone while undeclared; pubfleet state --check refuses an unsound SLA block, one past a free tier, and a variable set beside it"
-          ],
-          [
-            "added",
-            "pubfleet derives each service's CALL_LOG_METRIC_SECONDS from its SLA block: the tightest heartbeat_seconds of its senders that have one, the interval of integrations' heartbeat metric"
-          ],
-          [
-            "added",
-            "pubfleet variables reads a repository's variables block of version 2 (pubrules 0.49.1, now the floor): a state value equal to a name's default is satisfied with GitHub holding nothing or an empty value, and said as information only, never a failure; an empty variable counts as unset"
+            "changed",
+            "The nightly installs pubrules' latest release, its wheel checked against GitHub's sha256, when pubfleet pubrules-api --check finds its pubrules.api has the names and shapes pubfleet was tested on (src/pubfleet/pubrules-api.txt), and otherwise the pubrules pubfleet's lock pins, with a warning; a pubrules release no longer waits for a pubfleet release to reach governed repositories"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.2.2 of pubfleet",
+      "scope": "the published release v0.3.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "1cc52d773c227089a0d5a7411a6b147ae8e5d0a0"
+          "revision": "dc9dd3baf731047273740fed4c8ea45ba1eb7764"
         }
       ]
     }
   },
-  "created": "2026-11-25T00:00:00Z",
+  "created": "2026-11-30T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
