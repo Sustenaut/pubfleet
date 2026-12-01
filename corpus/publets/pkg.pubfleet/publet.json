@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.4.0 is released as v0.4.0 from commit 4cd5e4529ebbdd5042f8787f6e045f3078c23ef0.",
+      "content": "pubfleet 0.5.0 is released as v0.5.0 from commit 527010a1f3c3b43e71e959e32381af4343705a79.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.4.0",
+            "0.5.0",
             "pubfleet --version",
-            "pubfleet 0.4.0",
-            "v0.4.0",
-            "4cd5e4529ebbdd5042f8787f6e045f3078c23ef0"
+            "pubfleet 0.5.0",
+            "v0.5.0",
+            "527010a1f3c3b43e71e959e32381af4343705a79"
           ]
         ]
       },
-      "scope": "the published release v0.4.0 of pubfleet",
+      "scope": "the published release v0.5.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "4cd5e4529ebbdd5042f8787f6e045f3078c23ef0"
+          "revision": "527010a1f3c3b43e71e959e32381af4343705a79"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.4.0 was released on 2026-12-01 from commit 4cd5e4529ebbdd5042f8787f6e045f3078c23ef0 with these changes.",
+      "content": "pubfleet 0.5.0 was released on 2026-12-01 from commit 527010a1f3c3b43e71e959e32381af4343705a79 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "changed",
-            "pubfleet makes every GitHub call through integrations.clients.gh on one integrations Caller (pubint, now a dependency): state, variables, discover and sla read repositories, variables and pubrules.json and set variables with gh_api and gh_set, so each call is in the call log and is replayed or recorded under pubtest. Needs pubrules 0.53.0 or later, whose pubrules.api no longer has gh, gh_set, Api, ApiError or remote_protection_entry; src/pubfleet/pubrules-api.txt moves with it. GitHub that cannot be asked (gh missing, every try timed out) is a failed line, not a traceback"
+            "pubfleet board and pubfleet cycles read GitHub, SonarQube Cloud and OpenSSF Scorecard through one integrations Caller, as github.board-read, sonarcloud.read and openssf.scorecard, so each read is in the call log and is replayed or recorded under pubtest; a source that keeps failing comes back as its last answer, and one that never answers is noted as no answer. A service's own health URL is still fetched directly. board.json's calls list and --replay/--record are unchanged"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.4.0 of pubfleet",
+      "scope": "the published release v0.5.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "4cd5e4529ebbdd5042f8787f6e045f3078c23ef0"
+          "revision": "527010a1f3c3b43e71e959e32381af4343705a79"
         }
       ]
     }

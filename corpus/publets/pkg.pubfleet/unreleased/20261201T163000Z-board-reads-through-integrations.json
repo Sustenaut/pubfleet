@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "pubfleet board and pubfleet cycles read GitHub, SonarQube Cloud and OpenSSF Scorecard through one integrations Caller, as github.board-read, sonarcloud.read and openssf.scorecard, so each read is in the call log and is replayed or recorded under pubtest; a source that keeps failing comes back as its last answer, and one that never answers is noted as no answer. A service's own health URL is still fetched directly. board.json's calls list and --replay/--record are unchanged"
-}
