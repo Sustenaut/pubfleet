@@ -20,16 +20,17 @@ import json
 import sys
 from pathlib import Path
 
-from pubrules.api import Api, ApiError, gh, remote_config
 
+from .github import GITHUB_FAILED, GitHub, said
 from .state import shape
 
 PAGE = 100
 
 
-def listing(owner: str, api: Api = gh) -> list[dict]:
+def listing(owner: str, api: GitHub | None = None) -> list[dict]:
     """Every repository of the owner, archived ones and forks included, each
     as GitHub's repository object."""
+    api = api or GitHub()
     out: list[dict] = []
     page = 1
     while True:
@@ -40,11 +41,12 @@ def listing(owner: str, api: Api = gh) -> list[dict]:
         page += 1
 
 
-def entry(owner: str, name: str, api: Api = gh) -> dict:
+def entry(owner: str, name: str, api: GitHub | None = None) -> dict:
     """A new repository's entry: on the board, protected only where its own
     pubrules.json says how, not governed."""
+    api = api or GitHub()
     try:
-        config = remote_config(api, f"{owner}/{name}")
+        config = api.config(f"{owner}/{name}")
     except ValueError:
         config = None
     return {"board": True, "protect": isinstance(config, dict) and "protect" in config, "govern": False}
@@ -84,8 +86,9 @@ def body(state: dict, added: list[str], gone: list[str], listed: list[dict]) -> 
     return "\n".join(lines) + "\n"
 
 
-def run(path: Path, body_path: Path | None = None, api: Api = gh) -> int:
+def run(path: Path, body_path: Path | None = None, api: GitHub | None = None) -> int:
     """Add the missing repositories to the state file at `path`."""
+    api = api or GitHub()
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -97,8 +100,8 @@ def run(path: Path, body_path: Path | None = None, api: Api = gh) -> int:
     owner = state["owner"]
     try:
         listed = listing(owner, api)
-    except ApiError as e:
-        print(f"pubfleet: GitHub would not list {owner}'s repositories ({e})", file=sys.stderr)
+    except GITHUB_FAILED as e:
+        print(f"pubfleet: GitHub would not list {owner}'s repositories ({said(e)})", file=sys.stderr)
         return 2
     new, added, gone = discover(state, listed, lambda name: entry(owner, name, api))
     if added:

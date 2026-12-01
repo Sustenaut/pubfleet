@@ -11,11 +11,12 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "David Schryer", email = "schryer@gmail.com" }]
-# pubrules, as a library: the standard the board grades against and the GitHub
-# calls pubrules makes (README, "What pubfleet takes from pubrules"). The floor is
+# pubrules, as a library: the standard the board grades against and a repository's
+# pubrules.json (README, "What pubfleet takes from pubrules"); pubint, the
+# integrations client every GitHub call goes through (src/pubfleet/github.py). The floor is
 # the oldest pubrules pubfleet works with; tests/requirements.lock pins the one
 # it is tested with, and nightly.yml installs that one.
-dependencies = ["pubrules>=0.50.1"]
+dependencies = ["pubrules>=0.53.0", "pubint>=0.20.0"]
 
 [project.urls]
 Repository = "https://github.com/Sustenaut/pubfleet"

@@ -37,9 +37,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from pubrules.api import Api, ApiError, gh, remote_config, remote_protection_entry
 
 from . import variables
+from .github import GITHUB_FAILED, GitHub, said, status
 
 OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
 OWN = "pubrules.json"
@@ -92,7 +92,7 @@ def shape(state: Any) -> list[str]:
     return out
 
 
-def reported(api: Api, slug: str, branch: str) -> set[str] | None:
+def reported(api: GitHub, slug: str, branch: str) -> set[str] | None:
     """Every check `slug` has reported lately on `branch` and its recent pull
     requests, or None if they can't be read."""
     try:
@@ -103,12 +103,12 @@ def reported(api: Api, slug: str, branch: str) -> set[str] | None:
             names |= {run["name"] for run in runs.get("check_runs", [])}
             statuses = api("GET", f"repos/{slug}/commits/{ref}/status", None) or {}
             names |= {status["context"] for status in statuses.get("statuses", [])}
-    except (ApiError, KeyError, TypeError):
+    except (*GITHUB_FAILED, KeyError, TypeError):
         return None
     return names
 
 
-def on_github(api: Api, owner: str, repos: dict) -> list[str]:
+def on_github(api: GitHub, owner: str, repos: dict) -> list[str]:
     """What GitHub says is wrong: a repository missing, moved or unreadable,
     one to protect that has no sound protect block, or one given variables its
     pubrules.json doesn't declare."""
@@ -117,8 +117,8 @@ def on_github(api: Api, owner: str, repos: dict) -> list[str]:
         slug = f"{owner}/{name}"
         try:
             found = api("GET", f"repos/{slug}", None) or {}
-        except ApiError as e:
-            out.append(f"{slug} does not exist" if e.status == 404 else f"{slug}: {e}")
+        except GITHUB_FAILED as e:
+            out.append(f"{slug} does not exist" if status(e) == 404 else f"{slug}: {said(e)}")
             continue
         # GitHub answers for a renamed or transferred repository's old name.
         if found.get("full_name", slug).lower() != slug.lower():
@@ -126,7 +126,7 @@ def on_github(api: Api, owner: str, repos: dict) -> list[str]:
             continue
         if roles["protect"]:
             try:
-                entry = remote_protection_entry(api, slug)
+                entry = api.protection(slug)
             except ValueError as e:
                 out.append(f"{slug} has \"protect\" on, but {e}")
                 continue
@@ -137,7 +137,7 @@ def on_github(api: Api, owner: str, repos: dict) -> list[str]:
                                f"lately, so nothing could merge there")
         if roles.get("deploy"):
             try:
-                config = remote_config(api, slug)
+                config = api.config(slug)
             except ValueError as e:
                 out.append(f"{slug} has \"deploy\" on, but {e}")
             else:
@@ -180,29 +180,22 @@ def repos_for(path: Path, role: str) -> int:
     return 0
 
 
-def here(api: Api, path: Path) -> Api:
+def here(api: GitHub, path: Path) -> GitHub:
     """`api`, but answering the checked-out repository's own pubrules.json from the copy
     beside `path`, when Actions names that repository and the copy is there."""
     slug = os.environ.get("GITHUB_REPOSITORY", "")
     own = path.parent / OWN
     if not slug or not own.is_file():
         return api
-    wanted = f"repos/{slug}/contents/{OWN}".lower()
-
-    def answer(method: str, url: str, body: object) -> object:
-        if method == "GET" and url.lower() == wanted:
-            return {"type": "file", "encoding": "base64",
-                    "content": base64.b64encode(own.read_bytes()).decode("ascii")}
-        return api(method, url, body)
-    return answer
+    return api.with_own(slug, own)
 
 
-def check(path: Path, api: Api = gh) -> int:
+def check(path: Path, api: GitHub | None = None) -> int:
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         sys.exit(f"pubfleet state: {path}: {e}")
-    bad = shape(state) or on_github(here(api, path), state["owner"], state["repos"])
+    bad = shape(state) or on_github(here(api or GitHub(), path), state["owner"], state["repos"])
     for line in bad:
         print(f"{path}: {line}")
     if bad:
