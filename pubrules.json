@@ -3,7 +3,9 @@
   "bin": "pubfleet",
   "ci": {
     "language": "python",
-    "release": {}
+    "release": {
+      "pubrel": "0.9.1"
+    }
   },
   "protect": {
     "checks": [
