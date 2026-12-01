@@ -45,7 +45,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from pubrules.api import Api, gh, remote_config
+from .github import GitHub
+
 
 BLOCK = "SLA"
 TIER = re.compile(r"[a-z][a-z0-9-]{0,39}")
@@ -284,10 +285,10 @@ def _seconds(value: float) -> str:
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
-def address_of(api: Api, owner: str, service: str) -> str:
+def address_of(api: GitHub, owner: str, service: str) -> str:
     """https:// and the service's deploy host, from its pubrules.json."""
     try:
-        config = remote_config(api, f"{owner}/{service}")
+        config = api.config(f"{owner}/{service}")
     except ValueError as e:
         raise SlaError(f"{service} has an uptime tier and no address, and {e}") from None
     host = (config.get("deploy") or {}).get("host") if isinstance(config, dict) else None
@@ -297,7 +298,7 @@ def address_of(api: Api, owner: str, service: str) -> str:
     return f"https://{host}/"
 
 
-def derive(state: dict, replicas: dict[str, int] | None = None, api: Api | None = gh) -> dict:
+def derive(state: dict, replicas: dict[str, int] | None = None, api: GitHub | None = None) -> dict:
     """Everything the block gives: the senders, the uptime checks with their addresses,
     the variables and the budget. With no `api`, every uptime service needs an address."""
     block = read(state[BLOCK])
@@ -348,7 +349,7 @@ def parse_replicas(given: list[str]) -> dict[str, int]:
     return out
 
 
-def run(path: Path, what: str, replicas: list[str], offline: bool, api: Api = gh) -> int:
+def run(path: Path, what: str, replicas: list[str], offline: bool, api: GitHub | None = None) -> int:
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -359,7 +360,7 @@ def run(path: Path, what: str, replicas: list[str], offline: bool, api: Api = gh
         if what == "budget":
             used = budget(numbers(read(state[BLOCK]), parse_replicas(replicas)))
         else:
-            derived = derive(state, parse_replicas(replicas), None if offline else api)
+            derived = derive(state, parse_replicas(replicas), None if offline else api or GitHub())
             used = derived["budget"]
     except SlaError as e:
         sys.exit(f"pubfleet sla: {path}: its {BLOCK} block: {e}")

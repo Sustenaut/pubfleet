@@ -50,8 +50,10 @@ from pathlib import Path
 from typing import Any
 
 from pubrules.api import VARIABLES_BLOCK as BLOCK
-from pubrules.api import Api, ApiError, gh, gh_set, read_repos, remote_config, variable_defaults, variable_name_problem
+from pubrules.api import read_repos, variable_defaults, variable_name_problem
 from pubrules.api import variables_problems
+
+from .github import GITHUB_FAILED, GitHub, said
 
 PAGE = 30
 
@@ -113,7 +115,7 @@ def difference(name: str, want: Any, have: str | None) -> list[str]:
     return [f"  {name}:", *(f"    {line}" for line in lines)]
 
 
-def live(api: Api, slug: str) -> dict[str, str]:
+def live(api: GitHub, slug: str) -> dict[str, str]:
     """Every variable `slug` holds, by name."""
     out: dict[str, str] = {}
     page = 1
@@ -130,9 +132,9 @@ class Undeclared(ValueError):
     """A pubrules.json read, and declaring no variables."""
 
 
-def declared(api: Api, slug: str) -> dict:
+def declared(api: GitHub, slug: str) -> dict:
     """`slug`'s variables block, from the pubrules.json on its default branch."""
-    config = remote_config(api, slug)
+    config = api.config(slug)
     if not isinstance(config, dict) or BLOCK not in config:
         raise Undeclared(f"its pubrules.json declares no variables; add "
                          f'"{BLOCK}": {{"names": [...]}} to it')
@@ -145,7 +147,7 @@ def undeclared(block: dict, values: dict) -> list[str]:
     return [n for n in values if n not in block["names"]]
 
 
-def derived(state: dict, api: Api | None = None) -> dict[str, dict[str, Any]]:
+def derived(state: dict, api: GitHub | None = None) -> dict[str, dict[str, Any]]:
     """The variables the state's SLA block gives each repository, by name. Without `api`,
     the names alone are sure: shared-infra's SLA, which may need a service's deploy host
     read, is then None."""
@@ -161,7 +163,7 @@ def derived(state: dict, api: Api | None = None) -> dict[str, dict[str, Any]]:
     return out
 
 
-def wanted(state: dict, api: Api | None = None) -> dict[str, tuple[dict[str, Any], set[str]]]:
+def wanted(state: dict, api: GitHub | None = None) -> dict[str, tuple[dict[str, Any], set[str]]]:
     """Each repository's variables, the state's and the SLA block's, with the names derived.
     Without `api`, for the names: a value that needs GitHub read is None (derived)."""
     out: dict[str, tuple[dict[str, Any], set[str]]] = {}
@@ -196,7 +198,7 @@ def chosen(state: dict, names: list[str], repos_file: Path | None) -> list[str]:
     return out
 
 
-def one(api: Api, slug: str, values: dict, apply: bool, setter,
+def one(api: GitHub, slug: str, values: dict, apply: bool, setter,
         derived_names: set[str] | None = None) -> tuple[list[str], bool, bool]:
     """Lines for one repository, whether it differs, and whether something failed.
     `derived_names` are those its SLA block gives, left alone while undeclared."""
@@ -223,8 +225,8 @@ def one(api: Api, slug: str, values: dict, apply: bool, setter,
                 f"which the state gives it"], False, True
     try:
         have = live(api, slug)
-    except ApiError as e:
-        return [f"{slug}: its variables can't be read ({e})"], False, True
+    except GITHUB_FAILED as e:
+        return [f"{slug}: its variables can't be read ({said(e)})"], False, True
     # GitHub holding a variable empty is as unset: a deploy renders an unset one so.
     have = {n: v for n, v in have.items() if v != ""}
     defaults = variable_defaults(block)
@@ -253,15 +255,17 @@ def one(api: Api, slug: str, values: dict, apply: bool, setter,
             branch = (api("GET", f"repos/{slug}", None) or {}).get("default_branch", "main")
             api("POST", f"repos/{slug}/actions/workflows/{workflow}/dispatches", {"ref": branch})
             lines.append(f"  ran      {workflow} on {branch}")
-        except ApiError as e:
-            lines.append(f"  FAILED   to run {workflow}: {e}")
+        except GITHUB_FAILED as e:
+            lines.append(f"  FAILED   to run {workflow}: {said(e)}")
             failed = True
     return lines, True, failed
 
 
 def run(path: Path, names: list[str], apply: bool, repos_file: Path | None = None,
-        api: Api = gh, setter=gh_set) -> int:
+        api: GitHub | None = None, setter=None) -> int:
     from .state import shape  # noqa: PLC0415 - state reads this module's value_problems
+    api = api or GitHub()
+    setter = setter or api.set
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:

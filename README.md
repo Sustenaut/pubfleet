@@ -45,11 +45,11 @@ holds it to, and which the installed pubrules.api must export:
 
 - the standard's protection: `pubrules.api.protection_entry`, `pubrules.api.ruleset`,
   `pubrules.api.tag_ruleset`, `pubrules.api.ruleset_differences`,
-  `pubrules.api.on_default_branch`, `pubrules.api.on_release_tags`,
-  `pubrules.api.remote_protection_entry`;
-- the GitHub calls: `pubrules.api.gh`, `pubrules.api.gh_set`,
-  `pubrules.api.Api`, `pubrules.api.ApiError`,
-  `pubrules.api.remote_config`;
+  `pubrules.api.on_default_branch`, `pubrules.api.on_release_tags`;
+- a repository's pubrules.json, read from GitHub: `pubrules.api.remote_config`,
+  and the integrations Caller it reads through, `pubrules.api.github_caller`
+  (every GitHub call goes through `integrations.clients.gh` on that Caller,
+  see `src/pubfleet/github.py`);
 - the repos file: `pubrules.api.read_repos`, `pubrules.api.repo_entries`;
 - the variables block's shape and defaults: `pubrules.api.VARIABLES_BLOCK`,
   `pubrules.api.variables_problems`, `pubrules.api.variable_name_problem`,
