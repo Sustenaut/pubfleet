@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "pubfleet cycles leaves out the deploy.providers lines of the managed tests/requirements-pubrules.txt, as it leaves out the pubrules toolchain line: they are installed only so `pubrules sync --check` can read a provider's need types, so a service deployed by pubdeploy, whose pubdeploy needs that service's library (integrations and pubint), is no longer a cycle. A provider a repository's own requirements or pyproject.toml name still counts"
+}

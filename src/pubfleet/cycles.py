@@ -17,11 +17,16 @@ pyproject.toml, Cargo.toml, package.json and release.json give it. What it
 - package.json's `dependencies` and `devDependencies`, by name or by a
   GitHub URL.
 
-Two kinds of edge are left out, because every repository has them, the
-tools' own repositories included, and counting them makes each a cycle with
-pubrules: the toolchain line pubrules' managed requirements-pubrules.txt writes
-(`pubrules==`), and workflow `uses:` pins. A repository whose code imports
-pubrules declares it in pyproject.toml, and that edge counts.
+Three kinds of edge are left out, because they are the tools that build and
+deploy a repository rather than what it needs, the tools' own repositories
+included, and counting them makes a cycle of each tool and anything it uses:
+the toolchain line pubrules' managed requirements-pubrules.txt writes
+(`pubrules==`); the lines under its `# deploy.providers' packages` heading,
+installed only so `pubrules sync --check` can read a deploy provider's need
+types (a service deployed by pubdeploy, which itself needs that service's
+library, is no cycle); and workflow `uses:` pins. A repository whose code
+imports pubrules or a provider declares it in pyproject.toml, and that edge
+counts.
 
 tests/requirements.lock is read too: a package of these repositories in it
 that no declared edge explains, directly or through another repository's, is
@@ -50,6 +55,9 @@ FILES = ("pyproject.toml", "Cargo.toml", "package.json", "release.json",
 # The toolchain line of pubrules' managed requirements file: every repository has it.
 MANAGED = "tests/requirements-pubrules.txt"
 TOOLCHAIN = "pubrules"
+# The heading pubrules writes above the deploy providers' packages in that file: the
+# lines after it, to the next comment, are tooling too.
+PROVIDERS = "# deploy.providers' packages"
 # A requirement line: a name, extras, then a version, a marker or a URL.
 REQUIREMENT = re.compile(r"^\s*(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?P<rest>.*)$")
 # A repository named in a URL: a release wheel, a git dependency, a GitHub shorthand.
@@ -103,9 +111,13 @@ def requirement(spec: str) -> str | None:
 
 
 def read_requirements(r: Repo, path: str, text: str) -> None:
+    providers = False
     for number, raw in enumerate(text.splitlines(), 1):
+        if raw.strip().startswith("#"):
+            providers = path == MANAGED and raw.strip().startswith(PROVIDERS)
+            continue
         line = raw.split(" #", 1)[0].strip()
-        if not line or line.startswith(("#", "-")):
+        if not line or line.startswith("-") or providers:
             continue
         m = REQUIREMENT.match(line)
         target = requirement(line)
