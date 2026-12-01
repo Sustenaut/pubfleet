@@ -53,7 +53,7 @@ from pubrules.api import VARIABLES_BLOCK as BLOCK
 from pubrules.api import read_repos, variable_defaults, variable_name_problem
 from pubrules.api import variables_problems
 
-from .github import GITHUB_FAILED, GitHub, said, status
+from .github import GITHUB_FAILED, GitHub, said
 
 PAGE = 30
 

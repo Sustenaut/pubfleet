@@ -29,7 +29,6 @@ review, so a pull request that moves its own block is checked against itself.
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
