@@ -17,11 +17,16 @@ pyproject.toml, Cargo.toml, package.json and release.json give it. What it
 - package.json's `dependencies` and `devDependencies`, by name or by a
   GitHub URL.
 
-Two kinds of edge are left out, because every repository has them, the
-tools' own repositories included, and counting them makes each a cycle with
-pubrules: the toolchain line pubrules' managed requirements-pubrules.txt writes
-(`pubrules==`), and workflow `uses:` pins. A repository whose code imports
-pubrules declares it in pyproject.toml, and that edge counts.
+Three kinds of edge are left out, because they are the tools that build and
+deploy a repository rather than what it needs, the tools' own repositories
+included, and counting them makes a cycle of each tool and anything it uses:
+the toolchain line pubrules' managed requirements-pubrules.txt writes
+(`pubrules==`); the lines under its `# deploy.providers' packages` heading,
+installed only so `pubrules sync --check` can read a deploy provider's need
+types (a service deployed by pubdeploy, which itself needs that service's
+library, is no cycle); and workflow `uses:` pins. A repository whose code
+imports pubrules or a provider declares it in pyproject.toml, and that edge
+counts.
 
 tests/requirements.lock is read too: a package of these repositories in it
 that no declared edge explains, directly or through another repository's, is
@@ -50,6 +55,9 @@ FILES = ("pyproject.toml", "Cargo.toml", "package.json", "release.json",
 # The toolchain line of pubrules' managed requirements file: every repository has it.
 MANAGED = "tests/requirements-pubrules.txt"
 TOOLCHAIN = "pubrules"
+# The heading pubrules writes above the deploy providers' packages in that file: the
+# lines after it, to the next comment, are tooling too.
+PROVIDERS = "# deploy.providers' packages"
 # A requirement line: a name, extras, then a version, a marker or a URL.
 REQUIREMENT = re.compile(r"^\s*(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?P<rest>.*)$")
 # A repository named in a URL: a release wheel, a git dependency, a GitHub shorthand.
@@ -78,6 +86,9 @@ class Repo:
     # (a package name, or "repo:OWNER/NAME" for one named by URL; where)
     needs: list[tuple[str, str]] = field(default_factory=list)
     locked: list[tuple[str, str]] = field(default_factory=list)
+    # What the managed file's deploy providers' lines name: tooling, not edges, but what
+    # it and they need may be in the lock.
+    tooling: set[str] = field(default_factory=set)
     problems: list[str] = field(default_factory=list)
 
 
@@ -103,13 +114,20 @@ def requirement(spec: str) -> str | None:
 
 
 def read_requirements(r: Repo, path: str, text: str) -> None:
+    providers = False
     for number, raw in enumerate(text.splitlines(), 1):
+        if raw.strip().startswith("#"):
+            providers = path == MANAGED and raw.strip().startswith(PROVIDERS)
+            continue
         line = raw.split(" #", 1)[0].strip()
-        if not line or line.startswith(("#", "-")):
+        if not line or line.startswith("-"):
             continue
         m = REQUIREMENT.match(line)
         target = requirement(line)
         if target is None or m is None:
+            continue
+        if providers:
+            r.tooling.add(target)
             continue
         if path == MANAGED and normal(m["name"]) == TOOLCHAIN:
             continue
@@ -284,6 +302,8 @@ def graph(read_repos: list[Repo]) -> Graph:
 
     for r in read_repos:
         reached = reach(r.repo)
+        for tool in {owners[t] for t in r.tooling if t in owners}:
+            reached |= {tool} | reach(tool)
         for name, where in r.locked:
             to = owners.get(name)
             if to and to != r.repo and to not in reached and name != TOOLCHAIN:
@@ -315,8 +335,8 @@ def report(g: Graph, problems: list[str]) -> tuple[list[str], bool]:
     out += [f"unread: {line}" for line in problems]
     if not cycles:
         out.insert(0, f"No dependency cycle among {len(g.repos)} repositories "
-                      f"({sum(map(len, g.edges.values()))} edges; the toolchain line and workflow "
-                      "pins are not edges).")
+                      f"({sum(map(len, g.edges.values()))} edges; the toolchain line, deploy providers' "
+                      "lines and workflow pins are not edges).")
     return out, bool(cycles or problems)
 
 

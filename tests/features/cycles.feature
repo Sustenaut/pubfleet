@@ -51,6 +51,86 @@ Feature: pubfleet cycles fails on a dependency cycle among the listed repositori
     Then it fails
     And it prints "cycle: example-org/alpha -> example-org/beta -> example-org/gamma -> example-org/alpha"
 
+  Scenario: The deploy providers' lines of the managed requirements file are not edges
+    Given the repository "example-org/pubrules" has "pyproject.toml":
+      """
+      [project]
+      name = "pubrules"
+      """
+    And the repository "example-org/service" has "pyproject.toml":
+      """
+      [project]
+      name = "servicelib"
+      """
+    And the repository "example-org/service" has "tests/requirements-pubrules.txt":
+      """
+      pytest==9.0.3
+      pubrules==0.53.0
+      # deploy.providers' packages, whose need types `pubrules sync --check` reads:
+      deployer @ https://github.com/example-org/deployer/releases/download/v0.12.0/deployer-0.12.0-py3-none-any.whl
+      """
+    And the repository "example-org/deployer" has "pyproject.toml":
+      """
+      [project]
+      name = "deployer"
+      dependencies = ["servicelib>=0.20.0"]
+      """
+    When I check the listed repositories for cycles
+    Then it succeeds
+    And it prints "No dependency cycle among 3 repositories (1 edges"
+
+  Scenario: A deploy provider, and what it needs, locked for the managed file are not undeclared
+    Given the repository "example-org/service" has "pyproject.toml":
+      """
+      [project]
+      name = "servicelib"
+      """
+    And the repository "example-org/service" has "tests/requirements-pubrules.txt":
+      """
+      # deploy.providers' packages, whose need types `pubrules sync --check` reads:
+      deployer @ https://github.com/example-org/deployer/releases/download/v0.12.0/deployer-0.12.0-py3-none-any.whl
+      """
+    And the repository "example-org/service" has "tests/requirements.lock":
+      """
+      deployer @ https://github.com/example-org/deployer/releases/download/v0.12.0/deployer-0.12.0-py3-none-any.whl
+      clientlib==1.0.0 \
+          --hash=sha256:00
+      """
+    And the repository "example-org/deployer" has "pyproject.toml":
+      """
+      [project]
+      name = "deployer"
+      dependencies = ["clientlib>=1.0.0"]
+      """
+    And the repository "example-org/client" has "pyproject.toml":
+      """
+      [project]
+      name = "clientlib"
+      """
+    When I check the listed repositories for cycles
+    Then it succeeds
+    And it does not print "undeclared"
+
+  Scenario: A provider the repository's own requirements name is still an edge
+    Given the repository "example-org/service" has "pyproject.toml":
+      """
+      [project]
+      name = "servicelib"
+      """
+    And the repository "example-org/service" has "tests/requirements.txt":
+      """
+      deployer==0.12.0
+      """
+    And the repository "example-org/deployer" has "pyproject.toml":
+      """
+      [project]
+      name = "deployer"
+      dependencies = ["servicelib>=0.20.0"]
+      """
+    When I check the listed repositories for cycles
+    Then it fails
+    And it prints "cycle: example-org/deployer -> example-org/service -> example-org/deployer"
+
   Scenario: The toolchain line of the managed requirements file is not an edge
     Given the repository "example-org/pubrules" has "pyproject.toml":
       """
