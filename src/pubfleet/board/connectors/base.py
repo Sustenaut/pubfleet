@@ -8,7 +8,12 @@ ids of the calls it came from, so board.json can say where every value on
 the page was read.
 
 `Network` is the network, and the only transport that reaches it; nothing
-outside the connectors package imports it. `Replay`
+outside the connectors package imports it. It makes each call through one
+integrations Caller, as the integration that host is (`PLUGINS`): GitHub as
+github.board-read, SonarQube Cloud as sonarcloud.read, OpenSSF Scorecard as
+openssf.scorecard, so every call is in the call log and, under pubtest, is
+replayed or recorded. A service's own health URL (the live connector) is no
+integration yet and is fetched directly. `Replay`
 answers from a file of recorded responses instead (the local lists
 excepted), for the tests and for
 re-rendering a board without asking anyone; `Recording` passes calls to
@@ -25,8 +30,18 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+
+from integrations import calls
 
 TIMEOUT = 20
+
+# Each host the board reads, as the integration and operation it is.
+PLUGINS = {
+    "api.github.com": ("github.board-read", "read"),
+    "sonarcloud.io": ("sonarcloud.read", "read"),
+    "api.securityscorecards.dev": ("openssf.scorecard", "read"),
+}
 
 
 @dataclass(frozen=True)
@@ -109,6 +124,20 @@ class Transport:
 
 
 class Network(Transport):
+    """The network: an integration's host through `caller` (by default pubfleet's,
+    from pubrules.api.github_caller), any other https URL directly, a `file:` URL
+    from disk."""
+
+    def __init__(self, caller: calls.Caller | None = None):
+        self._caller = caller
+
+    @property
+    def caller(self) -> calls.Caller:
+        if self._caller is None:
+            from pubrules.api import github_caller  # noqa: PLC0415 - reads git only when a call is made
+            self._caller = github_caller("pubfleet")
+        return self._caller
+
     def fetch(self, url: str, headers: dict[str, str]) -> Response:
         if url.startswith("file:"):
             path = Path(url.removeprefix("file:"))
@@ -118,15 +147,30 @@ class Network(Transport):
                 return Response(None, error=f"cannot read {path}: {e.strerror}")
         if not url.startswith("https://"):
             return Response(None, error=f"{url} is not https")
-        request = urllib.request.Request(url, headers=headers)
+        integration = PLUGINS.get(urlsplit(url).hostname or "")
+        if integration is None:
+            return direct(url, headers)
+        plugin, operation = integration
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:  # noqa: S310 - https only, above
-                return Response(answer.status, answer.read())
-        except urllib.error.HTTPError as e:
-            return Response(e.code, e.read())
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            reason = getattr(e, "reason", e)
-            return Response(None, error=f"no answer: {reason}")
+            answer = self.caller.call(plugin, operation, calls.Request("GET", url, dict(headers)))
+        except calls.Unavailable as e:
+            if e.response is not None and e.response.status is not None:
+                return Response(e.response.status, e.response.body)
+            return Response(None, error=f"no answer: {e.detail}")
+        return Response(answer.status, answer.body)
+
+
+def direct(url: str, headers: dict[str, str]) -> Response:
+    """GET an https URL that is no integration: a service's own health URL."""
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:  # noqa: S310 - https only, checked by the caller
+            return Response(answer.status, answer.read())
+    except urllib.error.HTTPError as e:
+        return Response(e.code, e.read())
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        reason = getattr(e, "reason", e)
+        return Response(None, error=f"no answer: {reason}")
 
 
 class Replay(Transport):

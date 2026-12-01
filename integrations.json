@@ -44,6 +44,7 @@
     {
       "plugin": "openssf.scorecard",
       "paths": [
+        "src/pubfleet/board/connectors/base.py",
         "src/pubfleet/board/connectors/scorecard.py"
       ],
       "mode": "required"
