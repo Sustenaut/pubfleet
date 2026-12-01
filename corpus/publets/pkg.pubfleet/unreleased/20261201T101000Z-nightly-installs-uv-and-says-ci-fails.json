@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "The nightly installs uv with pubfleet's lock, so `pubrules nightly` can compile a repository's `uv pip compile` lock again (notifier's stopped the update before its pull request); its summary now says, per repository, whether the update stopped before its pull request or the pull request is made and its CI fails, with the failing runs"
-}
