@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "pubfleet makes every GitHub call through integrations.clients.gh on one integrations Caller (pubint, now a dependency): state, variables, discover and sla read repositories, variables and pubrules.json and set variables with gh_api and gh_set, so each call is in the call log and is replayed or recorded under pubtest. Needs pubrules 0.53.0 or later, whose pubrules.api no longer has gh, gh_set, Api, ApiError or remote_protection_entry; src/pubfleet/pubrules-api.txt moves with it. GitHub that cannot be asked (gh missing, every try timed out) is a failed line, not a traceback"
-}
