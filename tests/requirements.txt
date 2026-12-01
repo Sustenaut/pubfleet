@@ -4,7 +4,7 @@
 # well as the suite's plugin: the lock's pubrules is the one pubfleet is tested
 # with, and the one nightly.yml installs.
 # The steps and plugin the suite runs with; the nightly moves the pin.
-pubtestrules==0.5.0
+pubtestrules==0.6.0
 -r requirements-pubrules.txt
 # `make functional` measures the suite, the `pubfleet` processes it starts included.
 coverage==7.16.2
