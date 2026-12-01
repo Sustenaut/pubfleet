@@ -86,6 +86,9 @@ class Repo:
     # (a package name, or "repo:OWNER/NAME" for one named by URL; where)
     needs: list[tuple[str, str]] = field(default_factory=list)
     locked: list[tuple[str, str]] = field(default_factory=list)
+    # What the managed file's deploy providers' lines name: tooling, not edges, but what
+    # it and they need may be in the lock.
+    tooling: set[str] = field(default_factory=set)
     problems: list[str] = field(default_factory=list)
 
 
@@ -117,11 +120,14 @@ def read_requirements(r: Repo, path: str, text: str) -> None:
             providers = path == MANAGED and raw.strip().startswith(PROVIDERS)
             continue
         line = raw.split(" #", 1)[0].strip()
-        if not line or line.startswith("-") or providers:
+        if not line or line.startswith("-"):
             continue
         m = REQUIREMENT.match(line)
         target = requirement(line)
         if target is None or m is None:
+            continue
+        if providers:
+            r.tooling.add(target)
             continue
         if path == MANAGED and normal(m["name"]) == TOOLCHAIN:
             continue
@@ -296,6 +302,8 @@ def graph(read_repos: list[Repo]) -> Graph:
 
     for r in read_repos:
         reached = reach(r.repo)
+        for tool in {owners[t] for t in r.tooling if t in owners}:
+            reached |= {tool} | reach(tool)
         for name, where in r.locked:
             to = owners.get(name)
             if to and to != r.repo and to not in reached and name != TOOLCHAIN:
@@ -327,8 +335,8 @@ def report(g: Graph, problems: list[str]) -> tuple[list[str], bool]:
     out += [f"unread: {line}" for line in problems]
     if not cycles:
         out.insert(0, f"No dependency cycle among {len(g.repos)} repositories "
-                      f"({sum(map(len, g.edges.values()))} edges; the toolchain line and workflow "
-                      "pins are not edges).")
+                      f"({sum(map(len, g.edges.values()))} edges; the toolchain line, deploy providers' "
+                      "lines and workflow pins are not edges).")
     return out, bool(cycles or problems)
 
 
