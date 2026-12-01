@@ -52,6 +52,11 @@ wait_ci() {
   return 1
 }
 
+# A step that fails before the pull request is made or updated says so in the
+# summary, apart from a pull request whose CI fails, which is said below.
+set -E
+trap 'echo "$REPO: the nightly stopped before its pull request; the job log says why." >> "$summary"' ERR
+
 git checkout -q -B "$branch" origin/main
 # Never to an older pubrules than main already runs: the open pull request, if any,
 # is left for a night whose pubrules is new enough.
@@ -92,6 +97,7 @@ else
 fi
 link="https://github.com/$REPO/pull/$pr"
 echo "$REPO: [#$pr]($link), commits: $made." >> "$summary"
+trap - ERR
 
 if wait_ci "$head"; then
   notify "$REPO nightly <$link|#$pr> is green ($made). Merge it when you are ready."
@@ -112,8 +118,10 @@ if [[ "${commits[0]}" = pins ]] && [[ ${#commits[@]} -gt 1 ]]; then
     exit 0
   fi
   git push -q --force origin "$head:$branch"
+  echo "$REPO: [#$pr]($link) is made, and its CI fails with the dependency updates ($with_updates) and without them ($failed)." >> "$summary"
   notify "$REPO nightly <$link|#$pr> fails, with the dependency updates ($with_updates) and without them ($failed)."
   exit 1
 fi
+echo "$REPO: [#$pr]($link) is made, and its CI fails: $with_updates" >> "$summary"
 notify "$REPO nightly <$link|#$pr> fails: $with_updates"
 exit 1
