@@ -1,0 +1,4 @@
+{
+  "category": "internal",
+  "change": "The repos, variables and sla scenarios declare what GitHub holds with integrations' `Given the GitHub repository \"o/r\" is:` and are recorded and replayed under pubtest's harness (pubrules.json pubtest.cassettes, cassettes in Sustenaut/pubfleet-data); the suite's fake gh is gone. Their owner is \"o\", the state repository is fleet-state, and a GitHub refusal is pubtest's fault on the recorded call"
+}

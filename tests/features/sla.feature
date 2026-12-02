@@ -192,7 +192,10 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     Given a sound SLA block
     And its service 'one' has no address
     And the state file holds it
-    And "example-org/one" deploys to the host "one.example.eu"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"deploy\": {\"host\": \"one.example.eu\"}}\n"}}
+      """
     When I run "pubfleet sla --derive"
     Then it succeeds
     And the JSON it prints has "uptime.0.address" equal to "https://one.example.eu/"
@@ -201,7 +204,10 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     Given a sound SLA block
     And its service 'one' has no address
     And the state file holds it
-    And "example-org/one" has the pubrules.json "{"kind": "service"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\"}\n"}}
+      """
     When I run "pubfleet sla --derive"
     Then the exit code is 1
     And stderr mentions "its pubrules.json's deploy block names no host: give it an address"
@@ -296,45 +302,88 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
   Scenario: --apply sets the variables the SLA block derives, beside the state's own
     Given a sound SLA block
     And the state file holds it, and gives "one" the variables '{"OTHER": "x"}'
-    And "example-org/one" declares the variables ["OTHER", "CALL_LOG_DEADLINE_SECONDS", "CALL_LOG_METRIC_SECONDS"]
-    And "example-org/two" declares the variables ["CALL_LOG_DEADLINE_SECONDS"]
-    And "example-org/observability" declares the variables ["OBSERVABILITY_SENDERS"]
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OTHER\", \"CALL_LOG_DEADLINE_SECONDS\", \"CALL_LOG_METRIC_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/observability" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --apply"
     Then it succeeds
-    And GitHub holds "CALL_LOG_DEADLINE_SECONDS" in "example-org/one" as "30" now
-    And GitHub holds "CALL_LOG_METRIC_SECONDS" in "example-org/one" as "60" now
-    And GitHub holds "OTHER" in "example-org/one" as "x" now
-    And GitHub holds "CALL_LOG_DEADLINE_SECONDS" in "example-org/two" as "120" now
-    And GitHub holds "OBSERVABILITY_SENDERS" in "example-org/observability" as "{"one":{"app":"tight","job":"idle"},"two":{"plan":"on-demand"}}" now
+    And the GitHub repository "o/one" is now:
+      """
+      {"variables": {"CALL_LOG_DEADLINE_SECONDS": "30", "CALL_LOG_METRIC_SECONDS": "60", "OTHER": "x"}}
+      """
+    And the GitHub repository "o/two" is now:
+      """
+      {"variables": {"CALL_LOG_DEADLINE_SECONDS": "120"}}
+      """
+    And the GitHub repository "o/observability" is now:
+      """
+      {"variables": {"OBSERVABILITY_SENDERS": "{\"one\":{\"app\":\"tight\",\"job\":\"idle\"},\"two\":{\"plan\":\"on-demand\"}}"}}
+      """
 
   Scenario: shared-infra is given SLA: the uptime checks and senders, compact, for its Terraform
     Given a sound SLA block
     And the state file holds it, with the repository "shared-infra"
-    And "example-org/one" declares the variables ["CALL_LOG_DEADLINE_SECONDS", "CALL_LOG_METRIC_SECONDS"]
-    And "example-org/two" declares the variables ["CALL_LOG_DEADLINE_SECONDS"]
-    And "example-org/observability" declares the variables ["OBSERVABILITY_SENDERS"]
-    And "example-org/shared-infra" declares the variables ["SLA"]
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\", \"CALL_LOG_METRIC_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/observability" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/shared-infra" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --apply shared-infra"
     Then it succeeds
-    And GitHub holds "SLA" in "example-org/shared-infra" as the uptime checks and senders the block derives, now
+    And the GitHub repository "o/shared-infra" is now:
+      """
+      {"variables": {"SLA": "{\"version\":1,\"uptime\":[{\"service\":\"one\",\"tier\":\"tight\",\"address\":\"https://one.example.eu/healthz\",\"detection_seconds\":600,\"period_seconds\":300,\"regions\":[\"EUROPE\",\"USA_VIRGINIA\",\"ASIA_PACIFIC\"],\"failing_regions\":2,\"consecutive\":2}],\"senders\":[{\"service\":\"one\",\"sender\":\"app\",\"tier\":\"tight\",\"deadline_seconds\":30,\"heartbeat_seconds\":60,\"misses\":2,\"absence_seconds\":300,\"replicas\":1},{\"service\":\"one\",\"sender\":\"job\",\"tier\":\"idle\",\"deadline_seconds\":28800,\"heartbeat_seconds\":3600,\"misses\":3,\"absence_seconds\":10980,\"replicas\":1},{\"service\":\"two\",\"sender\":\"plan\",\"tier\":\"on-demand\",\"deadline_seconds\":120,\"heartbeat_seconds\":null,\"misses\":null,\"absence_seconds\":null,\"replicas\":1}]}"}}
+      """
 
   Scenario: shared-infra's SLA has the address an uptime service's deploy host gives
     Given a sound SLA block
     And its service 'one' has no address
     And the state file holds it, with the repository "shared-infra"
-    And "example-org/one" deploys to the host "one.example.eu"
-    And "example-org/shared-infra" declares the variables ["SLA"]
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"deploy\": {\"host\": \"one.example.eu\"}}\n"}}
+      """
+    And the GitHub repository "o/shared-infra" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --apply shared-infra"
     Then it succeeds
-    And GitHub holds "SLA" in "example-org/shared-infra" with the uptime address "https://one.example.eu/", now
+    And the GitHub repository "o/shared-infra" is now:
+      """
+      {"variables": {"SLA": "{\"version\":1,\"uptime\":[{\"service\":\"one\",\"tier\":\"tight\",\"address\":\"https://one.example.eu/\",\"detection_seconds\":600,\"period_seconds\":300,\"regions\":[\"EUROPE\",\"USA_VIRGINIA\",\"ASIA_PACIFIC\"],\"failing_regions\":2,\"consecutive\":2}],\"senders\":[{\"service\":\"one\",\"sender\":\"app\",\"tier\":\"tight\",\"deadline_seconds\":30,\"heartbeat_seconds\":60,\"misses\":2,\"absence_seconds\":300,\"replicas\":1},{\"service\":\"one\",\"sender\":\"job\",\"tier\":\"idle\",\"deadline_seconds\":28800,\"heartbeat_seconds\":3600,\"misses\":3,\"absence_seconds\":10980,\"replicas\":1},{\"service\":\"two\",\"sender\":\"plan\",\"tier\":\"on-demand\",\"deadline_seconds\":120,\"heartbeat_seconds\":null,\"misses\":null,\"absence_seconds\":null,\"replicas\":1}]}"}}
+      """
 
   Scenario: shared-infra not declaring SLA yet is left alone, and fails nothing
     Given a sound SLA block
     And the state file holds it, with the repository "shared-infra"
-    And "example-org/shared-infra" has the pubrules.json "{"kind": "utility"}"
+    And the GitHub repository "o/shared-infra" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\"}\n"}}
+      """
     When I run "pubfleet variables --apply shared-infra"
     Then it succeeds
-    And it prints "example-org/shared-infra: the SLA block gives it SLA, which it doesn't declare yet, so they are left alone"
+    And it prints "o/shared-infra: the SLA block gives it SLA, which it doesn't declare yet, so they are left alone"
 
   Scenario: The state check refuses an SLA the state gives shared-infra itself
     Given a sound SLA block
@@ -345,22 +394,42 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
   Scenario: A derived variable a repository doesn't declare yet is left alone, and fails nothing
     Given a sound SLA block
     And the state file holds it, and gives "one" the variables '{"OTHER": "x"}'
-    And "example-org/one" declares the variables ["OTHER"]
-    And "example-org/two" has the pubrules.json "{"kind": "service"}"
-    And "example-org/observability" declares the variables ["OBSERVABILITY_SENDERS"]
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OTHER\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\"}\n"}}
+      """
+    And the GitHub repository "o/observability" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --apply"
     Then it succeeds
-    And it prints "example-org/one: the SLA block gives it CALL_LOG_DEADLINE_SECONDS, CALL_LOG_METRIC_SECONDS, which its pubrules.json doesn't declare yet, so they are left alone"
-    And it prints "example-org/two: the SLA block gives it CALL_LOG_DEADLINE_SECONDS, which it doesn't declare yet, so they are left alone"
-    And GitHub holds "OTHER" in "example-org/one" as "x" now
+    And it prints "o/one: the SLA block gives it CALL_LOG_DEADLINE_SECONDS, CALL_LOG_METRIC_SECONDS, which its pubrules.json doesn't declare yet, so they are left alone"
+    And it prints "o/two: the SLA block gives it CALL_LOG_DEADLINE_SECONDS, which it doesn't declare yet, so they are left alone"
+    And the GitHub repository "o/one" is now:
+      """
+      {"variables": {"OTHER": "x"}}
+      """
 
   Scenario: --check names the derived variables that differ
     Given a sound SLA block
     And the state file holds it
-    And "example-org/one" declares the variables ["CALL_LOG_DEADLINE_SECONDS"]
-    And "example-org/two" declares the variables ["CALL_LOG_DEADLINE_SECONDS"]
-    And "example-org/observability" declares the variables ["OBSERVABILITY_SENDERS"]
-    And GitHub holds "CALL_LOG_DEADLINE_SECONDS" in "example-org/one" as "60"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}, "variables": {"CALL_LOG_DEADLINE_SECONDS": "60"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/observability" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --check one"
     Then it fails
     And it prints "CALL_LOG_DEADLINE_SECONDS:"
@@ -374,11 +443,17 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
   Scenario: A pubrules.json that can't be read fails, and says so, not that it doesn't declare them
     Given a sound SLA block
     And the state file holds it
-    And "example-org/two" declares the variables ["CALL_LOG_DEADLINE_SECONDS"]
-    And "example-org/observability" declares the variables ["OBSERVABILITY_SENDERS"]
+    And the GitHub repository "o/two" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/observability" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --apply one"
     Then the exit code is 1
-    And it prints "example-org/one: its pubrules.json can't be read for its variables, so none is set"
+    And it prints "o/one: its pubrules.json can't be read for its variables, so none is set"
     And it does not print "doesn't declare yet"
 
   Scenario: A service's heartbeat metric beats at the tightest heartbeat of its senders
