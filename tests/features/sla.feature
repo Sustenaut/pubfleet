@@ -348,7 +348,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --apply shared-infra"
+    When I run "pubfleet variables --apply o/shared-infra"
     Then it succeeds
     And the GitHub repository "o/shared-infra" is now:
       """
@@ -367,7 +367,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --apply shared-infra"
+    When I run "pubfleet variables --apply o/shared-infra"
     Then it succeeds
     And the GitHub repository "o/shared-infra" is now:
       """
@@ -381,7 +381,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"utility\"}\n"}}
       """
-    When I run "pubfleet variables --apply shared-infra"
+    When I run "pubfleet variables --apply o/shared-infra"
     Then it succeeds
     And it prints "o/shared-infra: the SLA block gives it SLA, which it doesn't declare yet, so they are left alone"
 
@@ -430,7 +430,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --check one"
+    When I run "pubfleet variables --check o/one"
     Then it fails
     And it prints "CALL_LOG_DEADLINE_SECONDS:"
 
@@ -451,7 +451,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --apply one"
+    When I run "pubfleet variables --apply o/one"
     Then the exit code is 1
     And it prints "o/one: its pubrules.json can't be read for its variables, so none is set"
     And it does not print "doesn't declare yet"

@@ -11,11 +11,11 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     When I run "pubfleet board --out site --replay recorded.json --repos repos.json"
     Then it succeeds
     And stderr is empty
-    And "site/board.json" lists "o/pubthing" in the project "pub"
-    And "site/board.json" says "o/site-thing" has no protection to differ
-    And "site/board.json" says "o/pubthing" is governed
+    And "site/board.json" lists "example-org/pubthing" in the project "pub"
+    And "site/board.json" says "example-org/site-thing" has no protection to differ
+    And "site/board.json" says "example-org/pubthing" is governed
     And "site/board.json" names its calls under the connector "repos"
-    And "site/index.html" shows "o/pubthing" in the project "pub"
+    And "site/index.html" shows "example-org/pubthing" in the project "pub"
 
   Scenario: A repos file the board can't read is reported
     Given a file "repos.json" holding "nonsense"
@@ -51,7 +51,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
       """
     And the GitHub repository "o/two" is:
       """
@@ -127,15 +127,15 @@ Feature: A state file says which repositories an owner has, and a repos file whi
   Scenario: The repository the check runs in is read from its own checkout
     Given a file "state.json" holding "{"owner": "o", "repos": {"fleet-state": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And a file "pubrules.json" holding "{"kind": "content", "protect": {"checks": ["state / valid"]}}"
-    And the environment sets "GITHUB_REPOSITORY" to "o/fleet-state"
     And the GitHub repository "o/fleet-state" is:
       """
-      {}
+      {"files": {"README.md": "the fleet's state\n"}, "checks": [{"ref": "main", "name": "state / valid", "status": "completed", "conclusion": "success"}]}
       """
     And the GitHub repository "o/two" is:
       """
       {}
       """
+    And the environment sets "GITHUB_REPOSITORY" to "o/fleet-state"
     When I run "pubfleet state --check"
     Then it succeeds
     And it prints "2 repositories of o, all sound"

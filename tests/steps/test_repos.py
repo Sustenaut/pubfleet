@@ -71,9 +71,15 @@ def board_input(workflow, name):
     assert run["env"]["REPOS"] == "${{ inputs.repos }}"
 
 
+def _state(repo):
+    """The state file the run wrote, its test-org names read as the scenario's (recording)."""
+    from pubtest import names  # noqa: PLC0415
+    return json.loads(names.to_scenario((repo / "state.json").read_text()))
+
+
 @then(parsers.parse('the state file lists "{name}" as {roles}'))
 def lists_as(repo, name, roles):
-    state = json.loads((repo / "state.json").read_text())
+    state = _state(repo)
     want = {"board": True, "protect": "protect on" in roles, "govern": False}
     assert state["repos"][name] == want, state["repos"].get(name)
 
@@ -81,5 +87,5 @@ def lists_as(repo, name, roles):
 @then(parsers.parse('the state file lists only "{names}"'))
 def lists_only(repo, names):
     """The names, in any order: recording sorts the test org's names, replaying the scenario's."""
-    state = json.loads((repo / "state.json").read_text())
+    state = _state(repo)
     assert sorted(state["repos"]) == sorted(names.split(", ")), list(state["repos"])
