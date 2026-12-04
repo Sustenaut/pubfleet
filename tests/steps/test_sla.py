@@ -16,7 +16,8 @@ scenarios("sla.feature")
 
 # The block the scenarios start from, which each changes a part of.
 SOUND = {
-    "version": 1,
+    "version": 2,
+    "repositories": {"monitoring": "shared-infra", "observability": "observability"},
     "tiers": {
         "tight": {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 2, "uptime_minutes": 10},
         "idle": {"deadline_seconds": 28800, "heartbeat_seconds": 3600, "misses": 3},
@@ -62,7 +63,7 @@ def no_address(block, name):
 
 
 def state_of(block, repos=None, variables=None):
-    repos = repos if repos is not None else ["one", "two", "observability", *block.get("services", {})]
+    repos = repos if repos is not None else ["one", "two", "observability", "shared-infra", *block.get("services", {})]
     out = {"owner": "o", "repos": {name: dict(ROLES) for name in repos}, "SLA": block}
     for name, values in (variables or {}).items():
         out["repos"][name]["variables"] = values
@@ -130,6 +131,18 @@ def derives_offline(pubtest_ctx, block):
 @when("pubfleet reads its numbers")
 def reads_numbers(pubtest_ctx, block):
     pubtest_ctx.attempt(lambda: sla.numbers(sla.read(block)))
+
+
+@given(parsers.parse("its repositories are '{text}'"))
+def its_repositories(block, text):
+    block["repositories"] = json.loads(text)
+
+
+@given(parsers.parse('the state file holds it, with the repositories "{first}" and "{second}"'), target_fixture="state")
+def state_file_with_repos(repo, block, first, second):
+    state = state_of(block, repos=["one", "two", *block["services"], first, second])
+    (repo / "state.json").write_text(json.dumps(state))
+    return state
 
 
 @when("pubfleet reads it")

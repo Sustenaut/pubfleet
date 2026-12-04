@@ -3,7 +3,9 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
   the state names the tier of each of its senders and of its address. pubfleet owns
   the block: it checks its shape, reads an older version through its transformers,
   and derives the senders' settings, the uptime checks, the GitHub variables and the
-  budget against Cloud Monitoring's free tiers. The sound block has a tight tier
+  budget against Cloud Monitoring's free tiers, and gives the whole to the two
+  repositories it names: monitoring (shared-infra's Terraform) and observability. The
+  sound block names shared-infra and observability, and has a tight tier
   (30 s deadline, 60 s heartbeat, 2 misses, uptime in 10 minutes), an idle one (8 h,
   1 h, 3 misses) and an on-demand one (no heartbeat); service one has a tight app, an
   idle job and a tight address, and two an on-demand plan.
@@ -20,12 +22,12 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     Then the result is "[]"
 
   Scenario: A tier may be any name, and a service no sender
-    Given the SLA block '{"version": 1, "tiers": {"gold-2": {"deadline_seconds": 5, "uptime_minutes": 2}}, "services": {"site": {"senders": {}, "uptime": "gold-2"}}}'
+    Given the SLA block '{"version": 2, "tiers": {"gold-2": {"deadline_seconds": 5, "uptime_minutes": 2}}, "services": {"site": {"senders": {}, "uptime": "gold-2"}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}'
     When pubfleet checks the SLA block
     Then the result is "[]"
 
   Scenario: A block with no services yet is sound
-    Given the SLA block '{"version": 1, "tiers": {"t": {"deadline_seconds": 30}}}'
+    Given the SLA block '{"version": 2, "tiers": {"t": {"deadline_seconds": 30}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}'
     When pubfleet checks the SLA block
     Then the result is "[]"
 
@@ -37,12 +39,16 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     Examples:
       | fault             | block                                                              | problem                                         |
       | not an object     | ["tight"]                                                          | it must be an object                            |
-      | no version        | {"tiers": {"t": {"deadline_seconds": 1}}}                          | its version must be 1, not null                 |
-      | another version   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}}            | its version must be 1, not 2                    |
-      | a boolean version | {"version": true, "tiers": {"t": {"deadline_seconds": 1}}}         | its version must be 1, not true                 |
-      | no tiers          | {"version": 1, "services": {}}                                     | "tiers" must define at least one tier           |
-      | services a list   | {"version": 1, "tiers": {"t": {"deadline_seconds": 1}}, "services": []} | "services" must be an object               |
-      | another setting   | {"version": 1, "tiers": {"t": {"deadline_seconds": 1}}, "other": 1} | other is not a setting; it takes version, tiers and services |
+      | no version        | {"tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 2, not null |
+      | another version   | {"version": 1, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 2, not 1 |
+      | a boolean version | {"version": true, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 2, not true |
+      | no tiers          | {"version": 2, "services": {}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | "tiers" must define at least one tier |
+      | services a list   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "services": [], "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | "services" must be an object |
+      | another setting   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}, "other": 1} | other is not a setting; it takes version, tiers, services and repositories |
+      | no repositories   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}} | "repositories" must be an object naming the monitoring, observability repositories |
+      | no monitoring     | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"observability": "observability"}} | "repositories" must name the monitoring repository, as the state lists it, not null |
+      | an owner's name   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "o/shared-infra", "observability": "observability"}} | "repositories" must name the monitoring repository, as the state lists it, not "o/shared-infra" |
+      | another role      | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "m", "observability": "o", "logs": "l"}} | "repositories": logs is not one; it takes monitoring, observability |
 
   Scenario Outline: A tier of the wrong shape: <fault>
     Given a sound SLA block
@@ -82,6 +88,45 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       | an address over http         | s     | {"senders": {}, "uptime": "tight", "address": "http://s.example.eu"} | the service s's address must be an https URL                 |
       | another setting              | s     | {"senders": {}, "replicas": 2}                                 | the service s: replicas is not a setting                         |
 
+  Scenario: A version 1 block is read as version 2, giving the whole to shared-infra and observability
+    Given the SLA block '{"version": 1, "tiers": {"t": {"deadline_seconds": 30}}}'
+    When pubfleet reads it
+    Then the result is:
+      """
+      {"version": 2, "tiers": {"t": {"deadline_seconds": 30}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}
+      """
+
+  Scenario: The variables go to the repositories the block names
+    Given a sound SLA block
+    And its repositories are '{"monitoring": "infra", "observability": "watch"}'
+    And the state file holds it, with the repositories "infra" and "watch"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\", \"CALL_LOG_METRIC_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/watch" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/infra" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    When I run "pubfleet variables --apply"
+    Then it succeeds
+    And the GitHub repository "o/watch" is now:
+      """
+      {"variables": {"OBSERVABILITY_SENDERS": "{\"one\":{\"app\":\"on-demand\",\"job\":\"on-demand\"},\"two\":{\"plan\":\"on-demand\"}}"}}
+      """
+    And the GitHub repository "o/infra" is now:
+      """
+      {"variables": {"SLA": "{\"version\":1,\"uptime\":[{\"service\":\"one\",\"tier\":\"tight\",\"address\":\"https://one.example.eu/healthz\",\"detection_seconds\":600,\"period_seconds\":300,\"regions\":[\"EUROPE\",\"USA_VIRGINIA\",\"ASIA_PACIFIC\"],\"failing_regions\":2,\"consecutive\":2}],\"senders\":[{\"service\":\"one\",\"sender\":\"app\",\"tier\":\"tight\",\"deadline_seconds\":30,\"heartbeat_seconds\":60,\"misses\":2,\"absence_seconds\":300,\"replicas\":1},{\"service\":\"one\",\"sender\":\"job\",\"tier\":\"idle\",\"deadline_seconds\":28800,\"heartbeat_seconds\":3600,\"misses\":3,\"absence_seconds\":10980,\"replicas\":1},{\"service\":\"two\",\"sender\":\"plan\",\"tier\":\"on-demand\",\"deadline_seconds\":120,\"heartbeat_seconds\":null,\"misses\":null,\"absence_seconds\":null,\"replicas\":1}]}"}}
+      """
+
   Scenario Outline: A version pubfleet doesn't know is refused before its shape is read
     Given the SLA block '<block>'
     When pubfleet reads it
@@ -89,9 +134,9 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
 
     Examples:
       | block                                | message                           |
-      | {"version": 0, "tiers": {}}          | its version must be one of 1, not 0 |
-      | {"version": 2, "tiers": {}}          | its version must be one of 1, not 2 |
-      | {"version": "1", "tiers": {}}        | its version must be one of 1, not "1" |
+      | {"version": 0, "tiers": {}}          | its version must be one of 1, 2, not 0 |
+      | {"version": 3, "tiers": {}}          | its version must be one of 1, 2, not 3 |
+      | {"version": "1", "tiers": {}}        | its version must be one of 1, 2, not "1" |
       | ["tight"]                            | it must be an object              |
 
   # --- What it derives ---------------------------------------------------------------
@@ -266,9 +311,16 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
 
   Scenario: The state check takes a sound SLA block
     Given a sound SLA block
-    And the state file holds it
+    And the state file holds it, with the repository "shared-infra"
     When pubfleet checks the state's shape
     Then the result is "[]"
+
+  Scenario: The state check refuses a block naming a repository the state doesn't list
+    Given a sound SLA block
+    And its repositories are '{"monitoring": "infra", "observability": "observability"}'
+    And the state file holds it
+    When pubfleet checks the state's shape
+    Then one problem is "its SLA block names the monitoring repository infra, which the state doesn't list"
 
   Scenario: The state check refuses a block naming a service the state doesn't list
     Given a sound SLA block
@@ -313,6 +365,10 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     And the GitHub repository "o/observability" is:
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/shared-infra" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
     When I run "pubfleet variables --apply"
     Then it succeeds
@@ -405,6 +461,10 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     And the GitHub repository "o/observability" is:
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/shared-infra" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
     When I run "pubfleet variables --apply"
     Then it succeeds

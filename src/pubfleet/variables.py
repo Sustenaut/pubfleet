@@ -149,7 +149,7 @@ def undeclared(block: dict, values: dict) -> list[str]:
 
 def derived(state: dict, api: GitHub | None = None) -> dict[str, dict[str, Any]]:
     """The variables the state's SLA block gives each repository, by name. Without `api`,
-    the names alone are sure: shared-infra's SLA, which may need a service's deploy host
+    the names alone are sure: the monitoring repository's SLA, which may need a service's deploy host
     read, is then None."""
     from . import sla  # noqa: PLC0415 - sla reads pubrules' block, which state checks first
 
@@ -159,7 +159,7 @@ def derived(state: dict, api: GitHub | None = None) -> dict[str, dict[str, Any]]
     out = sla.variables(block, sla.numbers(block))
     if block.get("services"):
         value = sla.terraform(sla.derive(state, api=api)) if api is not None else None
-        out.setdefault(sla.MONITORING, {})[sla.MONITORING_VARIABLE] = value
+        out.setdefault(block["repositories"]["monitoring"], {})[sla.MONITORING_VARIABLE] = value
     return out
 
 
