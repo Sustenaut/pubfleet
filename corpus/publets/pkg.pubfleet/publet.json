@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.5.1 is released as v0.5.1 from commit dd65184587a0bdbc4023d56d429c6de67c735fdf.",
+      "content": "pubfleet 0.6.0 is released as v0.6.0 from commit a878be60bd7a9dd13fb71899e8a03f6f84406004.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.5.1",
+            "0.6.0",
             "pubfleet --version",
-            "pubfleet 0.5.1",
-            "v0.5.1",
-            "dd65184587a0bdbc4023d56d429c6de67c735fdf"
+            "pubfleet 0.6.0",
+            "v0.6.0",
+            "a878be60bd7a9dd13fb71899e8a03f6f84406004"
           ]
         ]
       },
-      "scope": "the published release v0.5.1 of pubfleet",
+      "scope": "the published release v0.6.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "dd65184587a0bdbc4023d56d429c6de67c735fdf"
+          "revision": "a878be60bd7a9dd13fb71899e8a03f6f84406004"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.5.1 was released on 2026-12-01 from commit dd65184587a0bdbc4023d56d429c6de67c735fdf with these changes.",
+      "content": "pubfleet 0.6.0 was released on 2026-12-04 from commit a878be60bd7a9dd13fb71899e8a03f6f84406004 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,28 +57,24 @@
         ],
         "rows": [
           [
-            "internal",
-            "Move GitHub Actions to their latest releases"
-          ],
-          [
-            "fixed",
-            "pubfleet cycles leaves out the deploy.providers lines of the managed tests/requirements-pubrules.txt, as it leaves out the pubrules toolchain line: they are installed only so `pubrules sync --check` can read a provider's need types, so a service deployed by pubdeploy, whose pubdeploy needs that service's library (integrations and pubint), is no longer a cycle; the lock check does not report a provider, or what it needs, locked for those lines as undeclared. A provider a repository's own requirements or pyproject.toml name still counts"
+            "changed",
+            "pubfleet sla derives every sender as on-demand in observability's OBSERVABILITY_SENDERS: Cloud Monitoring's absence alert watches a sender with a heartbeat, so sender_silent, which judges by the call log's files, expects none, and a sender with CALL_LOG_DEADLINE_SECONDS may write a file only when it has calls"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.5.1 of pubfleet",
+      "scope": "the published release v0.6.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "dd65184587a0bdbc4023d56d429c6de67c735fdf"
+          "revision": "a878be60bd7a9dd13fb71899e8a03f6f84406004"
         }
       ]
     }
   },
-  "created": "2026-12-01T00:00:00Z",
+  "created": "2026-12-04T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
