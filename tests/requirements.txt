@@ -7,7 +7,7 @@
 pubtestrules==0.8.1
 # integrations, with what recording needs: the recorder app's token (github-app) and
 # the test org's secrets, sealed (testing).
-pubint[github-app,testing]==0.22.0
+pubint[github-app,testing]==0.23.0
 -r requirements-pubrules.txt
 # `make functional` measures the suite, the `pubfleet` processes it starts included.
 coverage==7.16.2
