@@ -337,7 +337,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
     And the GitHub repository "o/old" is:
       """
-      {"settings": {"archived": true}}
+      {"files": {"README.md": "an old repository\n"}, "settings": {"archived": true}}
       """
     And the GitHub repository "o/copy" is:
       """

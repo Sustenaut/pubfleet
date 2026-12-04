@@ -17,7 +17,7 @@ scenarios("sla.feature")
 # The block the scenarios start from, which each changes a part of.
 SOUND = {
     "version": 2,
-    "repositories": {"monitoring": "shared-infra", "observability": "observability"},
+    "repositories": {"monitoring": "shared-infra", "observability": "watch"},
     "tiers": {
         "tight": {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 2, "uptime_minutes": 10},
         "idle": {"deadline_seconds": 28800, "heartbeat_seconds": 3600, "misses": 3},
@@ -63,7 +63,7 @@ def no_address(block, name):
 
 
 def state_of(block, repos=None, variables=None):
-    repos = repos if repos is not None else ["one", "two", "observability", "shared-infra", *block.get("services", {})]
+    repos = repos if repos is not None else ["one", "two", "watch", "shared-infra", *block.get("services", {})]
     out = {"owner": "o", "repos": {name: dict(ROLES) for name in repos}, "SLA": block}
     for name, values in (variables or {}).items():
         out["repos"][name]["variables"] = values
@@ -97,14 +97,14 @@ def state_file_with(repo, block, name, text):
 
 @given(parsers.parse('the state file holds it, without the repository "{name}"'), target_fixture="state")
 def state_file_without(repo, block, name):
-    state = state_of(block, repos=[r for r in ("one", "two", "observability", *block["services"]) if r != name])
+    state = state_of(block, repos=[r for r in ("one", "two", "watch", "shared-infra", *block["services"]) if r != name])
     (repo / "state.json").write_text(json.dumps(state))
     return state
 
 
 @given(parsers.parse('the state file holds it, with the repository "{name}"'), target_fixture="state")
 def state_file_with_repo(repo, block, name):
-    state = state_of(block, repos=["one", "two", "observability", *block["services"], name])
+    state = state_of(block, repos=["one", "two", "watch", "shared-infra", *block["services"], name])
     (repo / "state.json").write_text(json.dumps(state))
     return state
 
@@ -112,7 +112,7 @@ def state_file_with_repo(repo, block, name):
 @given(parsers.parse("the state file holds it, with the repository \"{name}\", which it gives the variables '{text}'"),
        target_fixture="state")
 def state_file_with_repo_variables(repo, block, name, text):
-    state = state_of(block, repos=["one", "two", "observability", *block["services"], name],
+    state = state_of(block, repos=["one", "two", "watch", "shared-infra", *block["services"], name],
                      variables={name: json.loads(text)})
     (repo / "state.json").write_text(json.dumps(state))
     return state
