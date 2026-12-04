@@ -91,3 +91,22 @@ def second_run_wrote_nothing(pubtest_ctx, name):
     assert calls, f"the second run asked {name} nothing"
     writes = made.wrote(calls, name)
     assert not writes, f"the second run wrote to {name}: {'; '.join(writes)}"
+
+
+def pytest_bdd_before_step(request, feature, scenario, step, step_func):
+    """Recording, the files pubfleet's own steps wrote (state.json, repos.json) say the
+    scenario's repositories as the test org's before the program reads them, as pubtest's
+    file steps do (pubtest.names): by then every repository is declared. Replaying, and
+    for a file already mapped, nothing changes."""
+    if step.type != "when":
+        return
+    from pubtest import names  # noqa: PLC0415
+    found = names.recorded()
+    directory = request.getfixturevalue("pubtest_ctx").directory
+    if not found or directory is None:
+        return
+    for path in Path(directory).glob("*.json"):
+        text = path.read_text(encoding="utf-8")
+        mapped = names.to_real_file(text, found)
+        if mapped != text:
+            path.write_text(mapped, encoding="utf-8")
