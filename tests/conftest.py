@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 from pubtest.steps.standins import standins
-from pytest_bdd import parsers, then
+from pytest_bdd import parsers, then, when
 
 os.environ.setdefault("PUBFLEET_BIN_DIR", str(Path(sys.executable).parent))
 
@@ -69,3 +69,25 @@ def runs_in_turn(pubtest_ctx, name, docstring):
     runs = [" ".join(args) for args in pubtest_ctx.standins.runs(name)]
     want = [line.strip() for line in docstring.splitlines() if line.strip()]
     assert len(runs) == len(want) and all(matches(p, r) for p, r in zip(want, runs)), runs
+
+
+@when(parsers.re(r'I run "(?P<command>.+)" again$'), target_fixture="result")
+def run_again(pubtest_ctx, command):
+    """The same command a second time, the calls before it counted first, so a Then
+    can read what this run alone asked."""
+    from pubtest.steps.integrations import tape  # noqa: PLC0415
+    from pubtest.steps.programs import Current, run_command  # noqa: PLC0415
+    pubtest_ctx.calls_before_again = len(tape(pubtest_ctx).made())
+    run_command(pubtest_ctx, command, None)
+    return Current(pubtest_ctx)
+
+
+@then(parsers.parse('the second run wrote nothing to "{name}"'))
+def second_run_wrote_nothing(pubtest_ctx, name):
+    """Run twice, a command that converges GitHub writes only the first time."""
+    from pubtest import made  # noqa: PLC0415
+    from pubtest.steps.integrations import tape  # noqa: PLC0415
+    calls = tape(pubtest_ctx).made()[pubtest_ctx.calls_before_again:]
+    assert calls, f"the second run asked {name} nothing"
+    writes = made.wrote(calls, name)
+    assert not writes, f"the second run wrote to {name}: {'; '.join(writes)}"

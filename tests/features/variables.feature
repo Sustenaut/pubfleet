@@ -48,6 +48,18 @@ Feature: pubfleet variables keeps repositories' GitHub variables to a state file
       {"ref": "main"}
       """
 
+  Scenario: --apply a second time sets nothing and runs no deploy
+    Given the state gives "one" the variables "{"SOME_MAP": {"b": "z", "a": "x"}, "SOME_URL": "https://new.example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_MAP\", \"SOME_URL\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}, "variables": {"SOME_MAP": "{\"a\":\"x\",\"b\":\"y\"}", "SOME_URL": "https://example.com"}}
+      """
+    When I run "pubfleet variables --apply"
+    And I run "pubfleet variables --apply" again
+    Then it succeeds
+    And it prints "o/one: 2 variables as the state says"
+    And the second run wrote nothing to "github"
+
   Scenario: --apply with nothing to change sets and runs nothing
     Given the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
     And the GitHub repository "o/one" is:
