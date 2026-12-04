@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.6.0 is released as v0.6.0 from commit a878be60bd7a9dd13fb71899e8a03f6f84406004.",
+      "content": "pubfleet 0.7.0 is released as v0.7.0 from commit 18116cfd55e3879224b54d2758b6937e38c89df6.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.6.0",
+            "0.7.0",
             "pubfleet --version",
-            "pubfleet 0.6.0",
-            "v0.6.0",
-            "a878be60bd7a9dd13fb71899e8a03f6f84406004"
+            "pubfleet 0.7.0",
+            "v0.7.0",
+            "18116cfd55e3879224b54d2758b6937e38c89df6"
           ]
         ]
       },
-      "scope": "the published release v0.6.0 of pubfleet",
+      "scope": "the published release v0.7.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "a878be60bd7a9dd13fb71899e8a03f6f84406004"
+          "revision": "18116cfd55e3879224b54d2758b6937e38c89df6"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.6.0 was released on 2026-12-04 from commit a878be60bd7a9dd13fb71899e8a03f6f84406004 with these changes.",
+      "content": "pubfleet 0.7.0 was released on 2026-12-04 from commit 18116cfd55e3879224b54d2758b6937e38c89df6 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "changed",
-            "pubfleet sla derives every sender as on-demand in observability's OBSERVABILITY_SENDERS: Cloud Monitoring's absence alert watches a sender with a heartbeat, so sender_silent, which judges by the call log's files, expects none, and a sender with CALL_LOG_DEADLINE_SECONDS may write a file only when it has calls"
+            "The state's SLA block is version 2: it names the repositories it gives the whole to, \"repositories\": {\"monitoring\": ..., \"observability\": ...}, where pubfleet had shared-infra and observability built in; a version 1 block is read as version 2 naming those two, and the state check refuses a named repository the state doesn't list. What `pubfleet sla --derive` prints, and shared-infra's SLA variable, stay version 1"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.6.0 of pubfleet",
+      "scope": "the published release v0.7.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "a878be60bd7a9dd13fb71899e8a03f6f84406004"
+          "revision": "18116cfd55e3879224b54d2758b6937e38c89df6"
         }
       ]
     }
