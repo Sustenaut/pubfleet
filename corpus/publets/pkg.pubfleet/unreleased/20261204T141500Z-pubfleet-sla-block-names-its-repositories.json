@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The state's SLA block is version 2: it names the repositories it gives the whole to, \"repositories\": {\"monitoring\": ..., \"observability\": ...}, where pubfleet had shared-infra and observability built in; a version 1 block is read as version 2 naming those two, and the state check refuses a named repository the state doesn't list. What `pubfleet sla --derive` prints, and shared-infra's SLA variable, stay version 1"
+}

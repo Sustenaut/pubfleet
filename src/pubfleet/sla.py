@@ -3,8 +3,11 @@
     pubfleet sla --derive [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
     pubfleet sla --budget [--state FILE] [--replicas SERVICE/SENDER=N ...]
 
-The block holds the owner's tiers, once, and each service's tiers for its senders
-and its address (block_problems, below, says what version 1 takes). pubfleet owns
+The block holds the owner's tiers, once, each service's tiers for its senders and its
+address, and the two repositories it gives the whole to (block_problems, below, says
+what version 2 takes): `monitoring`, whose Terraform makes the uptime checks and alerts,
+and `observability`, which lists every sender. Version 1 named neither; its
+transformer names shared-infra and observability, the repositories they were. pubfleet owns
 it, and this is its one schema: a block of an older version is read through the
 transformers (TRANSFORMS, one a version, chained to VERSION), checked, and from it
 pubfleet derives:
@@ -17,9 +20,9 @@ pubfleet derives:
   address is found within the tier's minutes and one region's or one run's blip is not;
 - the GitHub variables each service's repository is given: CALL_LOG_DEADLINE_SECONDS,
   CALL_LOG_METRIC_SECONDS (the heartbeat metric's interval, integrations.heartbeat: the
-  tier's heartbeat_seconds, for a service with a sender that has one), observability's
-  OBSERVABILITY_SENDERS, every sender on-demand (below); and
-  shared-infra's SLA (MONITORING), the JSON its Terraform's var.sla takes: the
+  tier's heartbeat_seconds, for a service with a sender that has one), the observability
+  repository's OBSERVABILITY_SENDERS, every sender on-demand (below); and
+  the monitoring repository's SLA (MONITORING_VARIABLE), the JSON its Terraform's var.sla takes: the
   uptime checks, with their addresses, and the senders (terraform, below). A
   repository's variable holds one number, so it is the tightest of its senders': a sender
   sending sooner than its tier asks costs a little, and never misses its deadline. A
@@ -30,7 +33,7 @@ pubfleet derives:
   heartbeats' metric bytes (BYTES_PER_POINT a point, each replica its own), against
   Cloud Monitoring's free tiers. A block past either is refused.
 
-`--derive` prints it all as JSON, for shared-infra's Terraform variable. An uptime
+`--derive` prints it all as JSON, for the monitoring repository's Terraform variable. An uptime
 check's address is the service's `address`, or https:// and its deploy's host (its
 pubrules.json, read through `gh`); `--offline` reads nothing, and refuses a service
 with neither. `--budget` prints the budget alone, and fails past a free tier.
@@ -117,12 +120,27 @@ def _service_problems(name: str, service: Any, tiers: dict) -> list[str]:
     return out
 
 
+def _repositories_problems(repositories: Any) -> list[str]:
+    roles = ", ".join(REPOSITORIES)
+    if not isinstance(repositories, dict):
+        return [f'"repositories" must be an object naming the {roles} repositories']
+    out = [f'"repositories": {key} is not one; it takes {roles}'
+           for key in sorted(repositories.keys() - set(REPOSITORIES))]
+    for role in REPOSITORIES:
+        name = repositories.get(role)
+        if not isinstance(name, str) or not REPOSITORY.fullmatch(name):
+            out.append(f'"repositories" must name the {role} repository, as the state lists it, '
+                       f"not {json.dumps(name)}")
+    return out
+
+
 def block_problems(block: Any) -> list[str]:
-    """What is wrong with a state file's SLA block, version 1's shape: one phrase each."""
+    """What is wrong with a state file's SLA block, VERSION's shape: one phrase each."""
     if not isinstance(block, dict):
-        return ["it must be an object, with version, tiers and services"]
-    out = [f"{key} is not a setting; it takes version, tiers and services"
-           for key in sorted(block.keys() - {"version", "tiers", "services"})]
+        return ["it must be an object, with version, tiers, services and repositories"]
+    out = [f"{key} is not a setting; it takes version, tiers, services and repositories"
+           for key in sorted(block.keys() - {"version", "tiers", "services", "repositories"})]
+    out += _repositories_problems(block.get("repositories"))
     if block.get("version") != VERSION or isinstance(block.get("version"), bool):
         out.append(f"its version must be {VERSION}, not {json.dumps(block.get('version'))}")
     tiers = block.get("tiers")
@@ -141,9 +159,20 @@ def block_problems(block: Any) -> list[str]:
     return out
 
 
-VERSION = 1
+VERSION = 2
+# The version of what `derive` prints and shared-infra's Terraform takes, which is not
+# the block's: version 2 of the block changed nothing of it.
+DERIVED_VERSION = 1
+
+
+def _to_2(block: dict) -> dict:
+    """Version 1 gave the whole to shared-infra and observability, by those names."""
+    return {**block, "version": 2,
+            "repositories": {"monitoring": "shared-infra", "observability": "observability"}}
+
+
 # Each version's step to the next, so a block of any version is read as VERSION's.
-TRANSFORMS: dict[int, Callable[[dict], dict]] = {}
+TRANSFORMS: dict[int, Callable[[dict], dict]] = {1: _to_2}
 # Past `misses` heartbeats, how long an absence alert waits more: a point's way into
 # Cloud Monitoring and the alert's own evaluation.
 MARGIN_SECONDS = 180
@@ -159,12 +188,13 @@ BYTES_PER_POINT = 8
 MONTH_SECONDS = 30 * 86400
 FREE_EXECUTIONS = 1_000_000
 FREE_BYTES = 150 * 1024 * 1024
-# The repository whose variable lists every sender, while observability still judges silence.
-OBSERVABILITY = "observability"
-# The repository whose Terraform makes the uptime checks and alerts (sla-monitoring.tf),
-# from its variable SLA, which its terraform workflow passes as var.sla (pubhost's tf_vars).
-MONITORING = "shared-infra"
+# The repositories the block gives the whole to, by their role: "monitoring", whose
+# Terraform makes the uptime checks and alerts (shared-infra's sla-monitoring.tf), from its
+# variable SLA, which its terraform workflow passes as var.sla (pubhost's tf_vars); and
+# "observability", whose variable lists every sender while it still judges silence.
+REPOSITORIES = ("monitoring", "observability")
 MONITORING_VARIABLE = "SLA"
+REPOSITORY = re.compile(r"[A-Za-z0-9._-]+")
 
 
 class SlaError(ValueError):
@@ -280,7 +310,7 @@ def variables(block: dict, derived: dict) -> dict[str, dict[str, Any]]:
     for s in derived["senders"]:
         senders.setdefault(s["service"].replace("-", "_"), {})[s["sender"]] = "on-demand"
     if senders:
-        out.setdefault(OBSERVABILITY, {})["OBSERVABILITY_SENDERS"] = senders
+        out.setdefault(block["repositories"]["observability"], {})["OBSERVABILITY_SENDERS"] = senders
     return out
 
 
@@ -314,19 +344,19 @@ def derive(state: dict, replicas: dict[str, int] | None = None, api: GitHub | No
             check["address"] = address_of(api, state["owner"], check["service"])
     derived["variables"] = variables(block, derived)
     derived["budget"] = budget(derived)
-    return {"version": VERSION, **derived}
+    return {"version": DERIVED_VERSION, **derived}
 
 
 def terraform(derived: dict) -> dict:
-    """What MONITORING's Terraform takes, from `derive`'s result: the uptime checks and the
+    """What the monitoring repository's Terraform takes, from `derive`'s result: the uptime checks and the
     senders, as `--derive` prints them, without the variables and the budget."""
     return {"version": derived["version"], "uptime": derived["uptime"], "senders": derived["senders"]}
 
 
 def problems(state: dict) -> list[str]:
     """What is wrong with a state file's SLA block, upgraded and derived, offline: its
-    shape, a service the state doesn't list, a number Cloud Monitoring can't take, and
-    the free tiers it would go past."""
+    shape, a service or a repository the state doesn't list, a number Cloud Monitoring
+    can't take, and the free tiers it would go past."""
     if BLOCK not in state:
         return []
     try:
@@ -336,6 +366,8 @@ def problems(state: dict) -> list[str]:
         return [f"its {BLOCK} block: {e}"]
     out = [f"its {BLOCK} block names the service {name}, which the state doesn't list"
            for name in block.get("services", {}) if name not in state.get("repos", {})]
+    out += [f"its {BLOCK} block names the {role} repository {name}, which the state doesn't list"
+            for role, name in block["repositories"].items() if name not in state.get("repos", {})]
     out += [f"its {BLOCK} block: {p}" for p in over(budget(derived))]
     return out
 
