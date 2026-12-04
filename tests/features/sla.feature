@@ -166,21 +166,21 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       | case      | tier                                                                   |
       | too long  | {"deadline_seconds": 60, "heartbeat_seconds": 43200, "misses": 2}      |
 
-  Scenario: The variables: each service's tightest deadline, and observability's senders; never a file heartbeat
+  Scenario: The variables: each service's tightest deadline, and observability's senders, all on-demand; never a file heartbeat
     Given a sound SLA block
     When pubfleet derives from it, offline
     Then the derived variables are:
       """
       {"one": {"CALL_LOG_DEADLINE_SECONDS": "30", "CALL_LOG_METRIC_SECONDS": "60"},
        "two": {"CALL_LOG_DEADLINE_SECONDS": "120"},
-       "observability": {"OBSERVABILITY_SENDERS": {"one": {"app": "tight", "job": "idle"}, "two": {"plan": "on-demand"}}}}
+       "observability": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}}}}
       """
 
   Scenario: A service's name in observability's senders has _ for -
     Given a sound SLA block
     And its service 'release-controlplane' is '{"senders": {"app": "tight"}}'
     When pubfleet derives from it, offline
-    Then the result's "variables.observability.OBSERVABILITY_SENDERS.release_controlplane.app" is "tight"
+    Then the result's "variables.observability.OBSERVABILITY_SENDERS.release_controlplane.app" is "on-demand"
 
   Scenario: Offline, an uptime service needs an address
     Given a sound SLA block
@@ -305,7 +305,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     And GitHub holds "CALL_LOG_METRIC_SECONDS" in "example-org/one" as "60" now
     And GitHub holds "OTHER" in "example-org/one" as "x" now
     And GitHub holds "CALL_LOG_DEADLINE_SECONDS" in "example-org/two" as "120" now
-    And GitHub holds "OBSERVABILITY_SENDERS" in "example-org/observability" as "{"one":{"app":"tight","job":"idle"},"two":{"plan":"on-demand"}}" now
+    And GitHub holds "OBSERVABILITY_SENDERS" in "example-org/observability" as "{"one":{"app":"on-demand","job":"on-demand"},"two":{"plan":"on-demand"}}" now
 
   Scenario: shared-infra is given SLA: the uptime checks and senders, compact, for its Terraform
     Given a sound SLA block

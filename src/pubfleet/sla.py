@@ -17,8 +17,8 @@ pubfleet derives:
   address is found within the tier's minutes and one region's or one run's blip is not;
 - the GitHub variables each service's repository is given: CALL_LOG_DEADLINE_SECONDS,
   CALL_LOG_METRIC_SECONDS (the heartbeat metric's interval, integrations.heartbeat: the
-  tier's heartbeat_seconds, for a service with a sender that has one), and while
-  observability judges silence (the transition), its OBSERVABILITY_SENDERS; and
+  tier's heartbeat_seconds, for a service with a sender that has one), observability's
+  OBSERVABILITY_SENDERS, every sender on-demand (below); and
   shared-infra's SLA (MONITORING), the JSON its Terraform's var.sla takes: the
   uptime checks, with their addresses, and the senders (terraform, below). A
   repository's variable holds one number, so it is the tightest of its senders': a sender
@@ -272,10 +272,13 @@ def variables(block: dict, derived: dict) -> dict[str, dict[str, Any]]:
         beats = [s["heartbeat_seconds"] for s in own if s["heartbeat_seconds"]]
         if beats:
             values["CALL_LOG_METRIC_SECONDS"] = _seconds(min(beats))
+    # Every sender on-demand, so observability's sender_silent, which judges silence by the
+    # call log's files, expects none: a sender with a heartbeat is watched by its absence
+    # alert in Cloud Monitoring, and once it declares CALL_LOG_DEADLINE_SECONDS writes a
+    # file only when it has calls; one without has no silence to judge.
     senders: dict[str, dict[str, str]] = {}
     for s in derived["senders"]:
-        senders.setdefault(s["service"].replace("-", "_"), {})[s["sender"]] = (
-            s["tier"] if s["heartbeat_seconds"] else "on-demand")
+        senders.setdefault(s["service"].replace("-", "_"), {})[s["sender"]] = "on-demand"
     if senders:
         out.setdefault(OBSERVABILITY, {})["OBSERVABILITY_SENDERS"] = senders
     return out

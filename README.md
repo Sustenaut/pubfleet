@@ -289,9 +289,11 @@ From it pubfleet derives:
   runs in a row;
 - the GitHub variables: each service's `CALL_LOG_DEADLINE_SECONDS`, the tightest of its
   senders', its `CALL_LOG_METRIC_SECONDS`, the tightest `heartbeat_seconds` of its senders
-  that have one (the heartbeat metric's interval, integrations' `heartbeat`), and while
-  observability judges silence, its `OBSERVABILITY_SENDERS` (a tier
-  with no heartbeat as `on-demand`), and shared-infra's `SLA`: the uptime checks, with
+  that have one (the heartbeat metric's interval, integrations' `heartbeat`), observability's
+  `OBSERVABILITY_SENDERS`, every sender `on-demand`: Cloud Monitoring's absence alert watches
+  a sender with a heartbeat, so observability's `sender_silent`, which judges by the call
+  log's files, expects none, and a sender with a deadline may write a file only when it
+  has calls; and shared-infra's `SLA`: the uptime checks, with
   their addresses, and the senders, as `--derive` prints them (its `version`, `uptime`
   and `senders`), which shared-infra's terraform workflow passes as `var.sla` (pubhost's
   `tf_vars`). A tier's `heartbeat_seconds` is its Cloud Monitoring

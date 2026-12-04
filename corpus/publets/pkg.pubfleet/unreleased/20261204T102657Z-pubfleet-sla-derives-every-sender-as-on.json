@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "pubfleet sla derives every sender as on-demand in observability's OBSERVABILITY_SENDERS: Cloud Monitoring's absence alert watches a sender with a heartbeat, so sender_silent, which judges by the call log's files, expects none, and a sender with CALL_LOG_DEADLINE_SECONDS may write a file only when it has calls"
+}
