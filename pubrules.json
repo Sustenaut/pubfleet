@@ -26,5 +26,6 @@
         "name": "pub-signing-key-pubfleet"
       }
     }
-  ]
+  ],
+  "wheel": {"pypi": true}
 }
