@@ -4,10 +4,10 @@
 # well as the suite's plugin: the lock's pubrules is the one pubfleet is tested
 # with, and the one nightly.yml installs.
 # The steps and plugin the suite runs with; the nightly moves the pin.
-pubtestrules==0.8.2
+pubtestrules==0.8.3
 # integrations, with what recording needs: the recorder app's token (github-app) and
 # the test org's secrets, sealed (testing).
-pubint[github-app,testing]==0.23.3
+pubint[github-app,testing]==0.23.4
 -r requirements-pubrules.txt
 # `make functional` measures the suite, the `pubfleet` processes it starts included.
 coverage==7.16.2
