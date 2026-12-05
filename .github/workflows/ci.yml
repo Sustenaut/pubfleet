@@ -50,7 +50,8 @@ jobs:
           }
         }
       layout: "-Dsonar.sources=src -Dsonar.tests=tests"
-    secrets: { SONAR_TOKEN: '${{ secrets.SONAR_TOKEN }}' }
+      data-repo: true
+    secrets: { SONAR_TOKEN: '${{ secrets.SONAR_TOKEN }}', DATA_APP_CLIENT_ID: '${{ secrets.DATA_APP_CLIENT_ID || vars.DATA_APP_CLIENT_ID }}', DATA_APP_KEY: '${{ secrets.DATA_APP_KEY }}' }
     permissions:
       actions: read
       contents: read

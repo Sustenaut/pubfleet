@@ -8,114 +8,176 @@ Feature: pubfleet variables keeps repositories' GitHub variables to a state file
     And the program under test is "pubfleet"
 
   Scenario: Variables GitHub holds as the state gives them pass, however their JSON is spaced
-    Given "example-org/one" declares "SOME_MAP" and "SOME_URL", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_MAP": {"a": "x", "b": "y"}, "SOME_URL": "https://example.com"}"
-    And GitHub holds "SOME_MAP" in "example-org/one" as "{ "b": "y",  "a": "x" }"
-    And GitHub holds "SOME_URL" in "example-org/one" as "https://example.com"
+    Given the state gives "one" the variables "{"SOME_MAP": {"a": "x", "b": "y"}, "SOME_URL": "https://example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_MAP\", \"SOME_URL\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}, "variables": {"SOME_MAP": "{ \"b\": \"y\",  \"a\": \"x\" }", "SOME_URL": "https://example.com"}}
+      """
     When I run "pubfleet variables --check"
     Then it succeeds
-    And it prints "example-org/one: 2 variables as the state says"
+    And it prints "o/one: 2 variables as the state says"
 
   Scenario: --check shows the JSON entry that changed, and sets nothing
-    Given "example-org/one" declares "SOME_MAP" and "SOME_URL", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_MAP": {"a": "x", "b": "z"}, "SOME_URL": "https://example.com"}"
-    And GitHub holds "SOME_MAP" in "example-org/one" as "{"a":"x","b":"y"}"
-    And GitHub holds "SOME_URL" in "example-org/one" as "https://example.com"
+    Given the state gives "one" the variables "{"SOME_MAP": {"a": "x", "b": "z"}, "SOME_URL": "https://example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_MAP\", \"SOME_URL\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}, "variables": {"SOME_MAP": "{\"a\":\"x\",\"b\":\"y\"}", "SOME_URL": "https://example.com"}}
+      """
     When I run "pubfleet variables --check"
     Then it fails
-    And it prints "example-org/one: 1 of 2 variables differ from the state"
+    And it prints "o/one: 1 of 2 variables differ from the state"
     And it prints "-  "b": "y""
     And it prints "+  "b": "z""
     And it does not print ""a": "x""
-    And nothing was set or run
+    And the "github" integration wrote nothing
 
   Scenario: --apply sets only what differs, compact, and runs the deploy workflow once
-    Given "example-org/one" declares "SOME_MAP" and "SOME_URL", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_MAP": {"b": "z", "a": "x"}, "SOME_URL": "https://new.example.com"}"
-    And GitHub holds "SOME_MAP" in "example-org/one" as "{"a":"x","b":"y"}"
-    And GitHub holds "SOME_URL" in "example-org/one" as "https://example.com"
+    Given the state gives "one" the variables "{"SOME_MAP": {"b": "z", "a": "x"}, "SOME_URL": "https://new.example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_MAP\", \"SOME_URL\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}, "variables": {"SOME_MAP": "{\"a\":\"x\",\"b\":\"y\"}", "SOME_URL": "https://example.com"}}
+      """
     When I run "pubfleet variables --apply"
     Then it succeeds
-    And GitHub holds "SOME_MAP" in "example-org/one" as "{"b":"z","a":"x"}" now
-    And GitHub holds "SOME_URL" in "example-org/one" as "https://new.example.com" now
-    And "deploy.yml" ran on "main" in "example-org/one" 1 time
-    And no value was on a command line
+    And the GitHub repository "o/one" is now:
+      """
+      {"variables": {"SOME_MAP": "{\"b\":\"z\",\"a\":\"x\"}", "SOME_URL": "https://new.example.com"}}
+      """
+    And the "github" integration was asked "POST repos/o/one/actions/workflows/deploy.yml/dispatches" once with:
+      """
+      {"ref": "main"}
+      """
+
+  Scenario: --apply a second time sets nothing and runs no deploy
+    Given the state gives "one" the variables "{"SOME_MAP": {"b": "z", "a": "x"}, "SOME_URL": "https://new.example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_MAP\", \"SOME_URL\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}, "variables": {"SOME_MAP": "{\"a\":\"x\",\"b\":\"y\"}", "SOME_URL": "https://example.com"}}
+      """
+    When I run "pubfleet variables --apply"
+    And I run "pubfleet variables --apply" again
+    Then it succeeds
+    And it prints "o/one: 2 variables as the state says"
+    And the second run wrote nothing to "github"
 
   Scenario: --apply with nothing to change sets and runs nothing
-    Given "example-org/one" declares "SOME_URL" and "SOME_MAP", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
-    And GitHub holds "SOME_URL" in "example-org/one" as "https://example.com"
+    Given the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}, "variables": {"SOME_URL": "https://example.com"}}
+      """
     When I run "pubfleet variables --apply"
     Then it succeeds
-    And nothing was set or run
+    And the "github" integration wrote nothing
 
   Scenario: A variable GitHub doesn't hold yet is set
-    Given "example-org/one" declares "SOME_URL" and "SOME_MAP", without a deploy workflow
-    And the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    Given the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"]}}\n"}}
+      """
     When I run "pubfleet variables --check"
     Then it fails
     And it prints "SOME_URL is not set; the state has:"
     When I run "pubfleet variables --apply"
     Then it succeeds
-    And GitHub holds "SOME_URL" in "example-org/one" as "https://example.com" now
+    And the GitHub repository "o/one" is now:
+      """
+      {"variables": {"SOME_URL": "https://example.com"}}
+      """
 
   Scenario: A variable its pubrules.json doesn't declare is never set
-    Given "example-org/one" declares "SOME_URL" and "SOME_MAP", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"OTHER": "x"}"
+    Given the state gives "one" the variables "{"OTHER": "x"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --apply"
     Then the exit code is 1
-    And it prints "example-org/one: its pubrules.json doesn't declare OTHER"
-    And nothing was set or run
+    And it prints "o/one: its pubrules.json doesn't declare OTHER"
+    And the "github" integration wrote nothing
 
   Scenario: A repository the state gives no variables is left alone, unless named
-    Given "example-org/one" declares "SOME_URL" and "SOME_MAP", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
-    And GitHub holds "SOME_URL" in "example-org/one" as "https://example.com"
+    Given the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}, "variables": {"SOME_URL": "https://example.com"}}
+      """
     When I run "pubfleet variables --check"
     Then it succeeds
-    And it does not print "example-org/two"
+    And it does not print "o/two"
     When I run "pubfleet variables --check two"
     Then the exit code is 1
     And stderr mentions "the state gives two no variables"
 
   Scenario: A repository named in another owner is refused
-    Given "example-org/one" declares "SOME_URL" and "SOME_MAP", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    Given the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --check other-org/one"
     Then the exit code is 1
-    And stderr mentions "other-org/one is not one of example-org's"
+    And stderr mentions "other-org/one is not one of o's"
 
   Scenario: Variables that can't be read fail, and say so
-    Given "example-org/one" declares "SOME_URL" and "SOME_MAP", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
-    And GitHub refuses to show the variables of "example-org/one"
+    Given the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    And the "github" integration answers "GET repos/o/one/actions/variables*" with 403 and:
+      """
+      {"message": "Resource not accessible by integration"}
+      """
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --check"
     Then the exit code is 1
-    And it prints "example-org/one: its variables can't be read"
+    And it prints "o/one: its variables can't be read"
 
   Scenario: variables takes --check or --apply
     When I run "pubfleet variables"
     Then the exit code is 2
 
   Scenario: The state check passes variables the repository declares
-    Given "example-org/one" declares "SOME_URL" and "SOME_MAP", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_URL": "https://example.com", "SOME_MAP": {"a": 1}}"
+    Given the state gives "one" the variables "{"SOME_URL": "https://example.com", "SOME_MAP": {"a": 1}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it succeeds
 
   Scenario: The state check refuses a variable the repository doesn't declare
-    Given "example-org/one" declares "SOME_URL" and "SOME_MAP", deploying with "deploy.yml"
-    And the state gives "one" the variables "{"SOME_URL": "https://example.com", "OTHER": "x"}"
+    Given the state gives "one" the variables "{"SOME_URL": "https://example.com", "OTHER": "x"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/one: its pubrules.json doesn't declare OTHER, which the state gives it"
+    And it prints "o/one: its pubrules.json doesn't declare OTHER, which the state gives it"
 
   Scenario: The state check refuses variables for a repository that declares none
-    Given "example-org/one" has the pubrules.json "{"kind": "utility"}"
-    And the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    Given the state gives "one" the variables "{"SOME_URL": "https://example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\"}\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/one has variables in the state, but its pubrules.json declares no variables"
+    And it prints "o/one has variables in the state, but its pubrules.json declares no variables"
 
   Scenario Outline: Variables of the wrong shape are refused, without asking GitHub
     Given the state gives "one" the variables "<variables>"
@@ -132,46 +194,61 @@ Feature: pubfleet variables keeps repositories' GitHub variables to a state file
       | {"SOME": null}            | SOME has no value                        |
 
   Scenario: A state value equal to the default is satisfied unset, and said as information only
-    Given "example-org/one" has the pubrules.json "{"kind": "service", "variables": {"version": 2, "names": ["SOME_SECONDS", "SOME_URL"], "defaults": {"SOME_SECONDS": "120"}, "deploy": "deploy.yml"}}"
-    And the state gives "one" the variables "{"SOME_SECONDS": "120"}"
+    Given the state gives "one" the variables "{"SOME_SECONDS": "120"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"version\": 2, \"names\": [\"SOME_SECONDS\", \"SOME_URL\"], \"defaults\": {\"SOME_SECONDS\": \"120\"}, \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
+      """
     When I run "pubfleet variables --apply"
     Then it succeeds
-    And it prints "example-org/one: the state gives SOME_SECONDS its default, which leaving it unset gives too (information only)"
-    And it prints "example-org/one: 1 variables as the state says"
-    And nothing was set or run
+    And it prints "o/one: the state gives SOME_SECONDS its default, which leaving it unset gives too (information only)"
+    And it prints "o/one: 1 variables as the state says"
+    And the "github" integration wrote nothing
 
-  Scenario: An empty variable is unset, so the default satisfies it too
-    Given "example-org/one" has the pubrules.json "{"kind": "service", "variables": {"version": 2, "names": ["SOME_SECONDS", "SOME_URL"], "defaults": {"SOME_SECONDS": "120"}}}"
-    And the state gives "one" the variables "{"SOME_SECONDS": 120}"
-    And GitHub holds "SOME_SECONDS" in "example-org/one" as ""
+  Scenario: An unset variable is satisfied by its default
+    Given the state gives "one" the variables "{"SOME_SECONDS": 120}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"version\": 2, \"names\": [\"SOME_SECONDS\", \"SOME_URL\"], \"defaults\": {\"SOME_SECONDS\": \"120\"}}}\n"}}
+      """
     When I run "pubfleet variables --check"
     Then it succeeds
     And it prints "the state gives SOME_SECONDS its default"
 
   Scenario: A JSON default compares as the state's values do, however spaced
-    Given "example-org/one" has the pubrules.json "{"kind": "service", "variables": {"version": 2, "names": ["SOME_MAP", "SOME_URL"], "defaults": {"SOME_MAP": {"a": "x", "b": "y"}}}}"
-    And the state gives "one" the variables "{"SOME_MAP": {"b": "y", "a": "x"}}"
+    Given the state gives "one" the variables "{"SOME_MAP": {"b": "y", "a": "x"}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"version\": 2, \"names\": [\"SOME_MAP\", \"SOME_URL\"], \"defaults\": {\"SOME_MAP\": {\"a\": \"x\", \"b\": \"y\"}}}}\n"}}
+      """
     When I run "pubfleet variables --check"
     Then it succeeds
     And it prints "the state gives SOME_MAP its default"
 
   Scenario: GitHub holding another value than the default the state gives is set to it
-    Given "example-org/one" has the pubrules.json "{"kind": "service", "variables": {"version": 2, "names": ["SOME_SECONDS", "SOME_URL"], "defaults": {"SOME_SECONDS": "120"}}}"
-    And the state gives "one" the variables "{"SOME_SECONDS": "120"}"
-    And GitHub holds "SOME_SECONDS" in "example-org/one" as "600"
+    Given the state gives "one" the variables "{"SOME_SECONDS": "120"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"version\": 2, \"names\": [\"SOME_SECONDS\", \"SOME_URL\"], \"defaults\": {\"SOME_SECONDS\": \"120\"}}}\n"}, "variables": {"SOME_SECONDS": "600"}}
+      """
     When I run "pubfleet variables --check"
     Then it fails
-    And it prints "example-org/one: 1 of 1 variables differ from the state"
+    And it prints "o/one: 1 of 1 variables differ from the state"
     When I run "pubfleet variables --apply"
     Then it succeeds
-    And GitHub holds "SOME_SECONDS" in "example-org/one" as "120" now
+    And the GitHub repository "o/one" is now:
+      """
+      {"variables": {"SOME_SECONDS": "120"}}
+      """
 
   Scenario: A value other than the default, or a null default, still has to be set
-    Given "example-org/one" has the pubrules.json "{"kind": "service", "variables": {"version": 2, "names": ["SOME_SECONDS", "SOME_URL"], "defaults": {"SOME_SECONDS": "120", "SOME_URL": null}}}"
-    And the state gives "one" the variables "{"SOME_SECONDS": "600", "SOME_URL": "https://example.com"}"
-    And GitHub holds "SOME_SECONDS" in "example-org/one" as ""
+    Given the state gives "one" the variables "{"SOME_SECONDS": "600", "SOME_URL": "https://example.com"}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"version\": 2, \"names\": [\"SOME_SECONDS\", \"SOME_URL\"], \"defaults\": {\"SOME_SECONDS\": \"120\", \"SOME_URL\": null}}}\n"}}
+      """
     When I run "pubfleet variables --check"
     Then it fails
-    And it prints "example-org/one: 2 of 2 variables differ from the state"
+    And it prints "o/one: 2 of 2 variables differ from the state"
     And it prints "SOME_SECONDS is not set; the state has:"
     And it does not print "its default"

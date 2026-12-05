@@ -26,5 +26,8 @@
         "name": "pub-signing-key-pubfleet"
       }
     }
-  ]
+  ],
+  "pubtest": {
+    "cassettes": true
+  }
 }

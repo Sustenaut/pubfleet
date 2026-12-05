@@ -2,6 +2,13 @@
   "version": 2,
   "uses": [
     {
+      "plugin": "bitwarden.secrets",
+      "paths": [
+        "with-secrets.json"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "crates-io.publish",
       "paths": [
         ".github/nightly/pubrel-version.sh"
@@ -88,6 +95,10 @@
     {
       "name": "PUBRULES_BUMP_TOKEN",
       "reason": "The nightly's fallback GitHub token, for when no app is set up; it reaches only GitHub"
+    },
+    {
+      "name": "DATA_APP_CLIENT_ID",
+      "reason": "The Sustenaut data reader GitHub App's client id, for actions/create-github-app-token's client-id (github.app-token, declared)"
     }
   ]
 }

@@ -1,6 +1,6 @@
 """Steps for pubfleet.sla: the SLA block's shape, what pubfleet derives from it, its
-budget, the variables it gives and the state check of it. `gh` is the fake of
-test_variables.py, which answers pubrules.json files and variables from a JSON file."""
+budget, the variables it gives and the state check of it. What GitHub holds is
+integrations' GitHub repository steps, recorded and replayed (pubtest's harness)."""
 
 from __future__ import annotations
 
@@ -9,17 +9,15 @@ import json
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from pubfleet import sla, state as state_module
-
-# The fake gh, for every scenario here.
-from test_variables import _config, _edit, github  # noqa: F401
+from pubfleet import sla
+from pubfleet import state as state_module
 
 scenarios("sla.feature")
 
 # The block the scenarios start from, which each changes a part of.
 SOUND = {
     "version": 2,
-    "repositories": {"monitoring": "shared-infra", "observability": "observability"},
+    "repositories": {"monitoring": "shared-infra", "observability": "watch"},
     "tiers": {
         "tight": {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 2, "uptime_minutes": 10},
         "idle": {"deadline_seconds": 28800, "heartbeat_seconds": 3600, "misses": 3},
@@ -65,8 +63,8 @@ def no_address(block, name):
 
 
 def state_of(block, repos=None, variables=None):
-    repos = repos if repos is not None else ["one", "two", "observability", "shared-infra", *block.get("services", {})]
-    out = {"owner": "example-org", "repos": {name: dict(ROLES) for name in repos}, "SLA": block}
+    repos = repos if repos is not None else ["one", "two", "watch", "shared-infra", *block.get("services", {})]
+    out = {"owner": "o", "repos": {name: dict(ROLES) for name in repos}, "SLA": block}
     for name, values in (variables or {}).items():
         out["repos"][name]["variables"] = values
     return out
@@ -74,7 +72,7 @@ def state_of(block, repos=None, variables=None):
 
 @given("a state file with no SLA block")
 def no_sla(repo):
-    (repo / "state.json").write_text(json.dumps({"owner": "example-org", "repos": {}}))
+    (repo / "state.json").write_text(json.dumps({"owner": "o", "repos": {}}))
 
 
 @given(parsers.parse("its {count:d} services '{prefix}' each have their address checked by '{tier}'"))
@@ -99,14 +97,14 @@ def state_file_with(repo, block, name, text):
 
 @given(parsers.parse('the state file holds it, without the repository "{name}"'), target_fixture="state")
 def state_file_without(repo, block, name):
-    state = state_of(block, repos=[r for r in ("one", "two", "observability", *block["services"]) if r != name])
+    state = state_of(block, repos=[r for r in ("one", "two", "watch", "shared-infra", *block["services"]) if r != name])
     (repo / "state.json").write_text(json.dumps(state))
     return state
 
 
 @given(parsers.parse('the state file holds it, with the repository "{name}"'), target_fixture="state")
 def state_file_with_repo(repo, block, name):
-    state = state_of(block, repos=["one", "two", "observability", *block["services"], name])
+    state = state_of(block, repos=["one", "two", "watch", "shared-infra", *block["services"], name])
     (repo / "state.json").write_text(json.dumps(state))
     return state
 
@@ -114,36 +112,10 @@ def state_file_with_repo(repo, block, name):
 @given(parsers.parse("the state file holds it, with the repository \"{name}\", which it gives the variables '{text}'"),
        target_fixture="state")
 def state_file_with_repo_variables(repo, block, name, text):
-    state = state_of(block, repos=["one", "two", "observability", *block["services"], name],
+    state = state_of(block, repos=["one", "two", "watch", "shared-infra", *block["services"], name],
                      variables={name: json.loads(text)})
     (repo / "state.json").write_text(json.dumps(state))
     return state
-
-
-@given(parsers.parse('"{slug}" deploys to the host "{host}"'))
-def deploys_to(github, slug, host):  # noqa: F811 - the fixture of test_variables.py
-    _config(github, slug, {"kind": "service", "deploy": {"host": host}})
-
-
-@given(parsers.parse('"{slug}" declares the variables {names}'))
-def declares_names(github, slug, names):  # noqa: F811
-    _config(github, slug, {"kind": "service", "variables": {"names": json.loads(names), "deploy": "deploy.yml"}})
-
-
-# test_variables.py's steps of the fake gh, which pytest-bdd keeps to the module that defines them.
-@given(parsers.re(r'"(?P<slug>[^"]+)" has the pubrules.json "(?P<text>.+)"$'))
-def has_config(github, slug, text):  # noqa: F811
-    _config(github, slug, json.loads(text))
-
-
-@given(parsers.re(r'GitHub holds "(?P<name>[^"]+)" in "(?P<slug>[^"]+)" as "(?P<value>.*)"$'))
-def holds(github, name, slug, value):  # noqa: F811
-    _edit(github, lambda state: state["variables"].setdefault(slug, {}).__setitem__(name, value))
-
-
-@then(parsers.re(r'GitHub holds "(?P<name>[^"]+)" in "(?P<slug>[^"]+)" as "(?P<value>.*)" now$'))
-def holds_now(github, name, slug, value):  # noqa: F811
-    assert json.loads(github.read_text())["variables"][slug][name] == value
 
 
 @when("pubfleet checks the SLA block")
@@ -220,16 +192,3 @@ def uptime_is(pubtest_ctx, service, docstring):
     assert pubtest_ctx.refused is None, pubtest_ctx.refused
     (row,) = [u for u in pubtest_ctx.result["uptime"] if u["service"] == service]
     assert row == json.loads(docstring), row
-
-
-@then(parsers.parse('GitHub holds "{name}" in "{slug}" as the uptime checks and senders the block derives, now'))
-def holds_derived(github, state, name, slug, uptime_address=None):  # noqa: F811
-    held = json.loads(json.loads(github.read_text())["variables"][slug][name])
-    assert held == sla.terraform(sla.derive(state, api=None)), held
-    assert set(held) == {"version", "uptime", "senders"}, held
-
-
-@then(parsers.parse('GitHub holds "{name}" in "{slug}" with the uptime address "{address}", now'))
-def holds_address(github, name, slug, address):  # noqa: F811
-    held = json.loads(json.loads(github.read_text())["variables"][slug][name])
-    assert [u["address"] for u in held["uptime"]] == [address], held

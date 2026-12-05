@@ -48,109 +48,162 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Then it passes the "repos" input to pubfleet board as a file
 
   Scenario: A sound state file passes
-    Given the state of "example-org" has "one" with protect on and "two" with protect off
-    And "example-org/one" has a protect block requiring "ci / passed"
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it succeeds
-    And it prints "2 repositories of example-org, all sound"
+    And it prints "2 repositories of o, all sound"
 
   Scenario: A state file names a repository that isn't there
-    Given the state of "example-org" has "one" with protect off and "two" with protect off
-    And "example-org/one" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/two does not exist"
+    And it prints "o/two does not exist"
 
   Scenario: A state file names a repository that has moved
-    Given the state of "example-org" has "one" with protect off and "two" with protect off
-    And "example-org/one" exists
-    And "example-org/two" is now "other-org/two"
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {}
+      """
+    And the GitHub repository "o/moved" is:
+      """
+      {"settings": {"renamed_from": "o/two"}}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/two is now other-org/two"
+    And it prints "o/two is now o/moved"
 
   Scenario: A repository to protect needs a protect block
-    Given the state of "example-org" has "one" with protect on and "two" with protect off
-    And "example-org/one" exists
-    And "example-org/one" has the pubrules.json "{"kind": "utility"}"
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\"}\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/one has "protect" on, but its pubrules.json has no protect block"
+    And it prints "o/one has "protect" on, but its pubrules.json has no protect block"
 
   Scenario: A repository with deploy on needs a deploy block
-    Given a file "state.json" holding "{"owner": "example-org", "repos": {"one": {"board": true, "protect": false, "govern": false, "deploy": true}, "two": {"board": true, "protect": false, "govern": false, "deploy": true}}}"
-    And "example-org/one" has the pubrules.json "{"kind": "service", "deploy": {"namespace": "one"}}"
-    And "example-org/two" has the pubrules.json "{"kind": "service"}"
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "deploy": true}, "two": {"board": true, "protect": false, "govern": false, "deploy": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\", \"deploy\": {\"namespace\": \"one\"}}\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"service\"}\n"}}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/two has "deploy" on, but its pubrules.json has no deploy block"
-    And it does not print "example-org/one has"
+    And it prints "o/two has "deploy" on, but its pubrules.json has no deploy block"
+    And it does not print "o/one has"
 
   Scenario: A repository with deploy on and no pubrules.json says so
-    Given a file "state.json" holding "{"owner": "example-org", "repos": {"one": {"board": true, "protect": false, "govern": false, "deploy": true}}}"
-    And "example-org/one" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "deploy": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/one has "deploy" on, but no pubrules.json on its default branch"
+    And it prints "o/one has "deploy" on, but no pubrules.json on its default branch"
 
   Scenario: The repository the check runs in is read from its own checkout
-    Given the state of "example-org" has "state" with protect on and "two" with protect off
-    And "example-org/state" exists
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"fleet-state": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And a file "pubrules.json" holding "{"kind": "content", "protect": {"checks": ["state / valid"]}}"
-    And the environment sets "GITHUB_REPOSITORY" to "example-org/state"
+    And the GitHub repository "o/fleet-state" is:
+      """
+      {"files": {"README.md": "the fleet's state\n"}, "checks": [{"ref": "main", "name": "state / valid", "status": "completed", "conclusion": "success"}]}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
+    And the environment sets "GITHUB_REPOSITORY" to "o/fleet-state"
     When I run "pubfleet state --check"
     Then it succeeds
-    And it prints "2 repositories of example-org, all sound"
+    And it prints "2 repositories of o, all sound"
 
   Scenario: The checkout stands in only for the repository the check runs in
-    Given the state of "example-org" has "state" with protect off and "two" with protect on
-    And "example-org/state" exists
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"fleet-state": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": true, "govern": true}}}"
     And a file "pubrules.json" holding "{"kind": "content", "protect": {"checks": ["state / valid"]}}"
-    And the environment sets "GITHUB_REPOSITORY" to "example-org/state"
+    And the environment sets "GITHUB_REPOSITORY" to "o/fleet-state"
+    And the GitHub repository "o/fleet-state" is:
+      """
+      {}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/two has "protect" on, but no pubrules.json on its default branch"
+    And it prints "o/two has "protect" on, but no pubrules.json on its default branch"
 
   Scenario: Without a pubrules.json beside the state file, GitHub's copy is read
-    Given the state of "example-org" has "state" with protect on and "two" with protect off
-    And "example-org/state" exists
-    And "example-org/two" exists
-    And the environment sets "GITHUB_REPOSITORY" to "example-org/state"
+    Given a file "state.json" holding "{"owner": "o", "repos": {"fleet-state": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the environment sets "GITHUB_REPOSITORY" to "o/fleet-state"
+    And the GitHub repository "o/fleet-state" is:
+      """
+      {}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/state has "protect" on, but no pubrules.json on its default branch"
+    And it prints "o/fleet-state has "protect" on, but no pubrules.json on its default branch"
 
   Scenario: The repos file for deploy lists the repositories the convergence engine walks
-    Given a file "state.json" holding "{"owner": "example-org", "repos": {"one": {"board": true, "protect": false, "govern": false, "deploy": true}, "two": {"board": true, "protect": false, "govern": false}}}"
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "deploy": true}, "two": {"board": true, "protect": false, "govern": false}}}"
     When I run "pubfleet state --repos-for deploy"
     Then it succeeds
-    And it prints "example-org/one"
-    And it does not print "example-org/two"
+    And it prints "o/one"
+    And it does not print "o/two"
 
   Scenario: GitHub refusing is not taken for a missing repository
-    Given the state of "example-org" has "one" with protect off and "two" with protect off
-    And "example-org/one" exists
-    And GitHub refuses "example-org/two"
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the "github" integration answers "GET repos/o/two" with 403 and:
+      """
+      {"message": "Forbidden"}
+      """
+    And the GitHub repository "o/one" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/two: gh api"
+    And it prints "o/two: gh api"
 
   Scenario: A state file may name a different path
-    Given a file "other.json" holding "{"owner": "example-org", "repos": {}}"
+    Given a file "other.json" holding "{"owner": "o", "repos": {}}"
     When I run "pubfleet state --check other.json"
     Then it succeeds
-    And it prints "0 repositories of example-org"
+    And it prints "0 repositories of o"
 
   Scenario Outline: A state file of the wrong shape is refused, without asking GitHub
     Given a file "state.json" holding "<text>"
     When I run "pubfleet state --check"
     Then it fails
     And it prints "<message>"
-    And "gh" was not run
+    And "github" was called 0 times
 
     Examples:
       | text                                                                                           | message                          |
@@ -178,63 +231,118 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Then it fails
 
   Scenario: A repository that reports every check it requires passes
-    Given the state of "example-org" has "one" with protect on and "two" with protect off
-    And "example-org/one" has a protect block requiring "ci / passed"
-    And "example-org/one" has reported "ci / passed" on its default branch
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it succeeds
 
   Scenario: A check seen only on a recent pull request still counts
-    Given the state of "example-org" has "one" with protect on and "two" with protect off
-    And "example-org/one" has a protect block requiring "ci / passed"
-    And "example-org/one" has reported "other" on its default branch
-    And "example-org/one" has reported "ci / passed" on a recent pull request
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "checks": [{"ref": "main", "name": "other", "status": "completed", "conclusion": "success"}, {"ref": "change", "name": "ci / passed", "status": "completed", "conclusion": "success"}], "pulls": [{"head": "change", "base": "main", "title": "A change", "files": {"change.txt": "changed\n"}, "state": "closed"}]}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it succeeds
 
   Scenario: A commit status counts as a check too
-    Given the state of "example-org" has "one" with protect on and "two" with protect off
-    And "example-org/one" has a protect block requiring "ci / passed"
-    And "example-org/one" has a commit status "ci / passed" on its default branch
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "statuses": [{"ref": "main", "context": "ci / passed", "state": "success"}]}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it succeeds
 
   Scenario: A required check the repository never reports is refused
-    Given the state of "example-org" has "one" with protect on and "two" with protect off
-    And "example-org/one" has a protect block requiring "SonarCloud Code Analysis"
-    And "example-org/one" has reported "ci / passed" on its default branch
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"SonarCloud Code Analysis\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it fails
-    And it prints "example-org/one requires the check "SonarCloud Code Analysis", which it hasn't reported lately"
+    And it prints "o/one requires the check "SonarCloud Code Analysis", which it hasn't reported lately"
 
   Scenario: Protect off doesn't look at a repository's checks
-    Given the state of "example-org" has "one" with protect off and "two" with protect off
-    And "example-org/one" has a protect block requiring "SonarCloud Code Analysis"
-    And "example-org/one" has reported "ci / passed" on its default branch
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"SonarCloud Code Analysis\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --check"
     Then it succeeds
 
   Scenario: Checks that can't be read aren't held against a repository
-    Given the state of "example-org" has "one" with protect on and "two" with protect off
-    And "example-org/one" has a protect block requiring "ci / passed"
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
+    And the "github" integration answers "GET repos/o/one/pulls*" with 404 and:
+      """
+      {"message": "Not Found"}
+      """
     When I run "pubfleet state --check"
     Then it succeeds
 
   Scenario: --discover adds the owner's repositories the state file lacks, by what each one's pubrules.json says
-    Given the state of "example-org" has "one" with protect off and "two" with protect off
-    And "example-org/one" exists
-    And "example-org/two" exists
-    And "example-org/three" has a protect block requiring "ci / passed"
-    And "example-org/four" has the pubrules.json "{"kind": "utility"}"
-    And "example-org/five" exists
-    And "example-org/old" is archived
-    And "example-org/copy" is a fork
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
+    And the GitHub repository "o/three" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "settings": {"visibility": "public"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      """
+    And the GitHub repository "o/four" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\"}\n"}, "settings": {"visibility": "public"}}
+      """
+    And the GitHub repository "o/five" is:
+      """
+      {"settings": {"visibility": "public"}}
+      """
+    And the GitHub repository "o/old" is:
+      """
+      {"files": {"README.md": "an old repository\n"}, "settings": {"archived": true}}
+      """
+    And the GitHub repository "o/copy" is:
+      """
+      {"settings": {"fork_of": "octocat/Hello-World"}}
+      """
     When I run "pubfleet state --discover --body body.md"
     Then it succeeds
     And it prints "3"
@@ -248,18 +356,30 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Then it succeeds
 
   Scenario: --discover names the listed repositories that are archived or gone, and keeps them
-    Given the state of "example-org" has "one" with protect off and "gone" with protect off
-    And "example-org/one" exists
-    And "example-org/new" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "gone": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {}
+      """
+    And the GitHub repository "o/new" is:
+      """
+      {}
+      """
     When I run "pubfleet state --discover --body body.md"
     Then it prints "1"
     And the state file lists only "gone, new, one"
     And the file "body.md" includes "never removed by this): `gone`."
 
   Scenario: --discover with nothing to add changes nothing and writes no description
-    Given the state of "example-org" has "one" with protect off and "two" with protect off
-    And "example-org/one" exists
-    And "example-org/two" exists
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
     When I run "pubfleet state --discover --body body.md"
     Then it prints "0"
     And the file "body.md" does not exist
