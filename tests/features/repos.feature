@@ -325,7 +325,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
     And the GitHub repository "o/three" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "settings": {"visibility": "public"}}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "settings": {"visibility": "public"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
       """
     And the GitHub repository "o/four" is:
       """
