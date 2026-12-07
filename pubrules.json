@@ -29,5 +29,6 @@
   ],
   "pubtest": {
     "cassettes": true
-  }
+  },
+  "wheel": {"pypi": true}
 }
