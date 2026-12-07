@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.7.0 is released as v0.7.0 from commit 18116cfd55e3879224b54d2758b6937e38c89df6.",
+      "content": "pubfleet 0.7.1 is released as v0.7.1 from commit 87e483236437cae04b4c7045af76037216a9cc9f.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.7.0",
+            "0.7.1",
             "pubfleet --version",
-            "pubfleet 0.7.0",
-            "v0.7.0",
-            "18116cfd55e3879224b54d2758b6937e38c89df6"
+            "pubfleet 0.7.1",
+            "v0.7.1",
+            "87e483236437cae04b4c7045af76037216a9cc9f"
           ]
         ]
       },
-      "scope": "the published release v0.7.0 of pubfleet",
+      "scope": "the published release v0.7.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "18116cfd55e3879224b54d2758b6937e38c89df6"
+          "revision": "87e483236437cae04b4c7045af76037216a9cc9f"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.7.0 was released on 2026-12-04 from commit 18116cfd55e3879224b54d2758b6937e38c89df6 with these changes.",
+      "content": "pubfleet 0.7.1 was released on 2026-12-07 from commit 87e483236437cae04b4c7045af76037216a9cc9f with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,28 @@
         ],
         "rows": [
           [
-            "changed",
-            "The state's SLA block is version 2: it names the repositories it gives the whole to, \"repositories\": {\"monitoring\": ..., \"observability\": ...}, where pubfleet had shared-infra and observability built in; a version 1 block is read as version 2 naming those two, and the state check refuses a named repository the state doesn't list. What `pubfleet sla --derive` prints, and shared-infra's SLA variable, stay version 1"
+            "internal",
+            "The repos, variables and sla scenarios declare what GitHub holds with integrations' `Given the GitHub repository \"o/r\" is:` and are recorded and replayed under pubtest's harness (pubrules.json pubtest.cassettes, cassettes in Sustenaut/pubfleet-data); the suite's fake gh is gone. Their owner is \"o\", the state repository is fleet-state, and a GitHub refusal is pubtest's fault on the recorded call"
+          ],
+          [
+            "added",
+            "`pubfleet state --check` takes a top-level `access` block (the team realm's access, pubdeploy's block, checked by `pubdeploy access-check`) and leaves it alone, where it refused it as \"not a setting\""
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.7.0 of pubfleet",
+      "scope": "the published release v0.7.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "18116cfd55e3879224b54d2758b6937e38c89df6"
+          "revision": "87e483236437cae04b4c7045af76037216a9cc9f"
         }
       ]
     }
   },
-  "created": "2026-12-04T00:00:00Z",
+  "created": "2026-12-07T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
