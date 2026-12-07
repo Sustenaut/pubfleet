@@ -18,7 +18,8 @@ which `pubfleet variables` keeps them to: each a string or JSON, and each one it
 pubrules.json declares in its variables block. Its `SLA` block (optional; pubfleet.sla)
 must be sound as pubrules reads it, name only repositories the file lists, take numbers
 Cloud Monitoring takes, stay within its free tiers, and not be set beside a variable it
-derives. The protect check is the best it can be: it looks at the default branch's newest
+derives. Its `access` block (optional) is pubdeploy's, which `pubdeploy access-check`
+checks; pubfleet leaves it alone. The protect check is the best it can be: it looks at the default branch's newest
 commit and a few recent pull requests, and says nothing when it can't read them. It is the state repository's one required
 check, so it builds nothing and takes seconds. It reads GitHub through `gh`,
 with a token that can read every repository the file names. The one exception is
@@ -46,6 +47,9 @@ NAME = re.compile(r"[A-Za-z0-9_.-]+")
 ROLES = ("board", "protect", "govern")
 # Roles a repository may leave out, as false.
 OPTIONAL = ("deploy",)
+# Blocks other packages read and check, which pubfleet leaves to them: the team
+# realm's access, which `pubdeploy access-check` checks.
+ELSEWHERE = ("access",)
 RECENT_PULLS = 5
 
 
@@ -55,8 +59,8 @@ def shape(state: Any) -> list[str]:
         return [f"it is {json.dumps(state)}, not an object"]
     from . import sla  # noqa: PLC0415 - sla imports pubrules' block, as this does variables
 
-    out = [f"{key} is not a setting; it takes owner, repos and {sla.BLOCK}"
-           for key in sorted(state.keys() - {"owner", "repos", sla.BLOCK})]
+    out = [f"{key} is not a setting; it takes owner, repos, {sla.BLOCK} and {', '.join(ELSEWHERE)}"
+           for key in sorted(state.keys() - {"owner", "repos", sla.BLOCK, *ELSEWHERE})]
     if not OWNER.fullmatch(str(state.get("owner", ""))) or not isinstance(state.get("owner"), str):
         out.append('"owner" must be a GitHub owner')
     repos = state.get("repos")

@@ -198,6 +198,12 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Then it succeeds
     And it prints "0 repositories of o"
 
+  Scenario: A state file may hold the access block, which pubdeploy checks
+    Given a file "state.json" holding "{"owner": "o", "repos": {}, "access": {"version": 1}}"
+    When I run "pubfleet state --check"
+    Then it succeeds
+    And it prints "0 repositories of o"
+
   Scenario Outline: A state file of the wrong shape is refused, without asking GitHub
     Given a file "state.json" holding "<text>"
     When I run "pubfleet state --check"
