@@ -255,6 +255,12 @@ failure, since the state need not give it. A null default is no value: a state v
 for that name still has to be set. A default compares as the state's values do, as
 GitHub would hold it.
 
+### The access block of a state file
+
+A state file may hold an `access` block: who may do what in the team realm, which the
+convergence engine keeps Keycloak to. It is pubdeploy's block, checked by `pubdeploy
+access-check`; `pubfleet state --check` takes it and leaves it alone.
+
 ### The SLA block of a state file
 
 A state file may hold an `SLA` block: how soon each service's calls must reach the call

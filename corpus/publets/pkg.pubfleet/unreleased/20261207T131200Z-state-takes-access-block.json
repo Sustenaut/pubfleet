@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "`pubfleet state --check` takes a top-level `access` block (the team realm's access, pubdeploy's block, checked by `pubdeploy access-check`) and leaves it alone, where it refused it as \"not a setting\""
+}
