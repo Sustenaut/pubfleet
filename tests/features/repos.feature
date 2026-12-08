@@ -51,7 +51,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"], \"release_app\": 5925482}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
       """
     And the GitHub repository "o/two" is:
       """
@@ -98,6 +98,20 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     When I run "pubfleet state --check"
     Then it fails
     And it prints "o/one has "protect" on, but its pubrules.json has no protect block"
+
+  Scenario: A repository that keeps its release tags must name the app that pushes them
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}}
+      """
+    And the GitHub repository "o/two" is:
+      """
+      {}
+      """
+    When I run "pubfleet state --check"
+    Then it fails
+    And it prints "o/one has "protect" on, but its pubrules.json's protect block: tags are kept but no "release_app" is named"
 
   Scenario: A repository with deploy on needs a deploy block
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "deploy": true}, "two": {"board": true, "protect": false, "govern": false, "deploy": true}}}"
@@ -240,7 +254,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"], \"release_app\": 5925482}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
       """
     And the GitHub repository "o/two" is:
       """
@@ -253,7 +267,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "checks": [{"ref": "main", "name": "other", "status": "completed", "conclusion": "success"}, {"ref": "change", "name": "ci / passed", "status": "completed", "conclusion": "success"}], "pulls": [{"head": "change", "base": "main", "title": "A change", "files": {"change.txt": "changed\n"}, "state": "closed"}]}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"], \"release_app\": 5925482}}\n"}, "checks": [{"ref": "main", "name": "other", "status": "completed", "conclusion": "success"}, {"ref": "change", "name": "ci / passed", "status": "completed", "conclusion": "success"}], "pulls": [{"head": "change", "base": "main", "title": "A change", "files": {"change.txt": "changed\n"}, "state": "closed"}]}
       """
     And the GitHub repository "o/two" is:
       """
@@ -266,7 +280,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "statuses": [{"ref": "main", "context": "ci / passed", "state": "success"}]}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"], \"release_app\": 5925482}}\n"}, "statuses": [{"ref": "main", "context": "ci / passed", "state": "success"}]}
       """
     And the GitHub repository "o/two" is:
       """
@@ -279,7 +293,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"SonarCloud Code Analysis\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"SonarCloud Code Analysis\"], \"release_app\": 5925482}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
       """
     And the GitHub repository "o/two" is:
       """
@@ -293,7 +307,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"SonarCloud Code Analysis\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"SonarCloud Code Analysis\"], \"release_app\": 5925482}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
       """
     And the GitHub repository "o/two" is:
       """
@@ -306,7 +320,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"], \"release_app\": 5925482}}\n"}}
       """
     And the GitHub repository "o/two" is:
       """
@@ -331,7 +345,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
     And the GitHub repository "o/three" is:
       """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"]}}\n"}, "settings": {"visibility": "public"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"], \"release_app\": 5925482}}\n"}, "settings": {"visibility": "public"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
       """
     And the GitHub repository "o/four" is:
       """

@@ -542,12 +542,12 @@ parse_type==0.6.6 \
 pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
-pubint==0.23.4 \
-    --hash=sha256:268fb6b0b4a1bcb2ad9fea8adb7abd752958a0491c74506ffbc9ef745bc3bb3a
-pubrules==0.55.0 \
-    --hash=sha256:3cd3e50cd00ef5ba2b5f14878b2347371928db04e5045422b9d2f96a8812e93f
-pubtestrules==0.8.4 \
-    --hash=sha256:e78b0c6df7957cbae6db2515b04f9d9ae60bc5610f68d9e975ed34ee72999f98
+pubint==0.26.2 \
+    --hash=sha256:dbc4bae83533a945f5a8397e3ed93d9e074c2495e5e71e57b9c4243c26788b48
+pubrules==0.56.0 \
+    --hash=sha256:aff2f9034468936491e329796a468262e0ea899446e9374facac7d18f4a4f25c
+pubtestrules==0.8.7 \
+    --hash=sha256:6b4b57399331bfcaae394bcdbb0ec1d1714d6d650b3daa5d13529b881317baea
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
     --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
