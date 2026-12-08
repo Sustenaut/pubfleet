@@ -1,4 +1,4 @@
-# Managed by pubrules 0.55.0: `pubrules sync` rewrites this file, and
+# Managed by pubrules 0.56.0: `pubrules sync` rewrites this file, and
 # `pubrules sync --check` fails when it differs. Add your own requirements to
 # requirements.txt, which includes this one; `pubrules lock` then pins the lot
 # with hashes in requirements.lock.
