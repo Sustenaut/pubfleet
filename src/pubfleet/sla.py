@@ -37,6 +37,12 @@ pubfleet derives:
 check's address is the service's `address`, or https:// and its deploy's host (its
 pubrules.json, read through `gh`); `--offline` reads nothing, and refuses a service
 with neither. `--budget` prints the budget alone, and fails past a free tier.
+
+A check's alert is labelled by its service's project (which a bill can later be drawn
+from): the service's own name, or the `project` it names, which the check then carries. A service
+that names a project other than its own name need not be a repository of the state's: a
+customer's address, say, which has no deploy host, so it gives its address, and no
+senders, as it has no repository to give their variables to.
 """
 
 from __future__ import annotations
@@ -56,8 +62,10 @@ TIER = re.compile(r"[a-z][a-z0-9-]{0,39}")
 SERVICE = re.compile(r"[A-Za-z0-9_.-]+")
 SENDER = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s]*)?")
+# A project: what a check is labelled and later billed by, so a Cloud Monitoring label's value.
+PROJECT = re.compile(r"[a-z][a-z0-9-]{0,62}")
 TIER_KEYS = ("deadline_seconds", "heartbeat_seconds", "misses", "uptime_minutes")
-SERVICE_KEYS = ("senders", "uptime", "address")
+SERVICE_KEYS = ("senders", "uptime", "address", "project")
 MIN_MISSES = 2
 
 
@@ -117,6 +125,14 @@ def _service_problems(name: str, service: Any, tiers: dict) -> list[str]:
             out.append(f"the service {name} has an address but no uptime tier to check it by")
         if not isinstance(service["address"], str) or not ADDRESS.fullmatch(service["address"]):
             out.append(f"the service {name}'s address must be an https URL, not {json.dumps(service['address'])}")
+    if "project" in service:
+        project = service["project"]
+        if not isinstance(project, str) or not PROJECT.fullmatch(project):
+            out.append(f"the service {name}'s project must be lower case letters, digits and -, starting "
+                       f"with a letter, not {json.dumps(project)}")
+        elif project != name and "uptime" in service and "address" not in service:
+            out.append(f"the service {name} is in the project {project}, so it has no deploy host of its "
+                       f"own to check: give it an address")
     return out
 
 
@@ -161,7 +177,9 @@ def block_problems(block: Any) -> list[str]:
 
 VERSION = 2
 # The version of what `derive` prints and shared-infra's Terraform takes, which is not
-# the block's: version 2 of the block changed nothing of it.
+# the block's: version 2 of the block changed nothing of it. An uptime check's `project`,
+# there only when its service names one, was added to it, not changed: the Terraform
+# takes the service's name without it.
 DERIVED_VERSION = 1
 
 
@@ -257,10 +275,14 @@ def numbers(block: dict, replicas: dict[str, int] | None = None) -> dict:
                 problems.append(f"{service}'s uptime tier {name} asks for {detection / 60:g} minutes, and "
                                 f"the shortest check period, {PERIODS_MINUTES[0]} minute, is more than half that")
                 continue
-            out["uptime"].append({"service": service, "tier": name, "address": given.get("address"),
-                                  "detection_seconds": detection, "period_seconds": every,
-                                  "regions": list(REGIONS), "failing_regions": FAILING_REGIONS,
-                                  "consecutive": CONSECUTIVE})
+            check = {"service": service, "tier": name, "address": given.get("address"),
+                     "detection_seconds": detection, "period_seconds": every,
+                     "regions": list(REGIONS), "failing_regions": FAILING_REGIONS,
+                     "consecutive": CONSECUTIVE}
+            # Only when the service names one: the Terraform takes the service's name else.
+            if "project" in given:
+                check["project"] = given["project"]
+            out["uptime"].append(check)
     if problems:
         raise SlaError("; ".join(problems))
     return out
@@ -364,8 +386,16 @@ def problems(state: dict) -> list[str]:
         derived = numbers(block)
     except SlaError as e:
         return [f"its {BLOCK} block: {e}"]
-    out = [f"its {BLOCK} block names the service {name}, which the state doesn't list"
-           for name in block.get("services", {}) if name not in state.get("repos", {})]
+    out = []
+    for name, service in block.get("services", {}).items():
+        if name in state.get("repos", {}):
+            continue
+        if service.get("project", name) == name:
+            out.append(f"its {BLOCK} block names the service {name}, which the state doesn't list: list it, "
+                       f"or name the project it is in")
+        elif service["senders"]:
+            out.append(f"its {BLOCK} block gives the service {name} senders, and {name} is no repository "
+                       f"of the state's to give their variables to")
     out += [f"its {BLOCK} block names the {role} repository {name}, which the state doesn't list"
             for role, name in block["repositories"].items() if name not in state.get("repos", {})]
     out += [f"its {BLOCK} block: {p}" for p in over(budget(derived))]
