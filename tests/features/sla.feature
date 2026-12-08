@@ -87,6 +87,8 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       | an address with no uptime    | s     | {"senders": {}, "address": "https://s.example.eu"}             | the service s has an address but no uptime tier to check it by   |
       | an address over http         | s     | {"senders": {}, "uptime": "tight", "address": "http://s.example.eu"} | the service s's address must be an https URL                 |
       | another setting              | s     | {"senders": {}, "replicas": 2}                                 | the service s: replicas is not a setting                         |
+      | a project in capitals        | s     | {"senders": {}, "project": "Schryer"}                          | the service s's project must be lower case letters, digits and -, starting with a letter, not "Schryer" |
+      | another project, no address  | s     | {"senders": {}, "uptime": "tight", "project": "customer"}      | the service s is in the project customer, so it has no deploy host of its own to check: give it an address |
 
   Scenario: A version 1 block is read as version 2, giving the whole to shared-infra and observability
     Given the SLA block '{"version": 1, "tiers": {"t": {"deadline_seconds": 30}}}'
@@ -176,6 +178,17 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       {"service": "one", "tier": "tight", "address": "https://one.example.eu/healthz", "detection_seconds": 600,
        "period_seconds": 300, "regions": ["EUROPE", "USA_VIRGINIA", "ASIA_PACIFIC"], "failing_regions": 2,
        "consecutive": 2}
+      """
+
+  Scenario: An uptime check carries the project its service names
+    Given a sound SLA block
+    And its service 'site' is '{"senders": {}, "uptime": "tight", "project": "customer", "address": "https://customer.example.eu/"}'
+    When pubfleet derives from it, offline
+    Then the uptime check of "site" is:
+      """
+      {"service": "site", "tier": "tight", "address": "https://customer.example.eu/", "detection_seconds": 600,
+       "period_seconds": 300, "regions": ["EUROPE", "USA_VIRGINIA", "ASIA_PACIFIC"], "failing_regions": 2,
+       "consecutive": 2, "project": "customer"}
       """
 
   Scenario Outline: The period is the longest Cloud Monitoring runs at that is at most half the tier's minutes
@@ -323,7 +336,21 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     Given a sound SLA block
     And the state file holds it, without the repository "two"
     When pubfleet checks the state's shape
-    Then one problem is "its SLA block names the service two, which the state doesn't list"
+    Then one problem is "its SLA block names the service two, which the state doesn't list: list it, or name the project it is in"
+
+  Scenario: The state check takes a service in another project that the state doesn't list
+    Given a sound SLA block
+    And its service 'site' is '{"senders": {}, "uptime": "tight", "project": "customer", "address": "https://customer.example.eu/"}'
+    And the state file holds it, without the repository "site"
+    When pubfleet checks the state's shape
+    Then the result is "[]"
+
+  Scenario: The state check refuses senders for a service in another project that the state doesn't list
+    Given a sound SLA block
+    And its service 'site' is '{"senders": {"app": "tight"}, "project": "customer"}'
+    And the state file holds it, without the repository "site"
+    When pubfleet checks the state's shape
+    Then one problem is "its SLA block gives the service site senders, and site is no repository of the state's to give their variables to"
 
   Scenario: The state check refuses a block of the wrong shape
     Given a sound SLA block

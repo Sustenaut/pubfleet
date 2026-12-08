@@ -284,7 +284,16 @@ says it is alive; a tier without one has no heartbeat and no alarm for silence),
 (heartbeats missed in a row before the alarm, at least 2, 2 when left out) and
 `uptime_minutes` (how soon an address not answering is found). A service's `uptime`
 names a tier with `uptime_minutes`; its `address` is the https URL checked, else
-https:// and its deploy's host. A block of an older version is read through the
+https:// and its deploy's host. Its `project` (its own name when left out) labels its
+uptime check's alert, which a bill can later be drawn from. A service that names a project
+other than its own name, such as a customer's site, need not be a repository of the
+state's; it then gives its `address`, as it has no deploy host, and no senders, as it has
+no repository to give their variables to:
+
+```json
+"schryer-eu-share": {"senders": {}, "uptime": "idle", "project": "schryer-eu",
+                     "address": "https://share.schryer.eu/share/healthcheck"}
+``` A block of an older version is read through the
 transformers, one a version, chained to the latest.
 
 From it pubfleet derives:
@@ -312,7 +321,7 @@ From it pubfleet derives:
   and 150 MiB.
 
 `pubfleet state --check` refuses a block of the wrong shape, one naming a service the
-state doesn't list, numbers Cloud Monitoring can't take, and one past a free tier.
+state doesn't list and no other project, one giving such a service senders, numbers Cloud Monitoring can't take, and one past a free tier.
 `pubfleet sla --derive` prints everything derived as JSON, for shared-infra's Terraform
 variable (`--offline` reads no pubrules.json, so every uptime service needs an address),
 and `pubfleet sla --budget` the budget alone, failing past a free tier. `--replicas
