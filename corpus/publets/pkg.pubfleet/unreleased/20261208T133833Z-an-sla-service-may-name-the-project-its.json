@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "An SLA service may name the `project` its uptime check is labelled by; one naming a project other than its own name need not be a repository of the state's, gives its `address` and has no senders. `pubfleet sla --derive` gives such a check its `project`."
-}

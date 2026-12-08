@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.7.1 is released as v0.7.1 from commit 87e483236437cae04b4c7045af76037216a9cc9f.",
+      "content": "pubfleet 0.7.2 is released as v0.7.2 from commit 3f16db33c207321e8ea39a16d659050903a8c8d2.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.7.1",
+            "0.7.2",
             "pubfleet --version",
-            "pubfleet 0.7.1",
-            "v0.7.1",
-            "87e483236437cae04b4c7045af76037216a9cc9f"
+            "pubfleet 0.7.2",
+            "v0.7.2",
+            "3f16db33c207321e8ea39a16d659050903a8c8d2"
           ]
         ]
       },
-      "scope": "the published release v0.7.1 of pubfleet",
+      "scope": "the published release v0.7.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "87e483236437cae04b4c7045af76037216a9cc9f"
+          "revision": "3f16db33c207321e8ea39a16d659050903a8c8d2"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.7.1 was released on 2026-12-07 from commit 87e483236437cae04b4c7045af76037216a9cc9f with these changes.",
+      "content": "pubfleet 0.7.2 was released on 2026-12-08 from commit 3f16db33c207321e8ea39a16d659050903a8c8d2 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,28 +57,24 @@
         ],
         "rows": [
           [
-            "internal",
-            "The repos, variables and sla scenarios declare what GitHub holds with integrations' `Given the GitHub repository \"o/r\" is:` and are recorded and replayed under pubtest's harness (pubrules.json pubtest.cassettes, cassettes in Sustenaut/pubfleet-data); the suite's fake gh is gone. Their owner is \"o\", the state repository is fleet-state, and a GitHub refusal is pubtest's fault on the recorded call"
-          ],
-          [
             "added",
-            "`pubfleet state --check` takes a top-level `access` block (the team realm's access, pubdeploy's block, checked by `pubdeploy access-check`) and leaves it alone, where it refused it as \"not a setting\""
+            "An SLA service may name the `project` its uptime check is labelled by; one naming a project other than its own name need not be a repository of the state's, gives its `address` and has no senders. `pubfleet sla --derive` gives such a check its `project`."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.7.1 of pubfleet",
+      "scope": "the published release v0.7.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "87e483236437cae04b4c7045af76037216a9cc9f"
+          "revision": "3f16db33c207321e8ea39a16d659050903a8c8d2"
         }
       ]
     }
   },
-  "created": "2026-12-07T00:00:00Z",
+  "created": "2026-12-08T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
