@@ -212,7 +212,7 @@
   },
   "https://api.github.com/repos/example-org/pubthing/contents/pubrules.json": {
    "json": {
-    "content": "eyJraW5kIjogInJ1c3QiLCAicHJvdGVjdCI6IHsiY2hlY2tzIjogWyJjaSAvIHBhc3NlZCIsICJyZWxlYXNlIC8gcmVsZWFzZSJdLCAicXVldWUiOiBmYWxzZX19",
+    "content": "eyJraW5kIjogInJ1c3QiLCAicHJvdGVjdCI6IHsiY2hlY2tzIjogWyJjaSAvIHBhc3NlZCIsICJyZWxlYXNlIC8gcmVsZWFzZSJdLCAicXVldWUiOiBmYWxzZSwgInJlbGVhc2VfYXBwIjogNTkyNTQ4Mn19",
     "encoding": "base64",
     "type": "file"
    },
@@ -332,7 +332,7 @@
    "json": {
     "bypass_actors": [
      {
-      "actor_id": 15368,
+      "actor_id": 5925482,
       "actor_type": "Integration",
       "bypass_mode": "always"
      }

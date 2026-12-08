@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "pubfleet state --check and the board take pubrules' rule that a protect block keeping release tags names its release_app: a repository without one is reported with pubrules' reason, and the tag ruleset compared is the one that lets only that app through."
+}
