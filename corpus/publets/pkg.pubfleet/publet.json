@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.8.1 is released as v0.8.1 from commit 860c121f51803edc2a357deb747aeabcac4b0098.",
+      "content": "pubfleet 0.8.2 is released as v0.8.2 from commit 325579b6bda8882566b0bb21c0e5d37d92301711.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.8.1",
+            "0.8.2",
             "pubfleet --version",
-            "pubfleet 0.8.1",
-            "v0.8.1",
-            "860c121f51803edc2a357deb747aeabcac4b0098"
+            "pubfleet 0.8.2",
+            "v0.8.2",
+            "325579b6bda8882566b0bb21c0e5d37d92301711"
           ]
         ]
       },
-      "scope": "the published release v0.8.1 of pubfleet",
+      "scope": "the published release v0.8.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "860c121f51803edc2a357deb747aeabcac4b0098"
+          "revision": "325579b6bda8882566b0bb21c0e5d37d92301711"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.8.1 was released on 2026-12-09 from commit 860c121f51803edc2a357deb747aeabcac4b0098 with these changes.",
+      "content": "pubfleet 0.8.2 was released on 2026-12-09 from commit 325579b6bda8882566b0bb21c0e5d37d92301711 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,18 @@
         "rows": [
           [
             "added",
-            "SLA block: a service of \"kind\": \"node\" is a project's machines, whose senders are its nodes (beaten by observability's node probe); it need not be a repository of the state's, gets no variables, is left out of OBSERVABILITY_SENDERS and takes no uptime or address"
+            "SLA: a tier with heartbeat_seconds and no deadline_seconds is heartbeat-only. Its senders (a heartbeat with no call log, such as the node probe's own) get an absence alert and nothing else: no CALL_LOG_* variables and no OBSERVABILITY_SENDERS entry"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.1 of pubfleet",
+      "scope": "the published release v0.8.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "860c121f51803edc2a357deb747aeabcac4b0098"
+          "revision": "325579b6bda8882566b0bb21c0e5d37d92301711"
         }
       ]
     }

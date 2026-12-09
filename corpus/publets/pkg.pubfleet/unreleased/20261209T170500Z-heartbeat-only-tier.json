@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "SLA: a tier with heartbeat_seconds and no deadline_seconds is heartbeat-only. Its senders (a heartbeat with no call log, such as the node probe's own) get an absence alert and nothing else: no CALL_LOG_* variables and no OBSERVABILITY_SENDERS entry"
-}
