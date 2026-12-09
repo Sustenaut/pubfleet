@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "SLA block: a service of \"kind\": \"node\" is a project's machines, whose senders are its nodes (beaten by observability's node probe); it need not be a repository of the state's, gets no variables, is left out of OBSERVABILITY_SENDERS and takes no uptime or address"
+}

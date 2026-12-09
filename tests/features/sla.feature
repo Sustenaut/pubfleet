@@ -89,6 +89,8 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       | another setting              | s     | {"senders": {}, "replicas": 2}                                 | the service s: replicas is not a setting                         |
       | a project in capitals        | s     | {"senders": {}, "project": "Schryer"}                          | the service s's project must be lower case letters, digits and -, starting with a letter, not "Schryer" |
       | another project, no address  | s     | {"senders": {}, "uptime": "tight", "project": "customer"}      | the service s is in the project customer, so it has no deploy host of its own to check: give it an address |
+      | a kind not known             | s     | {"senders": {}, "kind": "printer"}                             | the service s's kind must be one of node, not "printer"          |
+      | nodes with an uptime check   | s     | {"senders": {}, "kind": "node", "uptime": "tight", "address": "https://s.example.eu"} | the service s is a project's nodes, which the node probe checks: it takes no uptime or address |
 
   Scenario: A version 1 block is read as version 2, giving the whole to shared-infra and observability
     Given the SLA block '{"version": 1, "tiers": {"t": {"deadline_seconds": 30}}}'
@@ -351,6 +353,26 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     And the state file holds it, without the repository "site"
     When pubfleet checks the state's shape
     Then one problem is "its SLA block gives the service site senders, and site is no repository of the state's to give their variables to"
+
+  Scenario: The state check takes a project's nodes, with senders, though the state lists no such repository
+    Given a sound SLA block
+    And its service 'customer' is '{"senders": {"photos": "tight"}, "kind": "node"}'
+    And the state file holds it, without the repository "customer"
+    When pubfleet checks the state's shape
+    Then the result is "[]"
+
+  Scenario: A project's nodes get absence alerts, and no variables
+    Given a sound SLA block
+    And its service 'customer-eu' is '{"senders": {"photos": "tight"}, "kind": "node"}'
+    When pubfleet derives from it, offline
+    Then the derived variables are:
+      """
+      {"one": {"CALL_LOG_DEADLINE_SECONDS": "30", "CALL_LOG_METRIC_SECONDS": "60"},
+       "two": {"CALL_LOG_DEADLINE_SECONDS": "120"},
+       "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}}}}
+      """
+    And the result's "senders.3.service" is "customer-eu"
+    And the result's "senders.3.absence_seconds" is "300"
 
   Scenario: The state check refuses a block of the wrong shape
     Given a sound SLA block
