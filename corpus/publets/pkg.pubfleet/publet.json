@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.7.2 is released as v0.7.2 from commit 3f16db33c207321e8ea39a16d659050903a8c8d2.",
+      "content": "pubfleet 0.8.0 is released as v0.8.0 from commit 5743c7830994af26e9f47d6467b4df3755d48cd4.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.7.2",
+            "0.8.0",
             "pubfleet --version",
-            "pubfleet 0.7.2",
-            "v0.7.2",
-            "3f16db33c207321e8ea39a16d659050903a8c8d2"
+            "pubfleet 0.8.0",
+            "v0.8.0",
+            "5743c7830994af26e9f47d6467b4df3755d48cd4"
           ]
         ]
       },
-      "scope": "the published release v0.7.2 of pubfleet",
+      "scope": "the published release v0.8.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "3f16db33c207321e8ea39a16d659050903a8c8d2"
+          "revision": "5743c7830994af26e9f47d6467b4df3755d48cd4"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.7.2 was released on 2026-12-08 from commit 3f16db33c207321e8ea39a16d659050903a8c8d2 with these changes.",
+      "content": "pubfleet 0.8.0 was released on 2026-12-09 from commit 5743c7830994af26e9f47d6467b4df3755d48cd4 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,24 @@
         ],
         "rows": [
           [
-            "added",
-            "An SLA service may name the `project` its uptime check is labelled by; one naming a project other than its own name need not be a repository of the state's, gives its `address` and has no senders. `pubfleet sla --derive` gives such a check its `project`."
+            "changed",
+            "pubfleet state --check and the board take pubrules' rule that a protect block keeping release tags names its release_app: a repository without one is reported with pubrules' reason, and the tag ruleset compared is the one that lets only that app through."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.7.2 of pubfleet",
+      "scope": "the published release v0.8.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "3f16db33c207321e8ea39a16d659050903a8c8d2"
+          "revision": "5743c7830994af26e9f47d6467b4df3755d48cd4"
         }
       ]
     }
   },
-  "created": "2026-12-08T00:00:00Z",
+  "created": "2026-12-09T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
