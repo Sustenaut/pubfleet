@@ -1,1 +1,0 @@
-{"category": "changed", "change": "pubfleet state --check reads far fewer GitHub calls: each repository's pubrules.json once a command, and a protected repository's reported checks from its default branch first, reading recent pull requests only until every required check is seen (about 15 calls a protected repository down to 3 or 4)."}
