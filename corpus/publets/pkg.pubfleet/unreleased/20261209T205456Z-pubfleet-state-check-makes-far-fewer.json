@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "pubfleet state --check makes far fewer GitHub calls: it reads each repository's pubrules.json once, and a protected repository's recent pull requests only when its default branch has not reported every required check, about 4 calls a repository instead of about 16, so release-state's check stops running the release reader app out of its hourly limit"
+}

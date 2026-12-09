@@ -263,6 +263,17 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     When I run "pubfleet state --check"
     Then it succeeds
 
+  Scenario: A repository whose main reports every required check costs no pull request reads
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "deploy": true, "variables": {"EXAMPLE": "x"}}}}"
+    And the GitHub repository "o/one" is:
+      """
+      {"files": {"pubrules.json": "{\"kind\": \"utility\", \"protect\": {\"checks\": [\"ci / passed\"], \"release_app\": 5925482}, \"deploy\": {\"namespace\": \"one\"}, \"variables\": {\"names\": [\"EXAMPLE\"]}}\n"}, "checks": [{"ref": "main", "name": "ci / passed", "status": "completed", "conclusion": "success"}]}
+      """
+    When I run "pubfleet state --check"
+    Then it succeeds
+    And the "github" integration was asked "GET repos/o/one/pulls*" 0 times
+    And the "github" integration was asked "GET repos/o/one/contents/pubrules.json*" 1 times
+
   Scenario: A check seen only on a recent pull request still counts
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": true, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the GitHub repository "o/one" is:

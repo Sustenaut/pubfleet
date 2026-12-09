@@ -34,6 +34,7 @@ import json
 import os
 import re
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -95,17 +96,29 @@ def shape(state: Any) -> list[str]:
     return out
 
 
-def reported(api: GitHub, slug: str, branch: str) -> set[str] | None:
-    """Every check `slug` has reported lately on `branch` and its recent pull
-    requests, or None if they can't be read."""
+def reported(api: GitHub, slug: str, branch: str, wanted: Iterable[str] = ()) -> set[str] | None:
+    """The checks `slug` has reported lately on `branch` and its recent pull requests,
+    or None if they can't be read. It reads `branch` first and stops as soon as every
+    check in `wanted` is seen, so a repository whose main reports them all costs two
+    calls, not two for each recent pull request as well."""
+    wanted = set(wanted)
+    names: set[str] = set()
+
+    def read(ref: str) -> None:
+        nonlocal names
+        runs = api("GET", f"repos/{slug}/commits/{ref}/check-runs?per_page=100", None) or {}
+        names |= {run["name"] for run in runs.get("check_runs", [])}
+        statuses = api("GET", f"repos/{slug}/commits/{ref}/status", None) or {}
+        names |= {status["context"] for status in statuses.get("statuses", [])}
     try:
+        read(branch)
+        if wanted and wanted <= names:
+            return names
         pulls = api("GET", f"repos/{slug}/pulls?state=closed&per_page={RECENT_PULLS}", None) or []
-        names: set[str] = set()
-        for ref in [branch, *(p["head"]["sha"] for p in pulls)]:
-            runs = api("GET", f"repos/{slug}/commits/{ref}/check-runs?per_page=100", None) or {}
-            names |= {run["name"] for run in runs.get("check_runs", [])}
-            statuses = api("GET", f"repos/{slug}/commits/{ref}/status", None) or {}
-            names |= {status["context"] for status in statuses.get("statuses", [])}
+        for sha in (p["head"]["sha"] for p in pulls):
+            read(sha)
+            if wanted and wanted <= names:
+                break
     except (*GITHUB_FAILED, KeyError, TypeError):
         return None
     return names
@@ -133,7 +146,7 @@ def on_github(api: GitHub, owner: str, repos: dict) -> list[str]:
             except ValueError as e:
                 out.append(f"{slug} has \"protect\" on, but {e}")
                 continue
-            seen = reported(api, slug, found.get("default_branch", "main"))
+            seen = reported(api, slug, found.get("default_branch", "main"), entry["checks"])
             for check in [] if seen is None else entry["checks"]:
                 if check not in seen:
                     out.append(f"{slug} requires the check \"{check}\", which it hasn't reported "

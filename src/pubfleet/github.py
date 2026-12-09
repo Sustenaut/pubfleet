@@ -38,6 +38,9 @@ class GitHub:
     def __init__(self, caller: Any = None, own: tuple[str, Path] | None = None):
         self.caller = caller or github_caller("pubfleet")
         self.own = own
+        # Each repository's pubrules.json, read once per command: the state check asks for
+        # it up to three times a repository (protect, deploy, variables).
+        self._configs: dict[str, Any] = {}
 
     def __call__(self, method: str, path: str, body: Any = None) -> Any:
         return gh_api(self.caller, method, path, body)
@@ -57,7 +60,16 @@ class GitHub:
                 return json.loads(self.own[1].read_text(encoding="utf-8"))
             except (OSError, ValueError) as e:
                 raise ValueError(f"its {OWN} is not JSON ({e})") from e
-        return remote_config(self.caller, slug)
+        key = slug.lower()
+        if key not in self._configs:
+            try:
+                self._configs[key] = remote_config(self.caller, slug)
+            except ValueError as e:
+                self._configs[key] = e
+        found = self._configs[key]
+        if isinstance(found, ValueError):
+            raise found
+        return found
 
     def protection(self, slug: str) -> dict:
         """`slug`'s protect entry, from its pubrules.json."""
