@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.8.2 is released as v0.8.2 from commit 325579b6bda8882566b0bb21c0e5d37d92301711.",
+      "content": "pubfleet 0.9.0 is released as v0.9.0 from commit dba76fb649a9f272b3ae8f2864d7e8e4406d40ad.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.8.2",
+            "0.9.0",
             "pubfleet --version",
-            "pubfleet 0.8.2",
-            "v0.8.2",
-            "325579b6bda8882566b0bb21c0e5d37d92301711"
+            "pubfleet 0.9.0",
+            "v0.9.0",
+            "dba76fb649a9f272b3ae8f2864d7e8e4406d40ad"
           ]
         ]
       },
-      "scope": "the published release v0.8.2 of pubfleet",
+      "scope": "the published release v0.9.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "325579b6bda8882566b0bb21c0e5d37d92301711"
+          "revision": "dba76fb649a9f272b3ae8f2864d7e8e4406d40ad"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.8.2 was released on 2026-12-09 from commit 325579b6bda8882566b0bb21c0e5d37d92301711 with these changes.",
+      "content": "pubfleet 0.9.0 was released on 2026-12-09 from commit dba76fb649a9f272b3ae8f2864d7e8e4406d40ad with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "added",
-            "SLA: a tier with heartbeat_seconds and no deadline_seconds is heartbeat-only. Its senders (a heartbeat with no call log, such as the node probe's own) get an absence alert and nothing else: no CALL_LOG_* variables and no OBSERVABILITY_SENDERS entry"
+            "changed",
+            "pubfleet state --check reads far fewer GitHub calls: each repository's pubrules.json once a command, and a protected repository's reported checks from its default branch first, reading recent pull requests only until every required check is seen (about 15 calls a protected repository down to 3 or 4)."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.2 of pubfleet",
+      "scope": "the published release v0.9.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "325579b6bda8882566b0bb21c0e5d37d92301711"
+          "revision": "dba76fb649a9f272b3ae8f2864d7e8e4406d40ad"
         }
       ]
     }
