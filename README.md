@@ -282,7 +282,10 @@ schema (`pubfleet.sla`):
 A tier has `deadline_seconds`, and maybe `heartbeat_seconds` (how often a quiet sender
 says it is alive; a tier without one has no heartbeat and no alarm for silence), `misses`
 (heartbeats missed in a row before the alarm, at least 2, 2 when left out) and
-`uptime_minutes` (how soon an address not answering is found). A service's `uptime`
+`uptime_minutes` (how soon an address not answering is found). A tier with
+`heartbeat_seconds` and no `deadline_seconds` is heartbeat-only, for a sender that writes
+no call log (observability's node probe, for itself): its senders get the absence alarm
+and nothing else, no variables and no OBSERVABILITY_SENDERS entry. A service's `uptime`
 names a tier with `uptime_minutes`; its `address` is the https URL checked, else
 https:// and its deploy's host. Its `project` (its own name when left out) labels its
 uptime check's alert, which a bill can later be drawn from. A service that names a project
