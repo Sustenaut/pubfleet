@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.8.0 is released as v0.8.0 from commit 5743c7830994af26e9f47d6467b4df3755d48cd4.",
+      "content": "pubfleet 0.8.1 is released as v0.8.1 from commit 860c121f51803edc2a357deb747aeabcac4b0098.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.8.0",
+            "0.8.1",
             "pubfleet --version",
-            "pubfleet 0.8.0",
-            "v0.8.0",
-            "5743c7830994af26e9f47d6467b4df3755d48cd4"
+            "pubfleet 0.8.1",
+            "v0.8.1",
+            "860c121f51803edc2a357deb747aeabcac4b0098"
           ]
         ]
       },
-      "scope": "the published release v0.8.0 of pubfleet",
+      "scope": "the published release v0.8.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "5743c7830994af26e9f47d6467b4df3755d48cd4"
+          "revision": "860c121f51803edc2a357deb747aeabcac4b0098"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.8.0 was released on 2026-12-09 from commit 5743c7830994af26e9f47d6467b4df3755d48cd4 with these changes.",
+      "content": "pubfleet 0.8.1 was released on 2026-12-09 from commit 860c121f51803edc2a357deb747aeabcac4b0098 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,19 +57,19 @@
         ],
         "rows": [
           [
-            "changed",
-            "pubfleet state --check and the board take pubrules' rule that a protect block keeping release tags names its release_app: a repository without one is reported with pubrules' reason, and the tag ruleset compared is the one that lets only that app through."
+            "added",
+            "SLA block: a service of \"kind\": \"node\" is a project's machines, whose senders are its nodes (beaten by observability's node probe); it need not be a repository of the state's, gets no variables, is left out of OBSERVABILITY_SENDERS and takes no uptime or address"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.8.0 of pubfleet",
+      "scope": "the published release v0.8.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "5743c7830994af26e9f47d6467b4df3755d48cd4"
+          "revision": "860c121f51803edc2a357deb747aeabcac4b0098"
         }
       ]
     }
