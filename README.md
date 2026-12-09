@@ -293,6 +293,16 @@ no repository to give their variables to:
 ```json
 "schryer-eu-share": {"senders": {}, "uptime": "idle", "project": "schryer-eu",
                      "address": "https://share.schryer.eu/share/healthcheck"}
+```
+
+A service of `"kind": "node"` is a project's machines: its senders are the nodes,
+whose heartbeat observability's node probe writes, labelled with the service's name
+(`-` as `_`), for each node that passed its checks. It need not be a repository of the
+state's, is given no variables, is left out of `OBSERVABILITY_SENDERS`, and takes no
+`uptime` or `address`. Name it as its project, so its alerts are labelled by it:
+
+```json
+"schryer-eu": {"kind": "node", "senders": {"photos": "node", "viewer-un65u": "idle"}}
 ``` A block of an older version is read through the
 transformers, one a version, chained to the latest.
 

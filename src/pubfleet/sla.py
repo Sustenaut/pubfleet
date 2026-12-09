@@ -43,6 +43,14 @@ from): the service's own name, or the `project` it names, which the check then c
 that names a project other than its own name need not be a repository of the state's: a
 customer's address, say, which has no deploy host, so it gives its address, and no
 senders, as it has no repository to give their variables to.
+
+A service of `"kind": "node"` is a project's machines, watched from outside: its
+senders are the nodes, whose heartbeat observability's node probe writes for each node
+that passed its checks, labelled with the service's name (- as _). It is no
+repository, and nothing it runs reads GitHub variables or writes the call log, so it
+is given no variables and is left out of OBSERVABILITY_SENDERS; it takes no uptime
+check (the probe is its check). Its absence alerts are labelled by its name, so it is
+named as its project is.
 """
 
 from __future__ import annotations
@@ -65,7 +73,9 @@ ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s]*)?")
 # A project: what a check is labelled and later billed by, so a Cloud Monitoring label's value.
 PROJECT = re.compile(r"[a-z][a-z0-9-]{0,62}")
 TIER_KEYS = ("deadline_seconds", "heartbeat_seconds", "misses", "uptime_minutes")
-SERVICE_KEYS = ("senders", "uptime", "address", "project")
+SERVICE_KEYS = ("senders", "uptime", "address", "project", "kind")
+# A service's kinds, besides a repository's (no kind): "node", a project's machines.
+KINDS = ("node",)
 MIN_MISSES = 2
 
 
@@ -125,6 +135,13 @@ def _service_problems(name: str, service: Any, tiers: dict) -> list[str]:
             out.append(f"the service {name} has an address but no uptime tier to check it by")
         if not isinstance(service["address"], str) or not ADDRESS.fullmatch(service["address"]):
             out.append(f"the service {name}'s address must be an https URL, not {json.dumps(service['address'])}")
+    if "kind" in service:
+        if service["kind"] not in KINDS:
+            out.append(f"the service {name}'s kind must be one of {', '.join(KINDS)}, not "
+                       f"{json.dumps(service['kind'])}")
+        elif "uptime" in service or "address" in service:
+            out.append(f"the service {name} is a project's nodes, which the node probe checks: it takes "
+                       f"no uptime or address")
     if "project" in service:
         project = service["project"]
         if not isinstance(project, str) or not PROJECT.fullmatch(project):
@@ -314,7 +331,10 @@ def over(used: dict) -> list[str]:
 def variables(block: dict, derived: dict) -> dict[str, dict[str, Any]]:
     """The GitHub variables each repository is given from the block."""
     out: dict[str, dict[str, Any]] = {}
-    for service in block.get("services", {}):
+    services = block.get("services", {})
+    for service in services:
+        if _node(services[service]):
+            continue
         own = [s for s in derived["senders"] if s["service"] == service]
         if not own:
             continue
@@ -330,10 +350,16 @@ def variables(block: dict, derived: dict) -> dict[str, dict[str, Any]]:
     # file only when it has calls; one without has no silence to judge.
     senders: dict[str, dict[str, str]] = {}
     for s in derived["senders"]:
+        if _node(services.get(s["service"], {})):
+            continue
         senders.setdefault(s["service"].replace("-", "_"), {})[s["sender"]] = "on-demand"
     if senders:
         out.setdefault(block["repositories"]["observability"], {})["OBSERVABILITY_SENDERS"] = senders
     return out
+
+
+def _node(service: Any) -> bool:
+    return isinstance(service, dict) and service.get("kind") == "node"
 
 
 def _seconds(value: float) -> str:
@@ -388,7 +414,7 @@ def problems(state: dict) -> list[str]:
         return [f"its {BLOCK} block: {e}"]
     out = []
     for name, service in block.get("services", {}).items():
-        if name in state.get("repos", {}):
+        if name in state.get("repos", {}) or _node(service):
             continue
         if service.get("project", name) == name:
             out.append(f"its {BLOCK} block names the service {name}, which the state doesn't list: list it, "
