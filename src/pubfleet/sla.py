@@ -13,7 +13,10 @@ transformers (TRANSFORMS, one a version, chained to VERSION), checked, and from 
 pubfleet derives:
 
 - each sender's settings: its `deadline_seconds`, and, with a heartbeat, the window
-  its absence alert waits, `misses` heartbeats and MARGIN_SECONDS;
+  its absence alert waits, `misses` heartbeats and MARGIN_SECONDS. A tier with a
+  heartbeat and no `deadline_seconds` is heartbeat-only: its senders write no call log
+  (the node probe's own beat), so they get the absence alert and no variables, and are
+  left out of OBSERVABILITY_SENDERS;
 - each address's uptime check: run every `period_seconds`, the longest period Cloud
   Monitoring offers that is at most half the tier's `uptime_minutes`, from REGIONS,
   alarming once FAILING_REGIONS of them fail CONSECUTIVE runs in a row, so a down
@@ -91,8 +94,10 @@ def _tier_problems(name: str, tier: Any) -> list[str]:
         return [f"the tier {name} must be an object of {', '.join(TIER_KEYS)}"]
     out = [f"the tier {name}: {key} is not a setting; it takes {', '.join(TIER_KEYS)}"
            for key in sorted(tier.keys() - set(TIER_KEYS))]
-    if "deadline_seconds" not in tier:
-        out.append(f"the tier {name} needs deadline_seconds")
+    # A tier without a deadline is heartbeat-only: its senders write no call log, so they
+    # get an absence alert and nothing else (no variables, no OBSERVABILITY_SENDERS entry).
+    if "deadline_seconds" not in tier and "heartbeat_seconds" not in tier:
+        out.append(f"the tier {name} needs deadline_seconds, or heartbeat_seconds for a heartbeat-only tier")
     for key in ("deadline_seconds", "heartbeat_seconds", "uptime_minutes"):
         if key in tier and not _number(tier[key]):
             out.append(f"the tier {name}'s {key} must be a number above 0, not {json.dumps(tier[key])}")
@@ -271,7 +276,7 @@ def numbers(block: dict, replicas: dict[str, int] | None = None) -> dict:
         for sender, name in given["senders"].items():
             tier = tiers[name]
             row = {"service": service, "sender": sender, "tier": name,
-                   "deadline_seconds": tier["deadline_seconds"], "heartbeat_seconds": None,
+                   "deadline_seconds": tier.get("deadline_seconds"), "heartbeat_seconds": None,
                    "misses": None, "absence_seconds": None,
                    "replicas": (replicas or {}).get(f"{service}/{sender}", 1)}
             if "heartbeat_seconds" in tier:
@@ -335,7 +340,8 @@ def variables(block: dict, derived: dict) -> dict[str, dict[str, Any]]:
     for service in services:
         if _node(services[service]):
             continue
-        own = [s for s in derived["senders"] if s["service"] == service]
+        # A heartbeat-only sender (no deadline) writes no call log: nothing to set for it.
+        own = [s for s in derived["senders"] if s["service"] == service and s["deadline_seconds"] is not None]
         if not own:
             continue
         values = out.setdefault(service, {})
@@ -350,7 +356,7 @@ def variables(block: dict, derived: dict) -> dict[str, dict[str, Any]]:
     # file only when it has calls; one without has no silence to judge.
     senders: dict[str, dict[str, str]] = {}
     for s in derived["senders"]:
-        if _node(services.get(s["service"], {})):
+        if _node(services.get(s["service"], {})) or s["deadline_seconds"] is None:
             continue
         senders.setdefault(s["service"].replace("-", "_"), {})[s["sender"]] = "on-demand"
     if senders:

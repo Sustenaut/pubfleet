@@ -60,7 +60,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       | fault                   | name  | tier                                                       | problem                                                   |
       | a name in capitals      | Tight | {"deadline_seconds": 30}                                   | "Tight" is not a tier's name                              |
       | not an object           | t     | 30                                                         | the tier t must be an object                              |
-      | no deadline             | t     | {"heartbeat_seconds": 60}                                  | the tier t needs deadline_seconds                         |
+      | no deadline, no beat    | t     | {"uptime_minutes": 10}                                     | the tier t needs deadline_seconds, or heartbeat_seconds for a heartbeat-only tier |
       | a deadline of 0         | t     | {"deadline_seconds": 0}                                    | the tier t's deadline_seconds must be a number above 0, not 0 |
       | a heartbeat as a string | t     | {"deadline_seconds": 30, "heartbeat_seconds": "60"}        | the tier t's heartbeat_seconds must be a number above 0, not "60" |
       | uptime as a boolean     | t     | {"deadline_seconds": 30, "uptime_minutes": true}           | the tier t's uptime_minutes must be a number above 0, not true |
@@ -373,6 +373,21 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
     And the result's "senders.3.service" is "customer-eu"
     And the result's "senders.3.absence_seconds" is "300"
+
+  Scenario: A heartbeat-only tier's senders get absence alerts, and no variables
+    Given a sound SLA block
+    And its tier 'beat' is '{"heartbeat_seconds": 300, "misses": 2}'
+    And its service 'two' is '{"senders": {"plan": "on-demand", "probe": "beat"}}'
+    When pubfleet derives from it, offline
+    Then the derived variables are:
+      """
+      {"one": {"CALL_LOG_DEADLINE_SECONDS": "30", "CALL_LOG_METRIC_SECONDS": "60"},
+       "two": {"CALL_LOG_DEADLINE_SECONDS": "120"},
+       "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}}}}
+      """
+    And the result's "senders.3.sender" is "probe"
+    And the result's "senders.3.deadline_seconds" is "None"
+    And the result's "senders.3.absence_seconds" is "780"
 
   Scenario: The state check refuses a block of the wrong shape
     Given a sound SLA block
