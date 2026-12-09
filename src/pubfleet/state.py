@@ -20,7 +20,8 @@ must be sound as pubrules reads it, name only repositories the file lists, take 
 Cloud Monitoring takes, stay within its free tiers, and not be set beside a variable it
 derives. Its `access` block (optional) is pubdeploy's, which `pubdeploy access-check`
 checks; pubfleet leaves it alone. The protect check is the best it can be: it looks at the default branch's newest
-commit and a few recent pull requests, and says nothing when it can't read them. It is the state repository's one required
+commit, then a few recent pull requests until it has seen every required check, and says
+nothing when it can't read them. Each repository's pubrules.json is read once a command. It is the state repository's one required
 check, so it builds nothing and takes seconds. It reads GitHub through `gh`,
 with a token that can read every repository the file names. The one exception is
 the repository the check runs in (`GITHUB_REPOSITORY`, which Actions sets) when the
@@ -95,17 +96,32 @@ def shape(state: Any) -> list[str]:
     return out
 
 
-def reported(api: GitHub, slug: str, branch: str) -> set[str] | None:
-    """Every check `slug` has reported lately on `branch` and its recent pull
-    requests, or None if they can't be read."""
-    try:
-        pulls = api("GET", f"repos/{slug}/pulls?state=closed&per_page={RECENT_PULLS}", None) or []
-        names: set[str] = set()
-        for ref in [branch, *(p["head"]["sha"] for p in pulls)]:
-            runs = api("GET", f"repos/{slug}/commits/{ref}/check-runs?per_page=100", None) or {}
-            names |= {run["name"] for run in runs.get("check_runs", [])}
+def reported(api: GitHub, slug: str, branch: str, wanted: list[str]) -> set[str] | None:
+    """The checks `slug` has reported lately, read until every one in `wanted` is seen: the
+    default branch's newest commit first (check runs, then commit statuses), then a few recent
+    pull requests' heads, newest first. None if they can't be read. Most repositories report
+    their required checks on the branch, so this is two calls, not the dozen of reading every
+    pull request."""
+    names: set[str] = set()
+
+    def done() -> bool:
+        return set(wanted) <= names
+
+    def read(ref: str) -> None:
+        runs = api("GET", f"repos/{slug}/commits/{ref}/check-runs?per_page=100", None) or {}
+        names.update(run["name"] for run in runs.get("check_runs", []))
+        if not done():
             statuses = api("GET", f"repos/{slug}/commits/{ref}/status", None) or {}
-            names |= {status["context"] for status in statuses.get("statuses", [])}
+            names.update(status["context"] for status in statuses.get("statuses", []))
+    try:
+        read(branch)
+        if done():
+            return names
+        pulls = api("GET", f"repos/{slug}/pulls?state=closed&per_page={RECENT_PULLS}", None) or []
+        for pull in pulls:
+            read(pull["head"]["sha"])
+            if done():
+                break
     except (*GITHUB_FAILED, KeyError, TypeError):
         return None
     return names
@@ -133,7 +149,7 @@ def on_github(api: GitHub, owner: str, repos: dict) -> list[str]:
             except ValueError as e:
                 out.append(f"{slug} has \"protect\" on, but {e}")
                 continue
-            seen = reported(api, slug, found.get("default_branch", "main"))
+            seen = reported(api, slug, found.get("default_branch", "main"), entry["checks"])
             for check in [] if seen is None else entry["checks"]:
                 if check not in seen:
                     out.append(f"{slug} requires the check \"{check}\", which it hasn't reported "

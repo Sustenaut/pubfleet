@@ -38,6 +38,7 @@ class GitHub:
     def __init__(self, caller: Any = None, own: tuple[str, Path] | None = None):
         self.caller = caller or github_caller("pubfleet")
         self.own = own
+        self.configs: dict[str, Any] = {}  # each repository's pubrules.json, read once a command
 
     def __call__(self, method: str, path: str, body: Any = None) -> Any:
         return gh_api(self.caller, method, path, body)
@@ -51,7 +52,20 @@ class GitHub:
         return GitHub(self.caller, (slug, path))
 
     def config(self, slug: str) -> Any:
-        """`slug`'s pubrules.json, parsed, or a ValueError saying why not."""
+        """`slug`'s pubrules.json, parsed, or a ValueError saying why not; read from GitHub once a
+        command, however many of its checks ask (protect, deploy, variables)."""
+        key = slug.lower()
+        if key not in self.configs:
+            try:
+                self.configs[key] = self._config(slug)
+            except ValueError as e:
+                self.configs[key] = e
+        found = self.configs[key]
+        if isinstance(found, ValueError):
+            raise found
+        return found
+
+    def _config(self, slug: str) -> Any:
         if self.own and slug.lower() == self.own[0].lower():
             try:
                 return json.loads(self.own[1].read_text(encoding="utf-8"))
