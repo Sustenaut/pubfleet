@@ -8,6 +8,7 @@
     pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
+    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... [FILE]
     pubfleet sla --derive|--budget [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
 
 Each reads GitHub through `gh`, with a token the command's help names, and
@@ -105,6 +106,23 @@ def parser() -> argparse.ArgumentParser:
                                                  "pubfleet was tested on")
     p.add_argument("--check", action="store_true", required=True,
                    help="fail on a name it lacks or a shape that differs")
+    p = commands.add_parser("floors", help="check, add to or prune the fleet's advisory floors file, "
+                                           "which pubrules floors apply reads")
+    what = p.add_mutually_exclusive_group(required=True)
+    what.add_argument("--check", action="store_true",
+                      help="fail on a file pubrules would refuse, or a floor lower than --base's")
+    what.add_argument("--propose", type=Path, metavar="ADVISORIES",
+                      help="add these advisories as floors, raising a floor their fix is above")
+    what.add_argument("--expired", action="store_true",
+                      help="list the floors no locked copy in --repos is below")
+    p.add_argument("--base", type=Path, metavar="FILE",
+                   help="with --check: the file on the base branch, which no floor may go below")
+    p.add_argument("--today", metavar="YYYY-MM-DD", help="with --propose: the added date (default: today)")
+    p.add_argument("--write", action="store_true", help="with --expired: also remove them from the file")
+    p.add_argument("--repos", nargs="+", type=Path, default=[], metavar="DIR",
+                   help="with --expired: every governed repository, checked out")
+    p.add_argument("file", nargs="?", type=Path, default=Path("floors.json"), metavar="FILE",
+                   help="the floors file (default: floors.json)")
     p = commands.add_parser("freshness",
                             help="report which pinned pubrules and standard each repository meets")
     p.add_argument("--json", action="store_true", help="JSON rows instead of a Markdown table")
@@ -112,6 +130,18 @@ def parser() -> argparse.ArgumentParser:
                    help="report the repositories this repos file governs, checked out in DIR")
     p.add_argument("dirs", nargs="*", metavar="DIR", type=Path)
     return parser
+
+
+def floors(args: argparse.Namespace) -> int:
+    from . import floors as f  # noqa: PLC0415
+    path = confined(args.file, "the floors file")
+    if args.check:
+        return f.check(path, confined(args.base, "the --base file") if args.base else None)
+    if args.propose:
+        return f.propose(path, confined(args.propose, "the advisories file"), f.today(args.today))
+    if not args.repos:
+        sys.exit("pubfleet floors: --expired takes --repos, every governed repository checked out")
+    return f.expired(path, [confined(r, "a --repos directory") for r in args.repos], args.write)
 
 
 def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch per command
@@ -128,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
     if args.command == "pubrules-api":
         from .pubrules_api import check  # noqa: PLC0415
         return check()
+    if args.command == "floors":
+        return floors(args)
     if args.command == "freshness":
         from .freshness import freshness  # noqa: PLC0415
         repos_file = confined(args.repos, "the --repos file") if args.repos else None

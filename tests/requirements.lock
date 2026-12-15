@@ -542,10 +542,12 @@ parse_type==0.6.6 \
 pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
+pubbase==0.1.0 \
+    --hash=sha256:cefeed4a8cf2f448a5d631f3b9d9a863d64692a28017c286ead8441541ccff90
 pubint==0.26.2 \
     --hash=sha256:dbc4bae83533a945f5a8397e3ed93d9e074c2495e5e71e57b9c4243c26788b48
-pubrules==0.59.0 \
-    --hash=sha256:3b4c6158c5bda81e118d7c5e55f303baae8a01ad56151cb3b2c6290f09667d14
+pubrules==0.60.0 \
+    --hash=sha256:a9694ed71a1192f9c566d2b9e9f5fad95a8ee00aacc62551569769dbc5314028
 pubtestrules==0.8.7 \
     --hash=sha256:6b4b57399331bfcaae394bcdbb0ec1d1714d6d650b3daa5d13529b881317baea
 pycparser==3.12 \
