@@ -4,6 +4,7 @@ install.sh and pubrel-version.sh, which choose what it installs."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -205,6 +206,14 @@ def update_apart(workflow):
 
 FAKE_PUBRULES = """#!/usr/bin/env bash
 # floors apply: raise what $MOVE names (a line of Cargo.lock), print the report.
+# record: write a change row named by the clock, as pubrel does, when $ROWS is set.
+if [ "$1" = "record" ]; then
+  [ "$2 $3 ${PUBRULES_ANY_VERSION:-}" = "--category security 1" ] || exit 2
+  if [ -n "${ROWS:-}" ]; then
+    mkdir -p unreleased && printf '{"category": "security", "text": "%s"}' "$4" > "unreleased/$(date +%s%N).json"
+  fi
+  exit 0
+fi
 [ "$1 $2" = "floors apply" ] || exit 2
 if [ -n "${MOVE:-}" ]; then printf '%s\\n' "$MOVE" >> Cargo.lock; fi
 printf '%s' "${REPORT:-}"
@@ -276,6 +285,23 @@ def same_last_night(night, number):
     night["env"]["PR_BODY"] = Path(create.split("--body-file ", 1)[1].strip()).read_text()
     night["env"]["OPEN_PR"] = f"{number} {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 3600))}"
     log.unlink()
+
+
+@given("the repository releases a package with pubrel")
+def releases(night):
+    night["env"]["ROWS"] = "1"
+
+
+@then(parsers.parse('that commit carries a "{category}" change row saying "{text}"'))
+def row(ran, category, text):
+    assert ran["code"] == 0, ran["out"]
+    clone = ran["night"]["clone"]
+    files = subprocess.run(["git", "-C", str(clone), "show", "--name-only", "--format=", "pubrules-security"],
+                           capture_output=True, text=True, check=True).stdout.split()
+    rows = [f for f in files if f.startswith("unreleased/")]
+    assert len(rows) == 1, files
+    data = json.loads((clone / rows[0]).read_text())
+    assert data == {"category": category, "text": text}
 
 
 @given("no floors file is handed in")

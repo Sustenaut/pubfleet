@@ -9,7 +9,8 @@
 # the floor, a crate cargo vet does not cover yet, a repository whose pinned
 # pubrules predates floors). While that pull request is open, update.sh leaves
 # the bumps for another night. From its third night open, the DM says that the
-# bumps are waiting on it.
+# bumps are waiting on it. Each package pubrel releases gets a `security` change
+# row in the same commit (`pubrules record --category security`).
 #
 # Env: REPO (owner/name), FLOORS (the fleet's floors file; none: no pass),
 # GH_TOKEN (may push and open pull requests there), and optionally SLACK_TOKEN
@@ -70,9 +71,19 @@ body=$(mktemp)
   echo "Recreated from main every night. While it is open, the nightly's bumps wait for it."
 } > "$body"
 git add -A
-git -c user.name="pubrules nightly" -c user.email=noreply@github.com \
-  commit -q -m "Advisory floors" -m "$report"
+commit=(git -c user.name="pubrules nightly" -c user.email=noreply@github.com commit -q)
+"${commit[@]}" -m "Advisory floors" -m "$report"
+# The marker is the floors' own tree, taken before the change rows: a row's file is
+# named by the time it was written, so it differs every night for the same floors.
 tree=$(git rev-parse 'HEAD^{tree}')
+# A security row for each package pubrel says the commit needs one for, in the same
+# commit. This pubrules is the fleet's latest, whatever the repository pins.
+PUBRULES_ANY_VERSION=1 pubrules record --category security \
+  "Raise locked dependencies to the fleet's advisory floors" > /dev/null
+if [[ -n "$(git status --porcelain)" ]]; then
+  git add -A
+  "${commit[@]}" --amend --no-edit
+fi
 printf '\n<!-- pubrules-security tree=%s -->\n' "$tree" >> "$body"
 
 nights=0
