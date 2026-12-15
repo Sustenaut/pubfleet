@@ -18,6 +18,7 @@ checkout.
     pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
+    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... [FILE]
     pubfleet --version
 
 ## Installing
@@ -60,6 +61,9 @@ holds it to, and which the installed pubrules.api must export:
   `pubrules.api.PUBRULES_LOCK_PIN`, `pubrules.api.pinned_pubrules`,
   `pubrules.api.PUBREL_VERSION_INPUT`;
 - the standard freshness judges by: `pubrules.api.conform`, `pubrules.api.version`;
+- the advisory floors: `pubrules.api.floors_problems` (the floors file's shape, which
+  pubrules reads in every repository), `pubrules.api.locked_copies` and
+  `pubrules.api.version_key`, for `pubfleet floors`;
 - `pubrules.api.confined`, for the files a command is given.
 
 A name pubfleet wants beyond these is a sign the code belongs on one side or
