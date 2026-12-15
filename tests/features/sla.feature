@@ -444,9 +444,8 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
     When I run "pubfleet variables --apply o/shared-infra"
-    Then it succeeds
-    And it prints "o/shared-infra"
-    And it does not print "SLA"
+    Then it fails
+    And it prints "the state gives shared-infra no variables"
 
   Scenario: A derived variable a repository doesn't declare yet is left alone, and fails nothing
     Given a sound SLA block
