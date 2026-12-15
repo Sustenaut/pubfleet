@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.9.1 is released as v0.9.1 from commit 89f903191e160ce643ce3878b240c59c33a1ffd7.",
+      "content": "pubfleet 0.9.2 is released as v0.9.2 from commit 1a8a08bc3a5591dd5fa7f3292360676f32459335.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.9.1",
+            "0.9.2",
             "pubfleet --version",
-            "pubfleet 0.9.1",
-            "v0.9.1",
-            "89f903191e160ce643ce3878b240c59c33a1ffd7"
+            "pubfleet 0.9.2",
+            "v0.9.2",
+            "1a8a08bc3a5591dd5fa7f3292360676f32459335"
           ]
         ]
       },
-      "scope": "the published release v0.9.1 of pubfleet",
+      "scope": "the published release v0.9.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "89f903191e160ce643ce3878b240c59c33a1ffd7"
+          "revision": "1a8a08bc3a5591dd5fa7f3292360676f32459335"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.9.1 was released on 2026-12-15 from commit 89f903191e160ce643ce3878b240c59c33a1ffd7 with these changes.",
+      "content": "pubfleet 0.9.2 was released on 2026-12-15 from commit 1a8a08bc3a5591dd5fa7f3292360676f32459335 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,18 +58,22 @@
         "rows": [
           [
             "added",
-            "`pubfleet runners --check|--apply` keeps the organization variable CI_RUNS_ON (where pubrules' workflows run private repositories' jobs) to a state file's new `ci` block, visible to private repositories only, and prints the month's private Actions cost against the included compute beside the billing page; `pubfleet state --check` refuses a private-runner the block's runners don't list."
+            "`pubfleet floors --check [--base FILE] | --propose ADVISORIES | --expired [--write] --repos DIR...` keeps the fleet's advisory floors file (release-state's floors.json, read by `pubrules floors apply`): --check refuses a file pubrules would refuse and a floor lower than the base branch's, --propose adds advisories as floors (highest fixed version; an advisory without one proposes nothing), --expired lists or removes the floors no locked copy in the governed repositories is below. Needs pubrules 0.60.0."
+          ],
+          [
+            "added",
+            "The nightly's security pass: with the new `floors` input (the fleet's advisory floors file as JSON, checked by `pubfleet floors --check`), `.github/nightly/security.sh` runs `pubrules floors apply` on a `pubrules-security` branch made fresh from main each night and keeps one pull request, \"Security: advisory floors\", listing the copies raised and those left for a person; while it is open the bumps wait, and from its third night the DM says so. The Slack DM and CI wait the two passes share moved to `.github/nightly/lib.sh`."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.1 of pubfleet",
+      "scope": "the published release v0.9.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "89f903191e160ce643ce3878b240c59c33a1ffd7"
+          "revision": "1a8a08bc3a5591dd5fa7f3292360676f32459335"
         }
       ]
     }
