@@ -11,46 +11,7 @@ branch=pubrules-nightly
 body=$(mktemp)
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 
-# The integrations release that posts to Slack, installed once, when first needed.
-INTEGRATIONS_WHEEL="https://github.com/Sustenaut/integrations/releases/download/v0.3.0/integrations-0.3.0-py3-none-any.whl"
-INTEGRATIONS_SHA256=12b7741186db5e2fa50a4cbf4465b6e17d85d4c7624ef6ac5c1af9a2ba2d0628
-slack_tool=""
-
-post_to_slack() {
-  if [[ -z "$slack_tool" ]]; then
-    slack_tool=$(mktemp -d)
-    echo "integrations @ $INTEGRATIONS_WHEEL --hash=sha256:$INTEGRATIONS_SHA256" > "$slack_tool/requirements.txt"
-    python3 -m pip install --quiet --no-deps --require-hashes --target "$slack_tool" -r "$slack_tool/requirements.txt" \
-      || return 1
-  fi
-  PYTHONPATH="$slack_tool" python3 -m integrations slack post --channel "$SLACK_USER" --text "$1"
-}
-
-notify() {
-  if [[ -z "${SLACK_TOKEN:-}" ]] || [[ -z "${SLACK_USER:-}" ]]; then
-    echo "No Slack secrets: not sending \"$1\""; return 0
-  fi
-  post_to_slack "$1" || echo "::warning::the Slack DM failed: $1"
-}
-
-# Every workflow run on commit $1 finished, and each succeeded or was
-# skipped. Sets $failed to the failing runs' links.
-wait_ci() {
-  local runs i
-  failed=""
-  sleep 60
-  for i in $(seq 330); do
-    runs=$(gh run list --repo "$REPO" --commit "$1" --json status,conclusion,url)
-    if [[ "$(jq length <<<"$runs")" -gt 0 ]] \
-        && [[ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" = 0 ]]; then
-      failed=$(jq -r '[.[] | select(.conclusion | IN("success", "skipped", "neutral") | not) | .url] | join(" ")' <<<"$runs")
-      [[ -z "$failed" ]]; return
-    fi
-    sleep 60
-  done
-  failed="CI did not finish within 5.5 hours"
-  return 1
-}
+. "$(dirname "$0")/lib.sh"
 
 # A step that fails before the pull request is made or updated says so in the
 # summary, apart from a pull request whose CI fails, which is said below.
@@ -63,6 +24,14 @@ git checkout -q -B "$branch" origin/main
 if ! why=$("$(dirname "$0")/not-backwards.sh" .); then
   echo "$REPO: $why." >> "$summary"
   echo "::warning::$REPO: $why"
+  exit 0
+fi
+# While the security pass's pull request is open, the bumps wait: the floors
+# land first, on a main the bumps then start from. security.sh DMs louder each
+# night from the third, so a stuck one can't hold the bumps back unseen.
+security=$(gh pr list --repo "$REPO" --head pubrules-security --state open --json number --jq '.[0].number // empty')
+if [[ -n "$security" ]]; then
+  echo "$REPO: the bumps wait for the advisory floors' [#$security](https://github.com/$REPO/pull/$security)." >> "$summary"
   exit 0
 fi
 made=$(pubrules nightly --pubrel "$PUBREL" --body "$body" | tail -n 1)

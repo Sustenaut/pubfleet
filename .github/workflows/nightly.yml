@@ -39,6 +39,13 @@
 # false`; the pins always come. Its CI checks advisories on every run
 # either way.
 #
+# Before those, the security pass (.github/nightly/security.sh), when the
+# floors input hands in the fleet's advisory floors (release-state's floors.json):
+# `pubrules floors apply` on a pubrules-security branch made fresh from main each
+# night, in one pull request titled "Security: advisory floors" that lists the
+# copies raised and those left for a person. While it is open the bumps wait;
+# from its third night the DM says so.
+#
 # An open pull request is updated, never a second one opened. If its CI
 # fails with the updates, the pins are tested alone, and the updates
 # dropped when that passes. Nothing merges it: the Sustenaut bot DMs on
@@ -67,6 +74,10 @@ on:
         type: string
         default: ''
         description: 'A pubrules release tag, such as v0.33.1, to move governed repositories to instead of the one install.sh chooses'
+      floors:
+        type: string
+        default: ''
+        description: "The fleet's advisory floors file itself, as JSON; empty: no security pass"
   workflow_call:
     inputs:
       repos:
@@ -81,6 +92,10 @@ on:
         type: string
         default: ''
         description: 'A pubrules release tag, such as v0.33.1, to move governed repositories to instead of the one install.sh chooses'
+      floors:
+        type: string
+        default: ''
+        description: "The fleet's advisory floors file itself, as JSON (release-state's floors.json); empty: no security pass"
     secrets:
       client-id:
         required: false
@@ -251,13 +266,26 @@ jobs:
           command -v cargo-vet >/dev/null || cargo install --locked cargo-vet --version 0.10.2
           command -v pubrel >/dev/null || cargo install --locked pubrel --version "$PUBREL"
         env: { PUBREL: '${{ steps.latest.outputs.pubrel }}' }
+      # The floors file, from the input, checked as pubrules will read it.
+      - if: steps.token.outputs.present == 'true' && inputs.floors != ''
+        id: floors
+        run: |
+          printf '%s' "$FLOORS_JSON" > "$RUNNER_TEMP/floors.json"
+          pubfleet floors --check "$RUNNER_TEMP/floors.json"
+          echo "path=$RUNNER_TEMP/floors.json" >> "$GITHUB_OUTPUT"
+        env: { FLOORS_JSON: '${{ inputs.floors }}' }
       - if: steps.token.outputs.present == 'true'
         run: |
           git clone --quiet "https://x-access-token:$GH_TOKEN@github.com/$REPO" repo
           cd repo
-          ../pubfleet/.github/nightly/update.sh
+          # The floors first: while their pull request is open, update.sh waits.
+          status=0
+          ../pubfleet/.github/nightly/security.sh || status=$?
+          ../pubfleet/.github/nightly/update.sh || status=$?
+          exit "$status"
         env:
           GH_TOKEN: '${{ steps.token.outputs.token }}'
           PUBREL: '${{ steps.latest.outputs.pubrel }}'
+          FLOORS: '${{ steps.floors.outputs.path }}'
           SLACK_TOKEN: '${{ secrets.notify-token || secrets.SUSTENAUT_SLACK_BOT_TOKEN }}'
           SLACK_USER: '${{ secrets.notify-user || secrets.SLACK_DM_USER_ID }}'

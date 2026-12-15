@@ -6,23 +6,27 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
+import time
 from pathlib import Path
 
+import pytest
 import yaml
 from pubtest.steps.programs import run_command
-from pytest_bdd import parsers, scenarios, then, when
-
+from pytest_bdd import given, parsers, scenarios, then, when
 
 scenarios("nightly.feature")
 
 GITHUB = Path(__file__).resolve().parents[2] / ".github"
 SCRIPT = GITHUB / "nightly" / "update.sh"
+SECURITY = GITHUB / "nightly" / "security.sh"
 
 
 @when(parsers.parse('I parse the workflow "{name}"'), target_fixture="workflow")
 def parse(name):
     text = (GITHUB / "workflows" / name).read_text()
-    return {"text": text, "data": yaml.safe_load(text), "script": SCRIPT.read_text()}
+    return {"text": text, "data": yaml.safe_load(text), "script": SCRIPT.read_text(),
+            "security": SECURITY.read_text()}
 
 
 @then("it runs by hand and when called, with no schedule of its own")
@@ -34,7 +38,7 @@ def scheduled(workflow):
 
 @then("neither it nor its script merges a pull request")
 def merges_nothing(workflow):
-    for text in (workflow["text"], workflow["script"]):
+    for text in (workflow["text"], workflow["script"], workflow["security"]):
         assert not re.search(r"gh pr merge|--auto\b|automerge|enablePullRequestAutoMerge", text)
 
 
@@ -194,3 +198,176 @@ def cycles_token(workflow):
 def update_apart(workflow):
     needs = workflow["data"]["jobs"]["update"]["needs"]
     assert "cycles" not in ([needs] if isinstance(needs, str) else needs)
+
+
+# --- The security pass (security.sh), run against a real git remote, with
+# pubrules, gh and sleep standing in ----------------------------------------------
+
+FAKE_PUBRULES = """#!/usr/bin/env bash
+# floors apply: raise what $MOVE names (a line of Cargo.lock), print the report.
+[ "$1 $2" = "floors apply" ] || exit 2
+if [ -n "${MOVE:-}" ]; then printf '%s\\n' "$MOVE" >> Cargo.lock; fi
+printf '%s' "${REPORT:-}"
+"""
+
+FAKE_GH = """#!/usr/bin/env bash
+# Logs each call; answers pr list from $OPEN_PR (\"number createdAt\"), pr create
+# with a URL, pr view with $PR_BODY, and run list with one green run.
+echo "gh $*" >> "$GH_LOG"
+case "$1 $2" in
+  "pr list")
+    if [ -n "${OPEN_PR:-}" ]; then echo "$OPEN_PR"; fi ;;
+  "pr create") echo "https://github.com/$REPO/pull/7" ;;
+  "pr view") echo "${PR_BODY:-}" ;;
+  "run list") echo '[{"status": "completed", "conclusion": "success", "url": "u"}]' ;;
+esac
+"""
+
+
+@pytest.fixture
+def night(tmp_path):
+    remote = tmp_path / "remote.git"
+    clone = tmp_path / "clone"
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for name, text in (("pubrules", FAKE_PUBRULES), ("gh", FAKE_GH), ("sleep", "#!/bin/sh\nexit 0\n")):
+        (bin_ / name).write_text(text)
+        (bin_ / name).chmod(0o755)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    subprocess.run(["git", "clone", "-q", str(remote), str(clone)], check=True, capture_output=True)
+    (clone / "Cargo.lock").write_text("version = 4\n")
+    (tmp_path / "floors.json").write_text("{}")
+    subprocess.run([*git, "-C", str(clone), "checkout", "-q", "-b", "main"], check=True)
+    subprocess.run([*git, "-C", str(clone), "add", "-A"], check=True)
+    subprocess.run([*git, "-C", str(clone), "commit", "-q", "-m", "first"], check=True)
+    subprocess.run([*git, "-C", str(clone), "push", "-q", "origin", "main"], check=True)
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "REPO": "o/r", "GH_TOKEN": "t",
+           "GH_LOG": str(tmp_path / "gh.log"), "FLOORS": str(tmp_path / "floors.json"),
+           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"), "MOVE": "", "REPORT": ""}
+    for key in ("SLACK_TOKEN", "SLACK_USER"):
+        env.pop(key, None)
+    return {"clone": clone, "env": env, "tmp": tmp_path}
+
+
+@given(parsers.parse('pubrules floors apply raises a copy, reporting "{line}"'))
+def raises(night, line):
+    night["env"].update(MOVE='[[package]] name = "serde_json" version = "1.0.157"', REPORT=line + "\n")
+
+
+@given(parsers.parse('pubrules floors apply leaves a copy, reporting "{line}"'))
+def leaves(night, line):
+    night["env"]["REPORT"] += line + "\n"
+
+
+@given(parsers.parse("the security pull request #{number:d} has been open for {nights:d} nights"))
+def open_for(night, number, nights):
+    created = time.gmtime(time.time() - (nights - 1) * 86400 - 3600)
+    night["env"]["OPEN_PR"] = f"{number} {time.strftime('%Y-%m-%dT%H:%M:%SZ', created)}"
+
+
+@given(parsers.parse("last night's security pass opened #{number:d} with the same floors"))
+def same_last_night(night, number):
+    first = subprocess.run([str(SECURITY)], cwd=night["clone"], env=night["env"],  # noqa: PLW1510 - checked below
+                           capture_output=True, text=True, timeout=60)
+    assert first.returncode == 0, first.stdout + first.stderr
+    log = night["tmp"] / "gh.log"
+    create = next(ln for ln in log.read_text().splitlines() if ln.startswith("gh pr create"))
+    night["env"]["PR_BODY"] = Path(create.split("--body-file ", 1)[1].strip()).read_text()
+    night["env"]["OPEN_PR"] = f"{number} {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 3600))}"
+    log.unlink()
+
+
+@given("no floors file is handed in")
+def no_floors(night):
+    night["env"]["FLOORS"] = ""
+
+
+@when("the security pass runs", target_fixture="ran")
+def security_pass(night):
+    result = subprocess.run([str(SECURITY)], cwd=night["clone"], env=night["env"],  # noqa: PLW1510 - its code is the result
+                            capture_output=True, text=True, timeout=60)
+    log = night["tmp"] / "gh.log"
+    summary = night["tmp"] / "summary.md"
+    return {"code": result.returncode, "out": result.stdout + result.stderr,
+            "gh": log.read_text() if log.exists() else "",
+            "summary": summary.read_text() if summary.exists() else "", "night": night}
+
+
+@then(parsers.parse('it opens the pull request "{title}" from the branch "{branch}"'))
+def opened(ran, title, branch):
+    assert ran["code"] == 0, ran["out"]
+    assert f"gh pr create --repo o/r --head {branch} --base main --title {title}" in ran["gh"], ran["gh"]
+
+
+@then(parsers.parse('the branch "{branch}" carries one commit on main, "{subject}"'))
+def one_commit(ran, branch, subject):
+    out = subprocess.run(["git", "-C", str(ran["night"]["clone"]), "log", "--format=%s", f"origin/main..origin/{branch}"],
+                         capture_output=True, text=True, check=True).stdout.split("\n")
+    assert out[:2] == [subject, ""], out
+
+
+@then(parsers.parse('its body lists "{text}" under "{heading}"'))
+def body_lists(ran, text, heading):
+    body = next(ln for ln in ran["gh"].splitlines() if ln.startswith("gh pr create"))
+    path = body.split("--body-file ", 1)[1].strip()
+    content = Path(path).read_text()
+    assert f"## {heading}\n\n- {text}" in content or f"- {text}" in content.split(f"## {heading}", 1)[1], content
+
+
+@then(parsers.parse('the DM says "{text}"'))
+def dm_says(ran, text):
+    assert text in ran["out"], ran["out"]
+
+
+@then(parsers.parse('the DM does not say "{text}"'))
+def dm_not(ran, text):
+    assert text not in ran["out"], ran["out"]
+
+
+@then(parsers.parse('it edits #{number:d} instead of opening another'))
+def edits(ran, number):
+    assert ran["code"] == 0, ran["out"]
+    assert f"gh pr edit {number} --repo o/r" in ran["gh"] and "gh pr create" not in ran["gh"], ran["gh"]
+
+
+@then(parsers.parse('it closes #{number:d}, saying main is at or above every floor'))
+def closes(ran, number):
+    assert ran["code"] == 0, ran["out"]
+    assert f"gh pr close {number} --repo o/r --delete-branch" in ran["gh"], ran["gh"]
+
+
+@then("it neither pushes, edits nor DMs, and says #7 already carries tonight's floors")
+def quiet_repeat(ran):
+    assert ran["code"] == 0, ran["out"]
+    assert "gh pr edit" not in ran["gh"] and "gh pr create" not in ran["gh"] and "run list" not in ran["gh"], ran["gh"]
+    assert "not sending" not in ran["out"], ran["out"]
+    assert "already carries tonight's floors" in ran["summary"]
+
+
+@then("it asks GitHub nothing and says so in the summary")
+def nothing(ran):
+    assert ran["code"] == 0 and ran["gh"] == "", ran
+    assert "no floors file was handed in" in ran["summary"]
+
+
+@then("the update script waits while the security pull request is open")
+def bumps_wait(workflow):
+    script = workflow["script"]
+    assert "--head pubrules-security --state open" in script
+    assert script.index("pubrules-security") < script.index("pubrules nightly")
+
+
+@then("the update job runs the security pass before the update script, both whatever the other does")
+def security_first(workflow):
+    run = next(s["run"] for s in _steps(workflow) if "update.sh" in s.get("run", ""))
+    assert run.index("security.sh || status=$?") < run.index("update.sh || status=$?")
+    assert 'exit "$status"' in run
+
+
+@then("the floors input is checked by pubfleet floors before the pass reads it")
+def floors_input(workflow):
+    for trigger in ("workflow_call", "workflow_dispatch"):
+        assert "floors" in workflow["data"][True][trigger]["inputs"]
+    step = next(s for s in _steps(workflow) if s.get("id") == "floors")
+    assert 'pubfleet floors --check "$RUNNER_TEMP/floors.json"' in step["run"]

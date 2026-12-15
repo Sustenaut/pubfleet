@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# The nightly's first pass in one governed repository: the advisory floors.
+# Run in its clone by the nightly workflow, before update.sh. See
+# .github/workflows/nightly.yml.
+#
+# It runs `pubrules floors apply FLOORS` on a branch made fresh from main every
+# night, pubrules-security, and keeps one pull request there: the locked
+# copies the floors raised, and those it could not (a requirement that excludes
+# the floor, a crate cargo vet does not cover yet, a repository whose pinned
+# pubrules predates floors). While that pull request is open, update.sh leaves
+# the bumps for another night. From its third night open, the DM says that the
+# bumps are waiting on it.
+#
+# Env: REPO (owner/name), FLOORS (the fleet's floors file; none: no pass),
+# GH_TOKEN (may push and open pull requests there), and optionally SLACK_TOKEN
+# and SLACK_USER. NOW (seconds since the epoch) stands in for the clock in tests.
+set -euo pipefail
+
+branch=pubrules-security
+summary=${GITHUB_STEP_SUMMARY:-/dev/null}
+# The night from which an open pull request's DM says the bumps wait on it.
+ESCALATE=3
+
+. "$(dirname "$0")/lib.sh"
+
+if [[ -z "${FLOORS:-}" ]] || [[ ! -f "$FLOORS" ]]; then
+  echo "$REPO: no floors file was handed in, so no security pass." >> "$summary"
+  exit 0
+fi
+
+set -E
+trap 'echo "$REPO: the security pass stopped before its pull request; the job log says why." >> "$summary"' ERR
+
+git checkout -q -B "$branch" origin/main
+report=$(pubrules floors apply "$FLOORS")
+moved=$(grep -v '^left: ' <<<"$report" || true)
+left=$(grep '^left: ' <<<"$report" | sed 's/^left: //' || true)
+open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number,createdAt \
+  --jq '.[0] // empty | "\(.number) \(.createdAt)"')
+pr=${open%% *}
+
+if [[ -z "$(git status --porcelain)" ]]; then
+  if [[ -n "$left" ]]; then
+    printf '%s: no locked copy moved; left:\n%s\n' "$REPO" "$left" >> "$summary"
+    notify "$REPO: advisory floors left without a pull request: ${left//$'\n'/; }"
+  else
+    echo "$REPO: no locked copy is below a floor." >> "$summary"
+  fi
+  if [[ -n "$pr" ]]; then
+    gh pr close "$pr" --repo "$REPO" --delete-branch \
+      --comment "Closed by the nightly: main is at or above every advisory floor."
+  fi
+  exit 0
+fi
+
+body=$(mktemp)
+{
+  echo "The fleet's advisory floors, applied by \`pubrules floors apply\` on a branch made from main tonight."
+  echo
+  echo "## Raised"
+  echo
+  sed 's/^/- /' <<<"$moved"
+  if [[ -n "$left" ]]; then
+    echo
+    echo "## Left, for a person"
+    echo
+    sed 's/^/- /' <<<"$left"
+  fi
+  echo
+  echo "Recreated from main every night. While it is open, the nightly's bumps wait for it."
+} > "$body"
+git add -A
+git -c user.name="pubrules nightly" -c user.email=noreply@github.com \
+  commit -q -m "Advisory floors" -m "$report"
+tree=$(git rev-parse 'HEAD^{tree}')
+printf '\n<!-- pubrules-security tree=%s -->\n' "$tree" >> "$body"
+
+nights=0
+if [[ -n "$open" ]]; then
+  created=$(date -d "${open#* }" +%s)
+  nights=$(( (${NOW:-$(date +%s)} - created) / 86400 + 1 ))
+fi
+waiting=""
+if (( nights >= ESCALATE )); then
+  waiting=" Open for $nights nights: $REPO's bumps wait on it."
+fi
+
+if [[ -n "$pr" ]] && gh pr view "$pr" --repo "$REPO" --json body --jq .body | grep -q "tree=$tree"; then
+  echo "$REPO: [#$pr](https://github.com/$REPO/pull/$pr) already carries tonight's floors." >> "$summary"
+  [[ -z "$waiting" ]] || notify "$REPO advisory floors <https://github.com/$REPO/pull/$pr|#$pr> want a merge.$waiting"
+  exit 0
+fi
+
+head=$(git rev-parse HEAD)
+git push -q --force origin "$branch"
+if [[ -n "$pr" ]]; then
+  gh pr edit "$pr" --repo "$REPO" --body-file "$body"
+else
+  url=$(gh pr create --repo "$REPO" --head "$branch" --base main \
+    --title "Security: advisory floors" --body-file "$body")
+  pr=${url##*/}
+fi
+link="https://github.com/$REPO/pull/$pr"
+echo "$REPO: [#$pr]($link), advisory floors." >> "$summary"
+trap - ERR
+
+if wait_ci "$head"; then
+  notify "$REPO advisory floors <$link|#$pr> are green. Merge it when you are ready.$waiting"
+  exit 0
+fi
+echo "$REPO: [#$pr]($link) is made, and its CI fails: $failed" >> "$summary"
+notify "$REPO advisory floors <$link|#$pr> fail: $failed$waiting"
+exit 1
