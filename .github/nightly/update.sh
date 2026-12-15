@@ -50,7 +50,9 @@ fi
 # already sent alone.
 tree=$(git rev-parse 'HEAD^{tree}')
 printf '\n<!-- pubrules-nightly tree=%s -->\n' "$tree" >> "$body"
-if [[ -n "$pr" ]] && gh pr view "$pr" --repo "$REPO" --json body --jq .body | grep -q "tree=$tree"; then
+# The body is read whole before grep: `gh ... | grep -q` under pipefail fails when grep
+# stops at the match and gh, still writing, dies of SIGPIPE, so a match read as none.
+if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO" --json body --jq .body)"; then
   echo "$REPO: #$pr already carries tonight's update." >> "$summary"
   exit 0
 fi
