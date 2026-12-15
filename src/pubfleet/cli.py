@@ -4,6 +4,7 @@
     pubfleet board-publish --url URL --tenant TENANT [--file FILE]
     pubfleet state --check | --repos-for board|govern|deploy | --discover [--body PATH] [FILE]
     pubfleet variables --check|--apply [--state FILE] [--repos FILE | REPO...]
+    pubfleet runners --check|--apply [--state FILE] [--month YYYY-MM]
     pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
@@ -70,6 +71,15 @@ def parser() -> argparse.ArgumentParser:
                    help="the repos file: act on those it lists that the state gives variables")
     p.add_argument("repos", nargs="*", metavar="REPO",
                    help="NAME or OWNER/NAME; by default every repository the state gives variables")
+    p = commands.add_parser("runners", help="keep the organization variable CI_RUNS_ON, where its private "
+                                            "repositories' CI runs, to a state file's ci block")
+    what = p.add_mutually_exclusive_group(required=True)
+    what.add_argument("--check", action="store_true",
+                      help="change nothing: print how it differs, and fail when it does")
+    what.add_argument("--apply", action="store_true", help="set it where it differs")
+    p.add_argument("--month", metavar="YYYY-MM", help="the month whose Actions use it says (default: this one)")
+    p.add_argument("--state", type=Path, default=Path("state.json"), metavar="FILE",
+                   help="the state file (default: state.json)")
     p = commands.add_parser("sla", help="derive what a state file's SLA block gives: the senders' "
                                          "settings, the uptime checks, the variables and the budget")
     what = p.add_mutually_exclusive_group(required=True)
@@ -122,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
         from .freshness import freshness  # noqa: PLC0415
         repos_file = confined(args.repos, "the --repos file") if args.repos else None
         return freshness(args.dirs, args.json, repos_file)
+    if args.command == "runners":
+        from .runners import month  # noqa: PLC0415
+        from .runners import run as runners  # noqa: PLC0415
+        return runners(confined(args.state, "the state file"), args.apply, today=month(args.month))
     if args.command == "variables":
         from .variables import run as variables  # noqa: PLC0415
         if args.repos_file and args.repos:

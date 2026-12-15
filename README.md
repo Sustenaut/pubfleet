@@ -14,6 +14,7 @@ checkout.
     pubfleet board-publish --url URL --tenant TENANT [--file FILE]
     pubfleet state --check | --repos-for board|govern|deploy | --discover [--body PATH] [FILE]
     pubfleet variables --check|--apply [--state FILE] [--repos FILE | REPO...]
+    pubfleet runners --check|--apply [--state FILE] [--month YYYY-MM]
     pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
@@ -260,6 +261,29 @@ GitHub would hold it.
 A state file may hold an `access` block: who may do what in the team realm, which the
 convergence engine keeps Keycloak to. It is pubdeploy's block, checked by `pubdeploy
 access-check`; `pubfleet state --check` takes it and leaves it alone.
+
+### The ci block of a state file: where private repositories' CI runs
+
+    pubfleet runners --check|--apply [--state FILE] [--month YYYY-MM]
+
+```json
+"ci": {"version": 1, "private-runner": "my-runners", "runners": ["my-runners", "ubuntu-latest"],
+       "billing": "https://github.com/organizations/OWNER/settings/billing", "included-compute-usd": 18}
+```
+
+pubrules' workflows run the jobs on a repository's `ci.runs-on` default on the label the
+organization variable `CI_RUNS_ON` holds when a run starts, where it is `ubuntu-latest` or a
+label that repository's runs-on names (pubrules' README). `pubfleet runners` keeps that
+variable to `private-runner`, visible to private repositories only, so moving every private
+repository between the owner's runners and GitHub's is one pull request to the state file.
+`private-runner` must be one of `runners`, and `billing` the owner's billing page;
+`pubfleet state --check` refuses anything else. `--check` prints how the variable differs and
+fails; `--apply` creates or updates it. Both then print what the private repositories'
+Actions cost in the month (GitHub's usage report, its Actions rows for the owner's private
+repositories: public ones are free), against `included-compute-usd` where given, and the
+billing page. A report that can't be read is said and fails nothing. The token needs the
+organization permissions Variables (write, for --apply) and Administration (read). The block
+moves into pubforge with the rest of an owner's GitHub state.
 
 ### The SLA block of a state file
 
