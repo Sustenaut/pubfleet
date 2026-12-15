@@ -304,6 +304,12 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then it edits #5 instead of opening another
     And the DM does not say "nights"
 
+  Scenario: A night that brings the same floors leaves the open pull request, its CI and the DM alone
+    Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And last night's security pass opened #7 with the same floors
+    When the security pass runs
+    Then it neither pushes, edits nor DMs, and says #7 already carries tonight's floors
+
   Scenario: When nothing is below a floor, the open security pull request is closed
     Given the security pull request #5 has been open for 1 nights
     When the security pass runs

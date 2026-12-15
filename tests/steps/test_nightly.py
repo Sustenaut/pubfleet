@@ -266,6 +266,18 @@ def open_for(night, number, nights):
     night["env"]["OPEN_PR"] = f"{number} {time.strftime('%Y-%m-%dT%H:%M:%SZ', created)}"
 
 
+@given(parsers.parse("last night's security pass opened #{number:d} with the same floors"))
+def same_last_night(night, number):
+    first = subprocess.run([str(SECURITY)], cwd=night["clone"], env=night["env"],  # noqa: PLW1510 - checked below
+                           capture_output=True, text=True, timeout=60)
+    assert first.returncode == 0, first.stdout + first.stderr
+    log = night["tmp"] / "gh.log"
+    create = next(ln for ln in log.read_text().splitlines() if ln.startswith("gh pr create"))
+    night["env"]["PR_BODY"] = Path(create.split("--body-file ", 1)[1].strip()).read_text()
+    night["env"]["OPEN_PR"] = f"{number} {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 3600))}"
+    log.unlink()
+
+
 @given("no floors file is handed in")
 def no_floors(night):
     night["env"]["FLOORS"] = ""
@@ -323,6 +335,14 @@ def edits(ran, number):
 def closes(ran, number):
     assert ran["code"] == 0, ran["out"]
     assert f"gh pr close {number} --repo o/r --delete-branch" in ran["gh"], ran["gh"]
+
+
+@then("it neither pushes, edits nor DMs, and says #7 already carries tonight's floors")
+def quiet_repeat(ran):
+    assert ran["code"] == 0, ran["out"]
+    assert "gh pr edit" not in ran["gh"] and "gh pr create" not in ran["gh"] and "run list" not in ran["gh"], ran["gh"]
+    assert "not sending" not in ran["out"], ran["out"]
+    assert "already carries tonight's floors" in ran["summary"]
 
 
 @then("it asks GitHub nothing and says so in the summary")
