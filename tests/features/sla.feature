@@ -445,7 +445,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
     When I run "pubfleet variables --apply o/shared-infra"
     Then it fails
-    And it prints "the state gives shared-infra no variables"
+    And stderr mentions "the state gives shared-infra no variables"
 
   Scenario: A derived variable a repository doesn't declare yet is left alone, and fails nothing
     Given a sound SLA block
