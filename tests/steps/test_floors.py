@@ -56,6 +56,11 @@ def floor_names(repo, package, path, ids):
     assert [a["id"] for a in floor(repo, path, package)["advisories"]] == ids.split(", ")
 
 
+@then(parsers.parse('the floor of "{package}" in "{path}" came from "{source}"'))
+def floor_source(repo, package, path, source):
+    assert [a.get("source") for a in floor(repo, path, package)["advisories"]] == [source]
+
+
 @then(parsers.re(r'"(?P<path>[^"]+)" has (?P<count>\d+) floors?$'))
 def floor_count(repo, path, count):
     assert len(floors(repo, path)) == int(count), floors(repo, path)

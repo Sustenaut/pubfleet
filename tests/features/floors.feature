@@ -84,6 +84,17 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     Then stdout is empty
     And the floor of "minimatch" in "floors.json" names "GHSA-minimatch"
 
+  Scenario: An advisory a floor already names by an alias joins it once, with its source
+    Given a file "advisories.json" holding:
+      """
+      {"advisories": [{"id": "RUSTSEC-7", "aliases": ["GHSA-7"], "source": "rustsec", "ecosystem": "crates", "package": "time", "affected": [{"fixed": "0.3.47"}]}, {"id": "GHSA-7", "aliases": ["RUSTSEC-7"], "source": "ghsa-reviewed", "ecosystem": "crates", "package": "time", "affected": [{"fixed": "0.3.47"}]}]}
+      """
+    When I run "pubfleet floors --propose advisories.json floors.json"
+    Then it prints "added: crates time from 0.3.47 (RUSTSEC-7)"
+    And it does not print "GHSA-7"
+    And the floor of "time" in "floors.json" names "RUSTSEC-7"
+    And the floor of "time" in "floors.json" came from "rustsec"
+
   Scenario: An advisory with no fixed version proposes nothing
     Given a file "advisories.json" holding:
       """
@@ -129,6 +140,11 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     When I run "pubfleet floors --expired --write --repos one two -- floors.json"
     Then stdout is empty
     And "floors.json" has 1 floor
+
+  Scenario: A copy of an older major outside every affected range does not keep a floor
+    Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}, "node_modules/glob/node_modules/minimatch": {"version": "3.1.2"}}}"
+    When I run "pubfleet floors --expired --repos one -- floors.json"
+    Then it prints "expired: npm minimatch 11.0.10 (GHSA-minimatch)"
 
   Scenario: --expired needs the repositories
     When I run "pubfleet floors --expired floors.json"

@@ -14,13 +14,18 @@ network:
   base branch, on a floor that went down: a floor only rises, and goes only
   once it has expired.
 - `--propose` adds the advisories in ADVISORIES (`{"advisories": [{"id",
-  "ecosystem", "package", "affected": [OSV ranges]}]}`) as floors: a new
+  "ecosystem", "package", "affected": [OSV ranges], "aliases"?: [ids],
+  "source"?: name}]}`) as floors: a new
   package's floor is the highest fixed version they name, and an advisory for
   a package with a floor joins it and raises it when its fix is higher. An
-  advisory naming no fixed version proposes nothing and is reported. Trust is
-  the caller's: it hands in only advisories from the sources it trusts.
+  advisory naming no fixed version proposes nothing and is reported. An
+  advisory whose id or alias the floor already names (a GHSA and its
+  RUSTSEC) joins once. Trust is the caller's: it hands in only advisories from
+  the sources it trusts, and `source` records which on the entry.
 - `--expired` lists each floor that no locked copy in the checked-out
-  repositories is below; `--write` removes them. The caller hands in every
+  repositories is inside an affected range of, the rule `pubrules floors
+  check` judges by (a copy of an older major outside every range needs no
+  floor); `--write` removes them. The caller hands in every
   governed repository, since one left out counts as past every floor.
 """
 
@@ -32,7 +37,7 @@ import re
 import sys
 from pathlib import Path
 
-from pubrules.api import floors_problems, locked_copies, version_key
+from pubrules.api import floors_problems, in_affected_range, locked_copies, version_key
 
 NAME = "pubfleet floors"
 
@@ -116,6 +121,8 @@ def propose(path: Path, given: Path, today: str) -> int:
                   f"so it proposes no floor")
             continue
         entry = {"id": a["id"], "affected": a["affected"]}
+        names = {a["id"], *a.get("aliases", [])}
+        entry.update({k: a[k] for k in ("aliases", "source") if a.get(k)})
         floor = floors.get((a["ecosystem"], normal(a["ecosystem"], a["package"])))
         if floor is None:
             floor = {"ecosystem": a["ecosystem"], "package": a["package"], "min": fixes[-1],
@@ -124,7 +131,7 @@ def propose(path: Path, given: Path, today: str) -> int:
             block["floors"].append(floor)
             print(f"added: {a['ecosystem']} {a['package']} from {fixes[-1]} ({a['id']})")
             continue
-        if any(x["id"] == a["id"] for x in floor["advisories"]):
+        if any(names & {x["id"], *x.get("aliases", [])} for x in floor["advisories"]):
             continue
         floor["advisories"].append(entry)
         if version_key(fixes[-1]) > version_key(floor["min"]):
@@ -139,14 +146,14 @@ def propose(path: Path, given: Path, today: str) -> int:
 def expired(path: Path, repos: list[Path], remove: bool) -> int:
     block = load(path)
     below = set()
+    ranges = {ident(f): [r for a in f["advisories"] for r in a["affected"]] for f in block["floors"]}
     for repo in repos:
         if not repo.is_dir():
             sys.exit(f"{NAME}: {repo} is not a checked-out repository")
-        mins = {ident(f): f["min"] for f in block["floors"]}
         for c in locked_copies(repo):
-            at = mins.get((c.ecosystem, normal(c.ecosystem, c.package)))
-            if at is not None and version_key(c.version) < version_key(at):
-                below.add((c.ecosystem, normal(c.ecosystem, c.package)))
+            at = (c.ecosystem, normal(c.ecosystem, c.package))
+            if at in ranges and in_affected_range(c.version, ranges[at]):
+                below.add(at)
     gone = [f for f in block["floors"] if ident(f) not in below]
     for f in gone:
         print(f"expired: {f['ecosystem']} {f['package']} {f['min']} "
