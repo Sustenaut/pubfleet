@@ -4,7 +4,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
   the block: it checks its shape, reads an older version through its transformers,
   and derives the senders' settings, the uptime checks, the GitHub variables and the
   budget against Cloud Monitoring's free tiers, and gives the whole to the two
-  repositories it names: monitoring (shared-infra's Terraform) and observability. The
+  repositories it names: monitoring (whose collector reads --derive; it gets no variable) and observability. The
   sound block names shared-infra and watch (observability's stand-in), and has a tight tier
   (30 s deadline, 60 s heartbeat, 2 misses, uptime in 10 minutes), an idle one (8 h,
   1 h, 3 misses) and an on-demand one (no heartbeat); service one has a tight app, an
@@ -123,10 +123,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     When I run "pubfleet variables --apply"
     Then it succeeds
     And it prints "o/watch: 1 of 1 variables differ from the state"
-    And the GitHub repository "o/infra" is now:
-      """
-      {"variables": {"SLA": "{\"version\":1,\"uptime\":[{\"service\":\"one\",\"tier\":\"tight\",\"address\":\"https://one.example.eu/healthz\",\"detection_seconds\":600,\"period_seconds\":300,\"regions\":[\"EUROPE\",\"USA_VIRGINIA\",\"ASIA_PACIFIC\"],\"failing_regions\":2,\"consecutive\":2}],\"senders\":[{\"service\":\"one\",\"sender\":\"app\",\"tier\":\"tight\",\"deadline_seconds\":30,\"heartbeat_seconds\":60,\"misses\":2,\"absence_seconds\":300,\"replicas\":1},{\"service\":\"one\",\"sender\":\"job\",\"tier\":\"idle\",\"deadline_seconds\":28800,\"heartbeat_seconds\":3600,\"misses\":3,\"absence_seconds\":10980,\"replicas\":1},{\"service\":\"two\",\"sender\":\"plan\",\"tier\":\"on-demand\",\"deadline_seconds\":120,\"heartbeat_seconds\":null,\"misses\":null,\"absence_seconds\":null,\"replicas\":1}]}"}}
-      """
+    And it does not print "o/infra"
 
   Scenario Outline: A version pubfleet doesn't know is refused before its shape is read
     Given the SLA block '<block>'
@@ -427,10 +424,6 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    And the GitHub repository "o/shared-infra" is:
-      """
-      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
-      """
     When I run "pubfleet variables --apply"
     Then it succeeds
     And the GitHub repository "o/one" is now:
@@ -443,67 +436,17 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
     And it prints "o/watch: 1 of 1 variables differ from the state"
 
-  Scenario: shared-infra is given SLA: the uptime checks and senders, compact, for its Terraform
+  Scenario: The monitoring repository is given no variable: its collector reads --derive
     Given a sound SLA block
     And the state file holds it, with the repository "shared-infra"
-    And the GitHub repository "o/one" is:
-      """
-      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\", \"CALL_LOG_METRIC_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
-      """
-    And the GitHub repository "o/two" is:
-      """
-      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"CALL_LOG_DEADLINE_SECONDS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
-      """
-    And the GitHub repository "o/watch" is:
-      """
-      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
-      """
     And the GitHub repository "o/shared-infra" is:
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
     When I run "pubfleet variables --apply o/shared-infra"
     Then it succeeds
-    And the GitHub repository "o/shared-infra" is now:
-      """
-      {"variables": {"SLA": "{\"version\":1,\"uptime\":[{\"service\":\"one\",\"tier\":\"tight\",\"address\":\"https://one.example.eu/healthz\",\"detection_seconds\":600,\"period_seconds\":300,\"regions\":[\"EUROPE\",\"USA_VIRGINIA\",\"ASIA_PACIFIC\"],\"failing_regions\":2,\"consecutive\":2}],\"senders\":[{\"service\":\"one\",\"sender\":\"app\",\"tier\":\"tight\",\"deadline_seconds\":30,\"heartbeat_seconds\":60,\"misses\":2,\"absence_seconds\":300,\"replicas\":1},{\"service\":\"one\",\"sender\":\"job\",\"tier\":\"idle\",\"deadline_seconds\":28800,\"heartbeat_seconds\":3600,\"misses\":3,\"absence_seconds\":10980,\"replicas\":1},{\"service\":\"two\",\"sender\":\"plan\",\"tier\":\"on-demand\",\"deadline_seconds\":120,\"heartbeat_seconds\":null,\"misses\":null,\"absence_seconds\":null,\"replicas\":1}]}"}}
-      """
-
-  Scenario: shared-infra's SLA has the address an uptime service's deploy host gives
-    Given a sound SLA block
-    And its service 'one' has no address
-    And the state file holds it, with the repository "shared-infra"
-    And the GitHub repository "o/one" is:
-      """
-      {"files": {"pubrules.json": "{\"kind\": \"service\", \"deploy\": {\"host\": \"one.example.eu\"}}\n"}}
-      """
-    And the GitHub repository "o/shared-infra" is:
-      """
-      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
-      """
-    When I run "pubfleet variables --apply o/shared-infra"
-    Then it succeeds
-    And the GitHub repository "o/shared-infra" is now:
-      """
-      {"variables": {"SLA": "{\"version\":1,\"uptime\":[{\"service\":\"one\",\"tier\":\"tight\",\"address\":\"https://one.example.eu/\",\"detection_seconds\":600,\"period_seconds\":300,\"regions\":[\"EUROPE\",\"USA_VIRGINIA\",\"ASIA_PACIFIC\"],\"failing_regions\":2,\"consecutive\":2}],\"senders\":[{\"service\":\"one\",\"sender\":\"app\",\"tier\":\"tight\",\"deadline_seconds\":30,\"heartbeat_seconds\":60,\"misses\":2,\"absence_seconds\":300,\"replicas\":1},{\"service\":\"one\",\"sender\":\"job\",\"tier\":\"idle\",\"deadline_seconds\":28800,\"heartbeat_seconds\":3600,\"misses\":3,\"absence_seconds\":10980,\"replicas\":1},{\"service\":\"two\",\"sender\":\"plan\",\"tier\":\"on-demand\",\"deadline_seconds\":120,\"heartbeat_seconds\":null,\"misses\":null,\"absence_seconds\":null,\"replicas\":1}]}"}}
-      """
-
-  Scenario: shared-infra not declaring SLA yet is left alone, and fails nothing
-    Given a sound SLA block
-    And the state file holds it, with the repository "shared-infra"
-    And the GitHub repository "o/shared-infra" is:
-      """
-      {"files": {"pubrules.json": "{\"kind\": \"utility\"}\n"}}
-      """
-    When I run "pubfleet variables --apply o/shared-infra"
-    Then it succeeds
-    And it prints "o/shared-infra: the SLA block gives it SLA, which it doesn't declare yet, so they are left alone"
-
-  Scenario: The state check refuses an SLA the state gives shared-infra itself
-    Given a sound SLA block
-    And the state file holds it, with the repository "shared-infra", which it gives the variables '{"SLA": "{}"}'
-    When pubfleet checks the state's shape
-    Then one problem is "shared-infra: its variables give SLA, which the SLA block sets: drop them here"
+    And it prints "o/shared-infra"
+    And it does not print "SLA"
 
   Scenario: A derived variable a repository doesn't declare yet is left alone, and fails nothing
     Given a sound SLA block
@@ -519,10 +462,6 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     And the GitHub repository "o/watch" is:
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
-      """
-    And the GitHub repository "o/shared-infra" is:
-      """
-      {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
     When I run "pubfleet variables --apply"
     Then it succeeds
