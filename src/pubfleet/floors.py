@@ -123,6 +123,12 @@ def propose(path: Path, given: Path, today: str) -> int:
         entry = {"id": a["id"], "affected": a["affected"]}
         names = {a["id"], *a.get("aliases", [])}
         entry.update({k: a[k] for k in ("aliases", "source") if a.get(k)})
+        trial = {"version": 1, "floors": [{"ecosystem": a["ecosystem"], "package": a["package"],
+                                           "min": fixes[-1], "added": today, "advisories": [entry]}]}
+        if bad := floors_problems(trial):
+            print(f"left: {a['id']} ({a['ecosystem']} {a['package']}) can't be a floor: "
+                  + "; ".join(x.removeprefix("floor 1: ") for x in bad))
+            continue
         floor = floors.get((a["ecosystem"], normal(a["ecosystem"], a["package"])))
         if floor is None:
             floor = {"ecosystem": a["ecosystem"], "package": a["package"], "min": fixes[-1],

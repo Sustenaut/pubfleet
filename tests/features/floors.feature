@@ -113,6 +113,16 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     Then it prints "raised: pypi jinja2 from 3.1.5 to 3.1.6 (PYSEC-2)"
     And "floors.json" has 2 floors
 
+  Scenario: An advisory pubrules could not read as a floor is left, and the others go in
+    Given a file "advisories.json" holding:
+      """
+      {"advisories": [{"id": "GO-1", "ecosystem": "go", "package": "x", "affected": [{"fixed": "1.0.0"}]}, {"id": "RUSTSEC-1", "ecosystem": "crates", "package": "serde_json", "affected": [{"fixed": "1.0.157"}]}]}
+      """
+    When I run "pubfleet floors --propose advisories.json floors.json"
+    Then it succeeds
+    And it prints "left: GO-1 (go x) can't be a floor: ecosystem must be one of crates, npm, pypi"
+    And "floors.json" has 2 floors
+
   Scenario: An advisories file of the wrong shape is refused
     Given a file "advisories.json" holding "{"advisories": [{"id": "X"}]}"
     When I run "pubfleet floors --propose advisories.json floors.json"
