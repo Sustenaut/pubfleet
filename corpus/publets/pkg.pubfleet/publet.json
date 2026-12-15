@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.9.0 is released as v0.9.0 from commit dba76fb649a9f272b3ae8f2864d7e8e4406d40ad.",
+      "content": "pubfleet 0.9.1 is released as v0.9.1 from commit 89f903191e160ce643ce3878b240c59c33a1ffd7.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.9.0",
+            "0.9.1",
             "pubfleet --version",
-            "pubfleet 0.9.0",
-            "v0.9.0",
-            "dba76fb649a9f272b3ae8f2864d7e8e4406d40ad"
+            "pubfleet 0.9.1",
+            "v0.9.1",
+            "89f903191e160ce643ce3878b240c59c33a1ffd7"
           ]
         ]
       },
-      "scope": "the published release v0.9.0 of pubfleet",
+      "scope": "the published release v0.9.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "dba76fb649a9f272b3ae8f2864d7e8e4406d40ad"
+          "revision": "89f903191e160ce643ce3878b240c59c33a1ffd7"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.9.0 was released on 2026-12-09 from commit dba76fb649a9f272b3ae8f2864d7e8e4406d40ad with these changes.",
+      "content": "pubfleet 0.9.1 was released on 2026-12-15 from commit 89f903191e160ce643ce3878b240c59c33a1ffd7 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,24 +57,24 @@
         ],
         "rows": [
           [
-            "changed",
-            "pubfleet state --check reads far fewer GitHub calls: each repository's pubrules.json once a command, and a protected repository's reported checks from its default branch first, reading recent pull requests only until every required check is seen (about 15 calls a protected repository down to 3 or 4)."
+            "added",
+            "`pubfleet runners --check|--apply` keeps the organization variable CI_RUNS_ON (where pubrules' workflows run private repositories' jobs) to a state file's new `ci` block, visible to private repositories only, and prints the month's private Actions cost against the included compute beside the billing page; `pubfleet state --check` refuses a private-runner the block's runners don't list."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.0 of pubfleet",
+      "scope": "the published release v0.9.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "dba76fb649a9f272b3ae8f2864d7e8e4406d40ad"
+          "revision": "89f903191e160ce643ce3878b240c59c33a1ffd7"
         }
       ]
     }
   },
-  "created": "2026-12-09T00:00:00Z",
+  "created": "2026-12-15T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
