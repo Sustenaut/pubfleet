@@ -276,3 +276,47 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then its cycles job runs pubfleet cycles on the repos input
     And the cycles job reads with the nightly app's token for the owner, contents read only
     And the update job does not wait for the cycles job
+
+  # --- The security pass ---------------------------------------------------------------
+
+  Scenario: The security pass raises the copies below a floor in one pull request, and lists what it left
+    Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And pubrules floors apply leaves a copy, reporting "left: serde_json 1.0.157: needs a cargo vet audit"
+    When the security pass runs
+    Then it opens the pull request "Security: advisory floors" from the branch "pubrules-security"
+    And the branch "pubrules-security" carries one commit on main, "Advisory floors"
+    And its body lists "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)" under "Raised"
+    And its body lists "serde_json 1.0.157: needs a cargo vet audit" under "Left, for a person"
+    And the DM says "advisory floors <https://github.com/o/r/pull/7|#7> are green"
+    And the DM does not say "nights"
+
+  Scenario: From its third night open, the DM says the bumps wait on it
+    Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And the security pull request #5 has been open for 3 nights
+    When the security pass runs
+    Then it edits #5 instead of opening another
+    And the DM says "Open for 3 nights: o/r's bumps wait on it."
+
+  Scenario: On its second night open, the DM does not escalate
+    Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And the security pull request #5 has been open for 2 nights
+    When the security pass runs
+    Then it edits #5 instead of opening another
+    And the DM does not say "nights"
+
+  Scenario: When nothing is below a floor, the open security pull request is closed
+    Given the security pull request #5 has been open for 1 nights
+    When the security pass runs
+    Then it closes #5, saying main is at or above every floor
+
+  Scenario: Without a floors file there is no security pass
+    Given no floors file is handed in
+    When the security pass runs
+    Then it asks GitHub nothing and says so in the summary
+
+  Scenario: The bumps wait for the floors, and the workflow runs both passes
+    When I parse the workflow "nightly.yml"
+    Then the update script waits while the security pull request is open
+    And the update job runs the security pass before the update script, both whatever the other does
+    And the floors input is checked by pubfleet floors before the pass reads it
+

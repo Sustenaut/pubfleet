@@ -422,6 +422,16 @@ and left alone when the night brings nothing new. When its CI fails, the pins
 are tested alone: if they pass, the dependency commits are dropped. Nothing
 merges it: the Sustenaut bot sends a Slack DM when it is green or fails.
 
+**The security pass.** Before that, when the `floors` input hands in the fleet's
+advisory floors (release-state's `floors.json`, checked with `pubfleet floors
+--check`), `.github/nightly/security.sh` runs `pubrules floors apply` on a
+`pubrules-security` branch made fresh from main each night, and keeps one pull
+request, "Security: advisory floors", that lists the locked copies raised and
+those left for a person (a requirement that excludes the floor, a crate cargo vet
+does not cover yet, a pinned pubrules older than 0.60.0). While it is open the
+update job leaves the bumps for another night; from its third night open, the DM
+says the bumps wait on it. Nothing merges it either.
+
 **Which pubrules.** The nightly installs pubrules' latest release, its wheel
 checked against the sha256 GitHub gives for it, when `pubfleet pubrules-api
 --check` says its `pubrules.api` has the names and shapes the latest pubfleet
