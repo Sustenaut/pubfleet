@@ -297,6 +297,14 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then the branch "pubrules-security" carries one commit on main, "Advisory floors"
     And that commit carries a "security" change row saying "Raise locked dependencies to the fleet's advisory floors"
 
+  Scenario: A change row that can't be recorded withholds no floor, and the body says so
+    Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And pubrules record fails, saying "no pubrel.toml"
+    When the security pass runs
+    Then it opens the pull request "Security: advisory floors" from the branch "pubrules-security"
+    And the branch "pubrules-security" carries one commit on main, "Advisory floors"
+    And its body lists "change row not recorded: pubrel check: no pubrel.toml" under "Left, for a person"
+
   Scenario: A night with the same floors and a new change row still leaves the open pull request alone
     Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
     And the repository releases a package with pubrel

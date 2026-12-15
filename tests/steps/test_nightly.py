@@ -209,6 +209,7 @@ FAKE_PUBRULES = """#!/usr/bin/env bash
 # record: write a change row named by the clock, as pubrel does, when $ROWS is set.
 if [ "$1" = "record" ]; then
   [ "$2 $3 ${PUBRULES_ANY_VERSION:-}" = "--category security 1" ] || exit 2
+  if [ -n "${RECORD_FAILS:-}" ]; then echo "pubrel check: $RECORD_FAILS" >&2; exit 1; fi
   if [ -n "${ROWS:-}" ]; then
     mkdir -p unreleased && printf '{"category": "security", "text": "%s"}' "$4" > "unreleased/$(date +%s%N).json"
   fi
@@ -302,6 +303,11 @@ def row(ran, category, text):
     assert len(rows) == 1, files
     data = json.loads((clone / rows[0]).read_text())
     assert data == {"category": category, "text": text}
+
+
+@given(parsers.parse('pubrules record fails, saying "{why}"'))
+def record_fails(night, why):
+    night["env"]["RECORD_FAILS"] = why
 
 
 @given("no floors file is handed in")

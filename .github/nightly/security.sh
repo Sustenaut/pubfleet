@@ -54,6 +54,27 @@ if [[ -z "$(git status --porcelain)" ]]; then
   exit 0
 fi
 
+git add -A
+commit=(git -c user.name="pubrules nightly" -c user.email=noreply@github.com commit -q)
+"${commit[@]}" -m "Advisory floors" -m "$report"
+# The marker is the floors' own tree, taken before the change rows: a row's file is
+# named by the time it was written, so it differs every night for the same floors.
+tree=$(git rev-parse 'HEAD^{tree}')
+# A security row for each package pubrel says the commit needs one for, in the same
+# commit. This pubrules is the fleet's latest, whatever the repository pins.
+# A row that could not be recorded withholds no floor: the pull request still goes up,
+# its CI's pubrel check is red for the row, and the body says why.
+if ! recorded=$(PUBRULES_ANY_VERSION=1 pubrules record --category security \
+    "Raise locked dependencies to the fleet's advisory floors" 2>&1); then
+  why=$(tail -n 1 <<<"$recorded")
+  echo "::warning::$REPO: change row not recorded: $why"
+  git checkout -q -- . && git clean -qfd
+  left+="${left:+$'\n'}change row not recorded: $why"
+elif [[ -n "$(git status --porcelain)" ]]; then
+  git add -A
+  "${commit[@]}" --amend --no-edit
+fi
+
 body=$(mktemp)
 {
   echo "The fleet's advisory floors, applied by \`pubrules floors apply\` on a branch made from main tonight."
@@ -70,20 +91,6 @@ body=$(mktemp)
   echo
   echo "Recreated from main every night. While it is open, the nightly's bumps wait for it."
 } > "$body"
-git add -A
-commit=(git -c user.name="pubrules nightly" -c user.email=noreply@github.com commit -q)
-"${commit[@]}" -m "Advisory floors" -m "$report"
-# The marker is the floors' own tree, taken before the change rows: a row's file is
-# named by the time it was written, so it differs every night for the same floors.
-tree=$(git rev-parse 'HEAD^{tree}')
-# A security row for each package pubrel says the commit needs one for, in the same
-# commit. This pubrules is the fleet's latest, whatever the repository pins.
-PUBRULES_ANY_VERSION=1 pubrules record --category security \
-  "Raise locked dependencies to the fleet's advisory floors" > /dev/null
-if [[ -n "$(git status --porcelain)" ]]; then
-  git add -A
-  "${commit[@]}" --amend --no-edit
-fi
 printf '\n<!-- pubrules-security tree=%s -->\n' "$tree" >> "$body"
 
 nights=0
