@@ -337,6 +337,11 @@ state's, is given no variables, is left out of `OBSERVABILITY_SENDERS`, and take
 ``` A block of an older version is read through the
 transformers, one a version, chained to the latest.
 
+Version 2 also names its `repositories` by role: `observability`, which is given
+`OBSERVABILITY_SENDERS`, and `monitoring`, the repository whose collector reads
+`pubfleet sla --derive` into its selection files and which is given no variable.
+Version 1's transformer names `shared-infra` and `observability`, where they were.
+
 From it pubfleet derives:
 
 - each sender's absence alert: `misses` × `heartbeat_seconds` and a margin of 180 s;
