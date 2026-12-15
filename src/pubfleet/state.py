@@ -58,10 +58,11 @@ def shape(state: Any) -> list[str]:
     """What is wrong with the file's shape, one phrase each."""
     if not isinstance(state, dict):
         return [f"it is {json.dumps(state)}, not an object"]
-    from . import sla  # noqa: PLC0415 - sla imports pubrules' block, as this does variables
+    # sla imports pubrules' block, as this does variables; runners reads its own block.
+    from . import runners, sla  # noqa: PLC0415
 
-    out = [f"{key} is not a setting; it takes owner, repos, {sla.BLOCK} and {', '.join(ELSEWHERE)}"
-           for key in sorted(state.keys() - {"owner", "repos", sla.BLOCK, *ELSEWHERE})]
+    out = [f"{key} is not a setting; it takes owner, repos, {sla.BLOCK}, {runners.BLOCK} and {', '.join(ELSEWHERE)}"
+           for key in sorted(state.keys() - {"owner", "repos", sla.BLOCK, runners.BLOCK, *ELSEWHERE})]
     if not OWNER.fullmatch(str(state.get("owner", ""))) or not isinstance(state.get("owner"), str):
         out.append('"owner" must be a GitHub owner')
     repos = state.get("repos")
@@ -87,6 +88,7 @@ def shape(state: Any) -> list[str]:
         if not isinstance(roles.get("project", ""), str) or roles.get("project") == "":
             out.append(f"{name}: \"project\" must be a name")
     out += sla.problems(state)
+    out += runners.problems(state)
     if sla.BLOCK in state and not any(p.startswith(f"its {sla.BLOCK} block") for p in out):
         set_twice = {name: sorted(set(repos[name].get(variables.BLOCK) or {}) & set(given))
                      for name, given in variables.derived(state).items()
