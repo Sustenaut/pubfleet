@@ -3,8 +3,9 @@
 # nightly workflow. See .github/workflows/nightly.yml.
 #
 # Env: REPO (owner/name), PUBREL and PUB (their latest releases), GH_TOKEN
-# (may push and open pull requests there), RUN_URL, and optionally
-# SLACK_TOKEN and SLACK_USER (the Sustenaut bot's token, and whom it DMs).
+# (may push and open pull requests there), RUN_URL, and optionally FLOORS (the
+# fleet's floors file), SLACK_TOKEN and SLACK_USER (the Sustenaut bot's token,
+# and whom it DMs).
 set -euo pipefail
 
 branch=pubrules-nightly
@@ -35,6 +36,12 @@ if [[ -n "$security" ]]; then
   exit 0
 fi
 made=$(pubrules nightly --pubrel "$PUBREL" --body "$body" | tail -n 1)
+# The floors last, on the bumps: see floors_commit in lib.sh.
+cp "$body" "$body.base"
+if [[ -n "$made" ]] && floors_commit; then
+  made+=" floors"
+  { printf '\n## Advisory floors\n\n'; sed 's/^/- /' <<<"$floors_report"; } >> "$body"
+fi
 pr=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')
 
 if [[ -z "$made" ]]; then
@@ -79,8 +86,21 @@ with_updates=$failed
 # Re-test the pins alone: if they pass, the dependency updates caused the
 # failure and stay out.
 read -ra commits <<<"$made"
-if [[ "${commits[0]}" = pins ]] && [[ ${#commits[@]} -gt 1 ]]; then
+if [[ "${commits[0]}" = pins ]] && [[ ${#commits[@]} -gt 1 ]] \
+    && ! [[ "${made}" = "pins floors" ]]; then
   pins=$(git rev-parse "HEAD~$(( ${#commits[@]} - 1 ))")
+  # The floors go with the pins alone too: without them CI fails on the advisory.
+  if [[ "${commits[-1]}" = floors ]]; then
+    git checkout -q --detach "$pins"
+    # The body lists what this apply raised, not the first one's.
+    cp "$body.base" "$body"
+    if floors_commit; then
+      pins=$(git rev-parse HEAD)
+      { printf '\n## Advisory floors\n\n'; sed 's/^/- /' <<<"$floors_report"; } >> "$body"
+    fi
+    printf '\n<!-- pubrules-nightly tree=%s -->\n' "$tree" >> "$body"
+    git checkout -q "$branch"
+  fi
   git push -q --force origin "$pins:$branch"
   if wait_ci "$pins"; then
     { cat "$body"; printf '\n## Dependency updates dropped\n\nWith them CI failed (%s); without them it passes, so this pull request carries the pins alone.\n' "$with_updates"; } > "$body.new"

@@ -21,6 +21,7 @@ scenarios("nightly.feature")
 GITHUB = Path(__file__).resolve().parents[2] / ".github"
 SCRIPT = GITHUB / "nightly" / "update.sh"
 SECURITY = GITHUB / "nightly" / "security.sh"
+UPDATE = GITHUB / "nightly" / "update.sh"
 
 
 @when(parsers.parse('I parse the workflow "{name}"'), target_fixture="workflow")
@@ -215,6 +216,18 @@ if [ "$1" = "record" ]; then
   fi
   exit 0
 fi
+# nightly: one commit per word of $NIGHTLY (a file named by it), the body, and the
+# commits' names as its last line, as pubrules nightly prints them.
+if [ "$1" = "nightly" ]; then
+  made=""
+  for c in ${NIGHTLY:-}; do
+    echo "$c" > "$c.txt" && git add -A && git -c user.name=t -c user.email=t@example.org commit -q -m "$c"
+    made="$made $c"
+  done
+  echo "Tonight's updates." > "$5"
+  echo "${made# }"
+  exit 0
+fi
 [ "$1 $2" = "floors apply" ] || exit 2
 if [ -n "${MOVE:-}" ]; then printf '%s\\n' "$MOVE" >> Cargo.lock; fi
 printf '%s' "${REPORT:-}"
@@ -231,7 +244,14 @@ case "$1 $2" in
   # A long answer after the body, like a busy real gh: a reader that stops at the
   # match leaves gh writing into a closed pipe.
   "pr view") echo "${PR_BODY:-}"; head -c 1000000 /dev/zero | tr '\\0' x; echo ;;
-  "run list") echo '[{"status": "completed", "conclusion": "success", "url": "u"}]' ;;
+  # Green, unless $DEPS_FAIL and the commit carries the updates, or $FLOOR_NEEDED
+  # and the commit's Cargo.lock is below the floor (audit would fail).
+  "run list")
+    sha=$(sed -n 's/.*--commit \\([^ ]*\\).*/\\1/p' <<<"$*")
+    conclusion=success
+    if [ -n "${DEPS_FAIL:-}" ] && git cat-file -e "$sha:deps.txt" 2>/dev/null; then conclusion=failure; fi
+    if [ -n "${FLOOR_NEEDED:-}" ] && ! git show "$sha:Cargo.lock" | grep -q serde_json; then conclusion=failure; fi
+    echo "[{\\"status\\": \\"completed\\", \\"conclusion\\": \\"$conclusion\\", \\"url\\": \\"u-$conclusion\\"}]" ;;
 esac
 """
 
@@ -405,3 +425,74 @@ def floors_input(workflow):
         assert "floors" in workflow["data"][True][trigger]["inputs"]
     step = next(s for s in _steps(workflow) if s.get("id") == "floors")
     assert 'pubfleet floors --check "$RUNNER_TEMP/floors.json"' in step["run"]
+
+
+# --- The floors on top of the bumps (update.sh) ---------------------------------------
+
+@given(parsers.parse('pubrules nightly makes the commits "{names}"'))
+def nightly_makes(night, names):
+    night["env"].update(NIGHTLY=names, PUBREL="0.9.2")
+
+
+@given("pubrules nightly has nothing to update")
+def nightly_nothing(night):
+    night["env"].update(NIGHTLY="", PUBREL="0.9.2")
+
+
+@given("CI fails with the dependency updates")
+def deps_fail(night):
+    night["env"]["DEPS_FAIL"] = "1"
+
+
+@given("CI fails below the floor")
+def floor_needed(night):
+    night["env"]["FLOOR_NEEDED"] = "1"
+
+
+@when("the update script runs", target_fixture="ran")
+def update_runs(night):
+    result = subprocess.run([str(UPDATE)], cwd=night["clone"], env=night["env"],  # noqa: PLW1510 - its code is the result
+                            capture_output=True, text=True, timeout=60)
+    log = night["tmp"] / "gh.log"
+    summary = night["tmp"] / "summary.md"
+    return {"code": result.returncode, "out": result.stdout + result.stderr,
+            "gh": log.read_text() if log.exists() else "",
+            "summary": summary.read_text() if summary.exists() else "", "night": night}
+
+
+@then(parsers.parse('the branch "{branch}" carries the commits "{subjects}" on main'))
+def commits_on_main(ran, branch, subjects):
+    assert ran["code"] == 0, ran["out"]
+    out = subprocess.run(["git", "-C", str(ran["night"]["clone"]), "log", "--reverse", "--format=%s",
+                          f"origin/main..origin/{branch}"], capture_output=True, text=True, check=True).stdout
+    assert out.split("\n")[:-1] == subjects.split(", "), out
+
+
+@then(parsers.parse('the floors commit carries a "{category}" change row'))
+def floors_row(ran, category):
+    clone = ran["night"]["clone"]
+    files = subprocess.run(["git", "-C", str(clone), "show", "--name-only", "--format=", "origin/pubrules-nightly"],
+                           capture_output=True, text=True, check=True).stdout.split()
+    rows = [f for f in files if f.startswith("unreleased/")]
+    assert len(rows) == 1, files
+    assert json.loads(subprocess.run(["git", "-C", str(clone), "show", f"origin/pubrules-nightly:{rows[0]}"],
+                                     capture_output=True, text=True, check=True).stdout)["category"] == category
+
+
+@then(parsers.parse('the nightly pull request\'s body lists "{text}" under "{heading}"'))
+def nightly_body(ran, text, heading):
+    body_lists(ran, text, heading)
+
+
+@then("no floors are applied and no pull request is made")
+def no_floors_applied(ran):
+    assert ran["code"] == 0, ran["out"]
+    assert "gh pr create" not in ran["gh"], ran["gh"]
+    assert "nothing to update" in ran["summary"], ran["summary"]
+
+
+@then(parsers.parse('the edited body lists "{text}" under "{heading}" once'))
+def edited_body(ran, text, heading):
+    edit = next(ln for ln in ran["gh"].splitlines() if ln.startswith("gh pr edit"))
+    content = Path(edit.split("--body-file ", 1)[1].strip()).read_text()
+    assert content.count(f"## {heading}") == 1 and f"- {text}" in content.split(f"## {heading}", 1)[1], content

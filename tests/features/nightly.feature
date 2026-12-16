@@ -348,3 +348,32 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And the update job runs the security pass before the update script, both whatever the other does
     And the floors input is checked by pubfleet floors before the pass reads it
 
+
+  # --- The floors on top of the bumps ------------------------------------------------
+
+  Scenario: The bumps carry the floors on top, so a repository on an old pubrules gets both in one pull request
+    Given pubrules nightly makes the commits "pins"
+    And pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And the repository releases a package with pubrel
+    And CI fails below the floor
+    When the update script runs
+    Then the branch "pubrules-nightly" carries the commits "pins, Advisory floors" on main
+    And the floors commit carries a "security" change row
+    And the nightly pull request's body lists "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)" under "Advisory floors"
+    And the DM says "is green (pins floors)"
+
+  Scenario: When the dependency updates fail CI, the pins go alone with the floors
+    Given pubrules nightly makes the commits "pins deps"
+    And pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And CI fails with the dependency updates
+    And CI fails below the floor
+    When the update script runs
+    Then the branch "pubrules-nightly" carries the commits "pins, Advisory floors" on main
+    And the DM says "is green with the pub* pins alone"
+    And the edited body lists "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)" under "Advisory floors" once
+
+  Scenario: A night with nothing to update applies no floors
+    Given pubrules nightly has nothing to update
+    And pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    When the update script runs
+    Then no floors are applied and no pull request is made

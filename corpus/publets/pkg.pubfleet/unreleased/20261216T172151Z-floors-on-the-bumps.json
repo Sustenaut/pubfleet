@@ -1,0 +1,1 @@
+{"category": "changed", "change": "The nightly applies the advisory floors on top of its bumps, so a repository whose pinned pubrules predates floors gets them in the pull request that moves the pin, and its updates never leave a floored copy below its floor"}
