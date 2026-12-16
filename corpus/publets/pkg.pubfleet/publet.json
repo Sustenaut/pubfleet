@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.10.0 is released as v0.10.0 from commit 19003ed7a4274fb86fcfc3ed3f4675108eccbf41.",
+      "content": "pubfleet 0.10.1 is released as v0.10.1 from commit ddfbf5b4e54fd1cd952f08c8a74b4fdd8ce834a5.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.10.0",
+            "0.10.1",
             "pubfleet --version",
-            "pubfleet 0.10.0",
-            "v0.10.0",
-            "19003ed7a4274fb86fcfc3ed3f4675108eccbf41"
+            "pubfleet 0.10.1",
+            "v0.10.1",
+            "ddfbf5b4e54fd1cd952f08c8a74b4fdd8ce834a5"
           ]
         ]
       },
-      "scope": "the published release v0.10.0 of pubfleet",
+      "scope": "the published release v0.10.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "19003ed7a4274fb86fcfc3ed3f4675108eccbf41"
+          "revision": "ddfbf5b4e54fd1cd952f08c8a74b4fdd8ce834a5"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.10.0 was released on 2026-12-16 from commit 19003ed7a4274fb86fcfc3ed3f4675108eccbf41 with these changes.",
+      "content": "pubfleet 0.10.1 was released on 2026-12-16 from commit ddfbf5b4e54fd1cd952f08c8a74b4fdd8ce834a5 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,30 +58,18 @@
         "rows": [
           [
             "added",
-            "`pubfleet floors --check [--base FILE] | --propose ADVISORIES | --expired [--write] --repos DIR...` keeps the fleet's advisory floors file (release-state's floors.json, read by `pubrules floors apply`): --check refuses a file pubrules would refuse and a floor lower than the base branch's, --propose adds advisories as floors (highest fixed version; an advisory without one proposes nothing), --expired lists or removes the floors no locked copy in the governed repositories is below. Needs pubrules 0.60.0."
-          ],
-          [
-            "added",
-            "The nightly's security pass: with the new `floors` input (the fleet's advisory floors file as JSON, checked by `pubfleet floors --check`), `.github/nightly/security.sh` runs `pubrules floors apply` on a `pubrules-security` branch made fresh from main each night and keeps one pull request, \"Security: advisory floors\", listing the copies raised and those left for a person; while it is open the bumps wait, and from its third night the DM says so. The Slack DM and CI wait the two passes share moved to `.github/nightly/lib.sh`."
-          ],
-          [
-            "removed",
-            "`pubfleet variables` no longer gives the SLA block's monitoring repository the variable SLA: the uptime checks and alerts moved to Sustenaut/monitoring, whose collector reads `pubfleet sla --derive` into selection files, so nothing reads it. A state may now give SLA itself without being refused, and a repository that doesn't declare it is no longer told so on every apply."
-          ],
-          [
-            "fixed",
-            "The nightly's repeat-night check (`security.sh` and `update.sh`) reads the open pull request's body whole before looking for tonight's tree marker. Piping `gh pr view` into `grep -q` under `pipefail` failed whenever grep stopped at the match while gh was still writing (SIGPIPE), so a night with the same floors or bumps pushed, edited the pull request and DMed again."
+            "The security pass's commit carries a `security` change row for each package pubrel releases (`pubrules record --category security`, the fleet's latest pubrules whatever the repository pins), so a release cut after the floors merge lists them as a security fix. The repeat-night marker is the floors' own tree, taken before the row, whose file name changes every night."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.10.0 of pubfleet",
+      "scope": "the published release v0.10.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "19003ed7a4274fb86fcfc3ed3f4675108eccbf41"
+          "revision": "ddfbf5b4e54fd1cd952f08c8a74b4fdd8ce834a5"
         }
       ]
     }
