@@ -24,9 +24,9 @@ pubfleet derives:
 - the GitHub variables each service's repository is given: CALL_LOG_DEADLINE_SECONDS,
   CALL_LOG_METRIC_SECONDS (the heartbeat metric's interval, integrations.heartbeat: the
   tier's heartbeat_seconds, for a service with a sender that has one), the observability
-  repository's OBSERVABILITY_SENDERS, every sender on-demand (below); and
-  the monitoring repository's SLA (MONITORING_VARIABLE), the JSON its Terraform's var.sla takes: the
-  uptime checks, with their addresses, and the senders (terraform, below). A
+  repository's OBSERVABILITY_SENDERS, every sender on-demand (below). The monitoring
+  repository is given no variable: its Terraform reads its selection files, which its
+  collector makes from `--derive`. A
   repository's variable holds one number, so it is the tightest of its senders': a sender
   sending sooner than its tier asks costs a little, and never misses its deadline. A
   tier's heartbeat_seconds is its Cloud Monitoring metric's, never the call log's file
@@ -36,7 +36,8 @@ pubfleet derives:
   heartbeats' metric bytes (BYTES_PER_POINT a point, each replica its own), against
   Cloud Monitoring's free tiers. A block past either is refused.
 
-`--derive` prints it all as JSON, for the monitoring repository's Terraform variable. An uptime
+`--derive` prints it all as JSON, which the monitoring repository's collector splits into
+its selection files. An uptime
 check's address is the service's `address`, or https:// and its deploy's host (its
 pubrules.json, read through `gh`); `--offline` reads nothing, and refuses a service
 with neither. `--budget` prints the budget alone, and fails past a free tier.
@@ -198,9 +199,9 @@ def block_problems(block: Any) -> list[str]:
 
 
 VERSION = 2
-# The version of what `derive` prints and shared-infra's Terraform takes, which is not
+# The version of what `derive` prints and the monitoring repository's selections take, which is not
 # the block's: version 2 of the block changed nothing of it. An uptime check's `project`,
-# there only when its service names one, was added to it, not changed: the Terraform
+# there only when its service names one, was added to it, not changed: a reader
 # takes the service's name without it.
 DERIVED_VERSION = 1
 
@@ -229,11 +230,10 @@ MONTH_SECONDS = 30 * 86400
 FREE_EXECUTIONS = 1_000_000
 FREE_BYTES = 150 * 1024 * 1024
 # The repositories the block gives the whole to, by their role: "monitoring", whose
-# Terraform makes the uptime checks and alerts (shared-infra's sla-monitoring.tf), from its
-# variable SLA, which its terraform workflow passes as var.sla (pubhost's tf_vars); and
-# "observability", whose variable lists every sender while it still judges silence.
+# Terraform makes the uptime checks and alerts from its selection files (its collector
+# splits `--derive` into them; it is given no variable); and "observability", whose
+# variable lists every sender while it still judges silence.
 REPOSITORIES = ("monitoring", "observability")
-MONITORING_VARIABLE = "SLA"
 REPOSITORY = re.compile(r"[A-Za-z0-9._-]+")
 
 
@@ -399,12 +399,6 @@ def derive(state: dict, replicas: dict[str, int] | None = None, api: GitHub | No
     derived["variables"] = variables(block, derived)
     derived["budget"] = budget(derived)
     return {"version": DERIVED_VERSION, **derived}
-
-
-def terraform(derived: dict) -> dict:
-    """What the monitoring repository's Terraform takes, from `derive`'s result: the uptime checks and the
-    senders, as `--derive` prints them, without the variables and the budget."""
-    return {"version": derived["version"], "uptime": derived["uptime"], "senders": derived["senders"]}
 
 
 def problems(state: dict) -> list[str]:
