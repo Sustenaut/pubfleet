@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.9.1 is released as v0.9.1 from commit 89f903191e160ce643ce3878b240c59c33a1ffd7.",
+      "content": "pubfleet 0.10.0 is released as v0.10.0 from commit 19003ed7a4274fb86fcfc3ed3f4675108eccbf41.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.9.1",
+            "0.10.0",
             "pubfleet --version",
-            "pubfleet 0.9.1",
-            "v0.9.1",
-            "89f903191e160ce643ce3878b240c59c33a1ffd7"
+            "pubfleet 0.10.0",
+            "v0.10.0",
+            "19003ed7a4274fb86fcfc3ed3f4675108eccbf41"
           ]
         ]
       },
-      "scope": "the published release v0.9.1 of pubfleet",
+      "scope": "the published release v0.10.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "89f903191e160ce643ce3878b240c59c33a1ffd7"
+          "revision": "19003ed7a4274fb86fcfc3ed3f4675108eccbf41"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.9.1 was released on 2026-12-15 from commit 89f903191e160ce643ce3878b240c59c33a1ffd7 with these changes.",
+      "content": "pubfleet 0.10.0 was released on 2026-12-16 from commit 19003ed7a4274fb86fcfc3ed3f4675108eccbf41 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,23 +58,35 @@
         "rows": [
           [
             "added",
-            "`pubfleet runners --check|--apply` keeps the organization variable CI_RUNS_ON (where pubrules' workflows run private repositories' jobs) to a state file's new `ci` block, visible to private repositories only, and prints the month's private Actions cost against the included compute beside the billing page; `pubfleet state --check` refuses a private-runner the block's runners don't list."
+            "`pubfleet floors --check [--base FILE] | --propose ADVISORIES | --expired [--write] --repos DIR...` keeps the fleet's advisory floors file (release-state's floors.json, read by `pubrules floors apply`): --check refuses a file pubrules would refuse and a floor lower than the base branch's, --propose adds advisories as floors (highest fixed version; an advisory without one proposes nothing), --expired lists or removes the floors no locked copy in the governed repositories is below. Needs pubrules 0.60.0."
+          ],
+          [
+            "added",
+            "The nightly's security pass: with the new `floors` input (the fleet's advisory floors file as JSON, checked by `pubfleet floors --check`), `.github/nightly/security.sh` runs `pubrules floors apply` on a `pubrules-security` branch made fresh from main each night and keeps one pull request, \"Security: advisory floors\", listing the copies raised and those left for a person; while it is open the bumps wait, and from its third night the DM says so. The Slack DM and CI wait the two passes share moved to `.github/nightly/lib.sh`."
+          ],
+          [
+            "removed",
+            "`pubfleet variables` no longer gives the SLA block's monitoring repository the variable SLA: the uptime checks and alerts moved to Sustenaut/monitoring, whose collector reads `pubfleet sla --derive` into selection files, so nothing reads it. A state may now give SLA itself without being refused, and a repository that doesn't declare it is no longer told so on every apply."
+          ],
+          [
+            "fixed",
+            "The nightly's repeat-night check (`security.sh` and `update.sh`) reads the open pull request's body whole before looking for tonight's tree marker. Piping `gh pr view` into `grep -q` under `pipefail` failed whenever grep stopped at the match while gh was still writing (SIGPIPE), so a night with the same floors or bumps pushed, edited the pull request and DMed again."
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.9.1 of pubfleet",
+      "scope": "the published release v0.10.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "89f903191e160ce643ce3878b240c59c33a1ffd7"
+          "revision": "19003ed7a4274fb86fcfc3ed3f4675108eccbf41"
         }
       ]
     }
   },
-  "created": "2026-12-15T00:00:00Z",
+  "created": "2026-12-16T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
