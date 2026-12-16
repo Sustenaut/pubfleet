@@ -337,6 +337,11 @@ state's, is given no variables, is left out of `OBSERVABILITY_SENDERS`, and take
 ``` A block of an older version is read through the
 transformers, one a version, chained to the latest.
 
+Version 2 also names its `repositories` by role: `observability`, which is given
+`OBSERVABILITY_SENDERS`, and `monitoring`, the repository whose collector reads
+`pubfleet sla --derive` into its selection files and which is given no variable.
+Version 1's transformer names `shared-infra` and `observability`, where they were.
+
 From it pubfleet derives:
 
 - each sender's absence alert: `misses` × `heartbeat_seconds` and a margin of 180 s;
@@ -349,11 +354,9 @@ From it pubfleet derives:
   `OBSERVABILITY_SENDERS`, every sender `on-demand`: Cloud Monitoring's absence alert watches
   a sender with a heartbeat, so observability's `sender_silent`, which judges by the call
   log's files, expects none, and a sender with a deadline may write a file only when it
-  has calls; and shared-infra's `SLA`: the uptime checks, with
-  their addresses, and the senders, as `--derive` prints them (its `version`, `uptime`
-  and `senders`), which shared-infra's terraform workflow passes as `var.sla` (pubhost's
-  `tf_vars`). A tier's `heartbeat_seconds` is its Cloud Monitoring
-  metric's: the call log's file heartbeat, `CALL_LOG_HEARTBEAT_SECONDS`, a file in storage
+  has calls. The monitoring repository is given no variable: its collector splits
+  `--derive`'s output into its selection files, which its Terraform reads. A tier's
+  `heartbeat_seconds` is its Cloud Monitoring metric's: the call log's file heartbeat, `CALL_LOG_HEARTBEAT_SECONDS`, a file in storage
   each time, is never derived, and stays a plain variable of the state while there is one.
   `pubfleet variables` gives them as it gives the state's own; the state may not set one
   of them beside the block, and a repository that doesn't declare one yet is not given it;
@@ -363,8 +366,8 @@ From it pubfleet derives:
 
 `pubfleet state --check` refuses a block of the wrong shape, one naming a service the
 state doesn't list and no other project, one giving such a service senders, numbers Cloud Monitoring can't take, and one past a free tier.
-`pubfleet sla --derive` prints everything derived as JSON, for shared-infra's Terraform
-variable (`--offline` reads no pubrules.json, so every uptime service needs an address),
+`pubfleet sla --derive` prints everything derived as JSON, for the monitoring repository's
+collector (`--offline` reads no pubrules.json, so every uptime service needs an address),
 and `pubfleet sla --budget` the budget alone, failing past a free tier. `--replicas
 SERVICE/SENDER=N` counts a sender run N at once (1 by default).
 

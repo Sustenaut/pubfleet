@@ -103,7 +103,9 @@ if (( nights >= ESCALATE )); then
   waiting=" Open for $nights nights: $REPO's bumps wait on it."
 fi
 
-if [[ -n "$pr" ]] && gh pr view "$pr" --repo "$REPO" --json body --jq .body | grep -q "tree=$tree"; then
+# The body is read whole before grep: `gh ... | grep -q` under pipefail fails when grep
+# stops at the match and gh, still writing, dies of SIGPIPE, so a match read as none.
+if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO" --json body --jq .body)"; then
   echo "$REPO: [#$pr](https://github.com/$REPO/pull/$pr) already carries tonight's floors." >> "$summary"
   [[ -z "$waiting" ]] || notify "$REPO advisory floors <https://github.com/$REPO/pull/$pr|#$pr> want a merge.$waiting"
   exit 0

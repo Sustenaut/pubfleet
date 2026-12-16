@@ -228,7 +228,9 @@ case "$1 $2" in
   "pr list")
     if [ -n "${OPEN_PR:-}" ]; then echo "$OPEN_PR"; fi ;;
   "pr create") echo "https://github.com/$REPO/pull/7" ;;
-  "pr view") echo "${PR_BODY:-}" ;;
+  # A long answer after the body, like a busy real gh: a reader that stops at the
+  # match leaves gh writing into a closed pipe.
+  "pr view") echo "${PR_BODY:-}"; head -c 1000000 /dev/zero | tr '\\0' x; echo ;;
   "run list") echo '[{"status": "completed", "conclusion": "success", "url": "u"}]' ;;
 esac
 """

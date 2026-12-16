@@ -85,7 +85,7 @@ def parser() -> argparse.ArgumentParser:
                                          "settings, the uptime checks, the variables and the budget")
     what = p.add_mutually_exclusive_group(required=True)
     what.add_argument("--derive", action="store_true",
-                      help="print it all as JSON, for shared-infra's Terraform variable")
+                      help="print it all as JSON, which the monitoring repository's collector splits into selections")
     what.add_argument("--budget", action="store_true",
                       help="print what it spends of Cloud Monitoring's free tiers, failing past one")
     p.add_argument("--state", type=Path, default=Path("state.json"), metavar="FILE",
