@@ -489,3 +489,10 @@ def no_floors_applied(ran):
     assert ran["code"] == 0, ran["out"]
     assert "gh pr create" not in ran["gh"], ran["gh"]
     assert "nothing to update" in ran["summary"], ran["summary"]
+
+
+@then(parsers.parse('the edited body lists "{text}" under "{heading}" once'))
+def edited_body(ran, text, heading):
+    edit = next(ln for ln in ran["gh"].splitlines() if ln.startswith("gh pr edit"))
+    content = Path(edit.split("--body-file ", 1)[1].strip()).read_text()
+    assert content.count(f"## {heading}") == 1 and f"- {text}" in content.split(f"## {heading}", 1)[1], content

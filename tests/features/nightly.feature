@@ -370,6 +370,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the update script runs
     Then the branch "pubrules-nightly" carries the commits "pins, Advisory floors" on main
     And the DM says "is green with the pub* pins alone"
+    And the edited body lists "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)" under "Advisory floors" once
 
   Scenario: A night with nothing to update applies no floors
     Given pubrules nightly has nothing to update

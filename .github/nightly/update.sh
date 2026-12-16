@@ -37,6 +37,7 @@ if [[ -n "$security" ]]; then
 fi
 made=$(pubrules nightly --pubrel "$PUBREL" --body "$body" | tail -n 1)
 # The floors last, on the bumps: see floors_commit in lib.sh.
+cp "$body" "$body.base"
 if [[ -n "$made" ]] && floors_commit; then
   made+=" floors"
   { printf '\n## Advisory floors\n\n'; sed 's/^/- /' <<<"$floors_report"; } >> "$body"
@@ -91,7 +92,13 @@ if [[ "${commits[0]}" = pins ]] && [[ ${#commits[@]} -gt 1 ]] \
   # The floors go with the pins alone too: without them CI fails on the advisory.
   if [[ "${commits[-1]}" = floors ]]; then
     git checkout -q --detach "$pins"
-    floors_commit && pins=$(git rev-parse HEAD)
+    # The body lists what this apply raised, not the first one's.
+    cp "$body.base" "$body"
+    if floors_commit; then
+      pins=$(git rev-parse HEAD)
+      { printf '\n## Advisory floors\n\n'; sed 's/^/- /' <<<"$floors_report"; } >> "$body"
+    fi
+    printf '\n<!-- pubrules-nightly tree=%s -->\n' "$tree" >> "$body"
     git checkout -q "$branch"
   fi
   git push -q --force origin "$pins:$branch"
