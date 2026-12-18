@@ -8,7 +8,7 @@
     pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
-    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... [FILE]
+    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT --repos DIR... [FILE]
     pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
     pubfleet sla --derive|--budget [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
 
@@ -116,12 +116,14 @@ def parser() -> argparse.ArgumentParser:
                       help="add these advisories as floors, raising a floor their fix is above")
     what.add_argument("--expired", action="store_true",
                       help="list the floors no locked copy in --repos is below")
+    what.add_argument("--advisories", type=Path, metavar="OUT",
+                      help="ask OSV about every copy locked in --repos; write those that may propose a floor to OUT")
     p.add_argument("--base", type=Path, metavar="FILE",
                    help="with --check: the file on the base branch, which no floor may go below")
     p.add_argument("--today", metavar="YYYY-MM-DD", help="with --propose: the added date (default: today)")
     p.add_argument("--write", action="store_true", help="with --expired: also remove them from the file")
     p.add_argument("--repos", nargs="+", type=Path, default=[], metavar="DIR",
-                   help="with --expired: every governed repository, checked out")
+                   help="with --expired or --advisories: every governed repository with lock files, checked out")
     p.add_argument("file", nargs="?", type=Path, default=Path("floors.json"), metavar="FILE",
                    help="the floors file (default: floors.json)")
     p = commands.add_parser("fleet-runs", help="check a state repository's fleet-runs.json, the "
@@ -155,8 +157,12 @@ def floors(args: argparse.Namespace) -> int:
     if args.propose:
         return f.propose(path, confined(args.propose, "the advisories file"), f.today(args.today))
     if not args.repos:
-        sys.exit("pubfleet floors: --expired takes --repos, every governed repository checked out")
-    return f.expired(path, [confined(r, "a --repos directory") for r in args.repos], args.write)
+        which = "--advisories" if args.advisories else "--expired"
+        sys.exit(f"pubfleet floors: {which} takes --repos, every governed repository checked out")
+    repos = [confined(r, "a --repos directory") for r in args.repos]
+    if args.advisories:
+        return f.ask(path, confined(args.advisories, "the --advisories file"), repos)
+    return f.expired(path, repos, args.write)
 
 
 def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch per command

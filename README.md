@@ -18,7 +18,7 @@ checkout.
     pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
-    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... [FILE]
+    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT --repos DIR... [FILE]
     pubfleet --version
 
 ## Installing
@@ -438,6 +438,21 @@ those left for a person (a requirement that excludes the floor, a crate cargo ve
 does not cover yet, a pinned pubrules older than 0.60.0). While it is open the
 update job leaves the bumps for another night; from its third night open, the DM
 says the bumps wait on it. Nothing merges it either.
+
+**Where floors come from.** `pubfleet floors --advisories OUT --repos DIR...
+floors.json` asks OSV, through integrations' `osv.audit`, which advisories affect
+each version locked in the checked-out repositories, and writes to OUT those that
+may become floors: from a source in `floors.TRUSTED` (GitHub-reviewed GHSA, RustSec,
+PyPA; David, 2026-12-15), with a `fixed` event, and not withdrawn. `--propose OUT`
+then adds them, and refuses a file holding any other source. The rest are printed
+as `alert:` and `withdrawn:` lines; an advisory a floor names that OSV withdrew
+since is a `withdrawn floor:` line, to take out by hand, and one OSV would not
+answer for is `unchecked:`. The lines carry ids, ecosystems, packages, versions and
+sources, never an advisory's text. `--advisories` and `--expired` fail, removing
+nothing, when a repository handed in has no locked copy ("check its checkout"):
+the caller hands in every governed repository expected to hold locks, decided
+from something other than the checkout, since one left out counts as past every
+floor.
 
 **Passes.** The `passes` input picks what one run does, so a control plane can
 start each on its own schedule (see "Fleet runs"): `all` (the default) runs the

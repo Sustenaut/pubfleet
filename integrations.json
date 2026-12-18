@@ -60,6 +60,13 @@
       "mode": "required"
     },
     {
+      "plugin": "osv.audit",
+      "paths": [
+        "src/pubfleet/floors.py"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "slack.post",
       "paths": [
         ".github/nightly/lib.sh",

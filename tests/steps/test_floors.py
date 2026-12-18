@@ -69,3 +69,45 @@ def floor_count(repo, path, count):
 @then(parsers.parse('"{path}" is a sound floors file'))
 def sound(repo, path):
     assert floors_problems(json.loads((repo / path).read_text())) == []
+
+
+# --- OSV, answered by a hand-written integrations cassette -------------------------------
+
+OSV = "https://api.osv.dev/v1"
+
+
+def _osv(repo, monkeypatch, key: str, answer: dict) -> None:
+    path = repo / "osv-cassette.json"
+    data = json.loads(path.read_text()) if path.is_file() else {"responses": {}}
+    data["responses"][key] = answer
+    path.write_text(json.dumps(data))
+    monkeypatch.setenv("INTEGRATIONS_MODE", "replay")
+    monkeypatch.setenv("INTEGRATIONS_CASSETTES", str(repo))
+    monkeypatch.setenv("INTEGRATIONS_CASSETTE", str(path))
+
+
+@given("OSV answers the batch with:")
+def osv_batch(repo, monkeypatch, docstring):
+    _osv(repo, monkeypatch, f"POST {OSV}/querybatch", {"status": 200, "json": json.loads(docstring)})
+
+
+@given("OSV does not answer the batch")
+def osv_silent(repo, monkeypatch):
+    _osv(repo, monkeypatch, f"POST {OSV}/querybatch", {"status": 503, "json": {}})
+
+
+@given(parsers.parse('OSV\'s record for "{vid}" is:'))
+def osv_record(repo, monkeypatch, vid, docstring):
+    _osv(repo, monkeypatch, f"GET {OSV}/vulns/{vid}", {"status": 200, "json": json.loads(docstring)})
+
+
+@given(parsers.parse('OSV has no record for "{vid}"'))
+def osv_no_record(repo, monkeypatch, vid):
+    _osv(repo, monkeypatch, f"GET {OSV}/vulns/{vid}", {"status": 404, "json": {"code": 5, "message": "Bug not found."}})
+
+
+@then(parsers.parse('"{path}" proposes "{ids}"'))
+def proposes(repo, path, ids):
+    found = json.loads((repo / path).read_text())
+    got = [a["id"] for a in found["advisories"]]
+    assert got == [i.strip() for i in ids.split(",")], f"it proposes {got}"

@@ -5,10 +5,11 @@ in every governed repository.
     pubfleet floors --check [--base FILE] [FILE]
     pubfleet floors --propose ADVISORIES [--today YYYY-MM-DD] [FILE]
     pubfleet floors --expired [--write] [FILE] --repos DIR...
+    pubfleet floors --advisories OUT [FILE] --repos DIR...
 
 pubfleet owns the file; its shape is pubrules' (`pubrules.api.floors_problems`),
-since pubrules reads it in each repository. Each takes files and reads no
-network:
+since pubrules reads it in each repository. Each but `--advisories` takes files and
+reads no network:
 
 - `--check` fails on a file pubrules would refuse and, given the file on the
   base branch, on a floor that went down: a floor only rises, and goes only
@@ -20,13 +21,30 @@ network:
   a package with a floor joins it and raises it when its fix is higher. An
   advisory naming no fixed version proposes nothing and is reported. An
   advisory whose id or alias the floor already names (a GHSA and its
-  RUSTSEC) joins once. Trust is the caller's: it hands in only advisories from
-  the sources it trusts, and `source` records which on the entry.
+  RUSTSEC) joins once. Every entry names its `source`, one of TRUSTED, and
+  `source` records it on the floor; a file with an entry of no source or
+  another is refused whole, so an untrusted advisory never becomes a floor.
 - `--expired` lists each floor that no locked copy in the checked-out
   repositories is inside an affected range of, the rule `pubrules floors
   check` judges by (a copy of an older major outside every range needs no
-  floor); `--write` removes them. The caller hands in every
-  governed repository, since one left out counts as past every floor.
+  floor); `--write` removes them. The caller hands in every governed
+  repository expected to hold locks, decided from something other than the
+  checkout (one left out counts as past every floor); a repository handed in
+  that yields no locked copy fails the command, `--write` or not, and nothing
+  is removed: a broken checkout is noticed the night it happens.
+- `--advisories` asks OSV (integrations' `osv.audit`) which advisories affect
+  each locked copy in the repositories, each (ecosystem, package, version)
+  once, and writes to OUT, as `--propose` takes them, those that may propose
+  a floor: a TRUSTED source, a `fixed` event in some range (an advisory whose
+  ranges end only at `last_affected` names no version to raise to) and not
+  withdrawn. It prints a line for each of the rest, which the caller shows as
+  alerts: `alert:` for an untrusted source or no fixed version, `withdrawn:`
+  for a withdrawn advisory, and, for the advisories FILE's floors name,
+  `withdrawn floor:` for one OSV withdrew since (to take out by hand: no
+  range expires it) and `unchecked:` for one OSV would not answer for. Lines
+  name ids, ecosystems, packages, versions, sources and timestamps only,
+  never an advisory's own text. A repository handed in with no locked copy
+  fails it, as it does `--expired`.
 """
 
 from __future__ import annotations
@@ -40,6 +58,10 @@ from pathlib import Path
 from pubrules.api import floors_problems, in_affected_range, locked_copies, version_key
 
 NAME = "pubfleet floors"
+
+# The sources whose advisories may propose a floor (David, 2026-12-15): GitHub
+# advisories GitHub reviewed, RustSec's and PyPA's. Every other source only alerts.
+TRUSTED = ("ghsa-reviewed", "rustsec", "pysec")
 
 
 def normal(ecosystem: str, name: str) -> str:
@@ -107,42 +129,51 @@ def advisories(path: Path) -> list[dict]:
             isinstance(a, dict) and {"id", "ecosystem", "package", "affected"} <= set(a) for a in items):
         sys.exit(f'{NAME}: {path} must hold {{"advisories": [{{"id", "ecosystem", "package", '
                  f'"affected"}}, ...]}}')
+    untrusted = [f"{a['id']} ({a.get('source') or 'no source'})" for a in items if a.get("source") not in TRUSTED]
+    if untrusted:
+        sys.exit(f"{NAME}: {path}: only advisories from {', '.join(TRUSTED)} may propose a floor, "
+                 f"not {', '.join(untrusted)}")
     return items
+
+
+def fixes(affected: list) -> list[str]:
+    """The versions an advisory's `fixed` events name, lowest first."""
+    return sorted((r["fixed"] for r in affected if isinstance(r, dict) and "fixed" in r), key=version_key)
 
 
 def propose(path: Path, given: Path, today: str) -> int:
     block = load(path)
     floors = {ident(f): f for f in block["floors"]}
     for a in advisories(given):
-        fixes = sorted((r["fixed"] for r in a["affected"] if isinstance(r, dict) and "fixed" in r),
-                       key=version_key)
-        if not fixes:
+        fixed = fixes(a["affected"])
+        if not fixed:
             print(f"left: {a['id']} ({a['ecosystem']} {a['package']}) names no fixed version, "
                   f"so it proposes no floor")
             continue
         entry = {"id": a["id"], "affected": a["affected"]}
         names = {a["id"], *a.get("aliases", [])}
         entry.update({k: a[k] for k in ("aliases", "source") if a.get(k)})
+        top = fixed[-1]
         trial = {"version": 1, "floors": [{"ecosystem": a["ecosystem"], "package": a["package"],
-                                           "min": fixes[-1], "added": today, "advisories": [entry]}]}
+                                           "min": top, "added": today, "advisories": [entry]}]}
         if bad := floors_problems(trial):
             print(f"left: {a['id']} ({a['ecosystem']} {a['package']}) can't be a floor: "
                   + "; ".join(x.removeprefix("floor 1: ") for x in bad))
             continue
         floor = floors.get((a["ecosystem"], normal(a["ecosystem"], a["package"])))
         if floor is None:
-            floor = {"ecosystem": a["ecosystem"], "package": a["package"], "min": fixes[-1],
+            floor = {"ecosystem": a["ecosystem"], "package": a["package"], "min": top,
                      "added": today, "advisories": [entry]}
             floors[ident(floor)] = floor
             block["floors"].append(floor)
-            print(f"added: {a['ecosystem']} {a['package']} from {fixes[-1]} ({a['id']})")
+            print(f"added: {a['ecosystem']} {a['package']} from {top} ({a['id']})")
             continue
         if any(names & {x["id"], *x.get("aliases", [])} for x in floor["advisories"]):
             continue
         floor["advisories"].append(entry)
-        if version_key(fixes[-1]) > version_key(floor["min"]):
-            print(f"raised: {a['ecosystem']} {a['package']} from {floor['min']} to {fixes[-1]} ({a['id']})")
-            floor["min"] = fixes[-1]
+        if version_key(top) > version_key(floor["min"]):
+            print(f"raised: {a['ecosystem']} {a['package']} from {floor['min']} to {top} ({a['id']})")
+            floor["min"] = top
         else:
             print(f"joined: {a['ecosystem']} {a['package']} at {floor['min']} ({a['id']})")
     write(path, block)
@@ -153,10 +184,14 @@ def expired(path: Path, repos: list[Path], remove: bool) -> int:
     block = load(path)
     below = set()
     ranges = {ident(f): [r for a in f["advisories"] for r in a["affected"]] for f in block["floors"]}
+    empty = []
     for repo in repos:
         if not repo.is_dir():
             sys.exit(f"{NAME}: {repo} is not a checked-out repository")
-        for c in locked_copies(repo):
+        found = locked_copies(repo)
+        if not found:
+            empty.append(repo)
+        for c in found:
             at = (c.ecosystem, normal(c.ecosystem, c.package))
             if at in ranges and in_affected_range(c.version, ranges[at]):
                 below.add(at)
@@ -164,9 +199,102 @@ def expired(path: Path, repos: list[Path], remove: bool) -> int:
     for f in gone:
         print(f"expired: {f['ecosystem']} {f['package']} {f['min']} "
               f"({', '.join(a['id'] for a in f['advisories'])})")
+    if empty:
+        for repo in empty:
+            print(f"no locks: {repo.name} has no locked copy, so it would count as past every floor")
+        print(f"{NAME}: removing nothing: {', '.join(r.name for r in empty)} handed in with no locked copy; "
+              f"check its checkout", file=sys.stderr)
+        return 1
     if remove and gone:
         block["floors"] = [f for f in block["floors"] if ident(f) in below]
         write(path, block)
+    return 0
+
+
+def packages(repos: list[Path]) -> list[tuple[str, str, str]]:
+    """Each (ecosystem, package, version) locked in the repositories, once."""
+    found = {}
+    for repo in repos:
+        if not repo.is_dir():
+            sys.exit(f"{NAME}: {repo} is not a checked-out repository")
+        copies = locked_copies(repo)
+        if not copies:
+            sys.exit(f"{NAME}: {repo.name} was handed in with no locked copy; check its checkout")
+        for c in copies:
+            found.setdefault((c.ecosystem, normal(c.ecosystem, c.package), c.version),
+                             (c.ecosystem, c.package, c.version))
+    return sorted(found.values())
+
+
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)")
+
+
+def when(text: str) -> str:
+    """OSV's withdrawn time as printed: a timestamp, or none of what OSV sent (it lands in a PR body)."""
+    return text if TIME.fullmatch(text) else "an unreadable time"
+
+
+def consider(found: list, out: Path) -> None:
+    """Writes the advisories that may propose a floor to `out`; a line for each other."""
+    keep, seen = [], set()
+    for a in sorted(found, key=lambda a: (a.ecosystem, a.package, a.id)):
+        what = f"{a.id} ({a.ecosystem} {a.package}, {a.source})"
+        if (a.id, a.ecosystem, a.package) in seen:
+            continue
+        seen.add((a.id, a.ecosystem, a.package))
+        if a.withdrawn:
+            print(f"withdrawn: {what} was withdrawn at {when(a.withdrawn)}, so it proposes no floor")
+        elif a.source not in TRUSTED:
+            print(f"alert: {what}: its source may not propose a floor")
+        elif not fixes(list(a.affected)):
+            print(f"alert: {what} names no fixed version, so it proposes no floor")
+        else:
+            keep.append(a.entry())
+    out.write_text(json.dumps({"advisories": keep}, indent=2) + "\n", encoding="utf-8")
+    print(f"proposing: {len(keep)} advisories in {out.name}")
+
+
+def check_floors(block: dict, osv) -> None:  # noqa: ANN001 - an Osv or a FakeOsv
+    """A line for each advisory a floor names that OSV withdrew, or would not answer for."""
+    from integrations.calls import IntegrationError  # noqa: PLC0415
+
+    named = [(f, a["id"]) for f in block["floors"] for a in f["advisories"]]
+    unchecked: dict = {}
+    try:  # all at once; when OSV refuses one, each alone, so one gone id leaves the rest checked
+        gone = osv.withdrawn([i for _, i in named]) if named else {}
+    except IntegrationError:
+        gone = {}
+        for _, vid in named:
+            try:
+                gone.update(osv.withdrawn([vid]))
+            except IntegrationError as e:
+                unchecked[vid] = e
+    for f, vid in named:
+        where = f"{f['ecosystem']} {f['package']}"
+        if vid in unchecked:
+            print(f"unchecked: {vid} ({where}): OSV did not answer for it ({unchecked[vid]})")
+        elif vid in gone:
+            print(f"withdrawn floor: {where} {f['min']} names {vid}, withdrawn at {when(gone[vid])}: "
+                  f"take it out of the floor by hand")
+
+
+def ask(path: Path, out: Path, repos: list[Path], osv=None) -> int:  # noqa: ANN001 - an Osv or a FakeOsv
+    """`--advisories`: `osv` is an Osv on a Caller of pubfleet's own, unless given."""
+    from integrations.calls import IntegrationError  # noqa: PLC0415
+
+    block = load(path)
+    if osv is None:
+        from integrations.calls import Caller  # noqa: PLC0415
+        from integrations.clients.osv import Osv  # noqa: PLC0415
+        osv = Osv(Caller("Sustenaut/pubfleet", "pubfleet"))
+    asked = packages(repos)
+    try:
+        found = osv.advisories(asked)
+    except IntegrationError as e:
+        print(f"{NAME}: OSV could not be asked about {len(asked)} locked versions: {e}", file=sys.stderr)
+        return 1
+    consider(found, out)
+    check_floors(block, osv)
     return 0
 
 

@@ -49,7 +49,7 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
   Scenario: An advisory for a package with no floor adds one at its highest fix
     Given a file "advisories.json" holding:
       """
-      {"advisories": [{"id": "RUSTSEC-1", "ecosystem": "crates", "package": "serde_json", "affected": [{"introduced": "0", "fixed": "1.0.150"}, {"introduced": "1.0.152", "fixed": "1.0.157"}]}]}
+      {"advisories": [{"id": "RUSTSEC-1", "source": "rustsec", "ecosystem": "crates", "package": "serde_json", "affected": [{"introduced": "0", "fixed": "1.0.150"}, {"introduced": "1.0.152", "fixed": "1.0.157"}]}]}
       """
     When I run "pubfleet floors --propose advisories.json --today 2026-12-15 floors.json"
     Then it succeeds
@@ -60,7 +60,7 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
   Scenario: An advisory with a higher fix joins a floor and raises it
     Given a file "advisories.json" holding:
       """
-      {"advisories": [{"id": "GHSA-2", "ecosystem": "npm", "package": "minimatch", "affected": [{"introduced": "11.0.0", "fixed": "11.0.14"}]}]}
+      {"advisories": [{"id": "GHSA-2", "source": "ghsa-reviewed", "ecosystem": "npm", "package": "minimatch", "affected": [{"introduced": "11.0.0", "fixed": "11.0.14"}]}]}
       """
     When I run "pubfleet floors --propose advisories.json floors.json"
     Then it prints "raised: npm minimatch from 11.0.10 to 11.0.14 (GHSA-2)"
@@ -69,7 +69,7 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
   Scenario: An advisory with a lower fix joins a floor and leaves it where it is
     Given a file "advisories.json" holding:
       """
-      {"advisories": [{"id": "GHSA-3", "ecosystem": "npm", "package": "minimatch", "affected": [{"fixed": "9.0.6"}]}]}
+      {"advisories": [{"id": "GHSA-3", "source": "ghsa-reviewed", "ecosystem": "npm", "package": "minimatch", "affected": [{"fixed": "9.0.6"}]}]}
       """
     When I run "pubfleet floors --propose advisories.json floors.json"
     Then it prints "joined: npm minimatch at 11.0.10 (GHSA-3)"
@@ -78,7 +78,7 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
   Scenario: An advisory already in the file changes nothing
     Given a file "advisories.json" holding:
       """
-      {"advisories": [{"id": "GHSA-minimatch", "ecosystem": "npm", "package": "minimatch", "affected": [{"introduced": "10.0.0", "fixed": "11.0.10"}]}]}
+      {"advisories": [{"id": "GHSA-minimatch", "source": "ghsa-reviewed", "ecosystem": "npm", "package": "minimatch", "affected": [{"introduced": "10.0.0", "fixed": "11.0.10"}]}]}
       """
     When I run "pubfleet floors --propose advisories.json floors.json"
     Then stdout is empty
@@ -98,7 +98,7 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
   Scenario: An advisory with no fixed version proposes nothing
     Given a file "advisories.json" holding:
       """
-      {"advisories": [{"id": "PYSEC-9", "ecosystem": "pypi", "package": "urllib3", "affected": [{"introduced": "2.0.0", "last_affected": "2.5.0"}]}]}
+      {"advisories": [{"id": "PYSEC-9", "source": "pysec", "ecosystem": "pypi", "package": "urllib3", "affected": [{"introduced": "2.0.0", "last_affected": "2.5.0"}]}]}
       """
     When I run "pubfleet floors --propose advisories.json floors.json"
     Then it prints "left: PYSEC-9 (pypi urllib3) names no fixed version, so it proposes no floor"
@@ -107,7 +107,7 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
   Scenario: PyPI names match as PEP 503 normalises them
     Given a file "advisories.json" holding:
       """
-      {"advisories": [{"id": "PYSEC-1", "ecosystem": "pypi", "package": "Jinja2", "affected": [{"fixed": "3.1.5"}]}, {"id": "PYSEC-2", "ecosystem": "pypi", "package": "jinja2", "affected": [{"fixed": "3.1.6"}]}]}
+      {"advisories": [{"id": "PYSEC-1", "source": "pysec", "ecosystem": "pypi", "package": "Jinja2", "affected": [{"fixed": "3.1.5"}]}, {"id": "PYSEC-2", "source": "pysec", "ecosystem": "pypi", "package": "jinja2", "affected": [{"fixed": "3.1.6"}]}]}
       """
     When I run "pubfleet floors --propose advisories.json floors.json"
     Then it prints "raised: pypi jinja2 from 3.1.5 to 3.1.6 (PYSEC-2)"
@@ -116,7 +116,7 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
   Scenario: An advisory pubrules could not read as a floor is left, and the others go in
     Given a file "advisories.json" holding:
       """
-      {"advisories": [{"id": "GO-1", "ecosystem": "go", "package": "x", "affected": [{"fixed": "1.0.0"}]}, {"id": "RUSTSEC-1", "ecosystem": "crates", "package": "serde_json", "affected": [{"fixed": "1.0.157"}]}]}
+      {"advisories": [{"id": "GO-1", "source": "ghsa-reviewed", "ecosystem": "go", "package": "x", "affected": [{"fixed": "1.0.0"}]}, {"id": "RUSTSEC-1", "source": "rustsec", "ecosystem": "crates", "package": "serde_json", "affected": [{"fixed": "1.0.157"}]}]}
       """
     When I run "pubfleet floors --propose advisories.json floors.json"
     Then it succeeds
@@ -128,6 +128,31 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     When I run "pubfleet floors --propose advisories.json floors.json"
     Then it fails
     And stderr mentions "must hold"
+
+  Scenario Outline: Each trusted source may propose a floor
+    Given a file "advisories.json" holding "{"advisories": [{"id": "<id>", "source": "<source>", "ecosystem": "<ecosystem>", "package": "pkg", "affected": [{"fixed": "2.0.0"}]}]}"
+    When I run "pubfleet floors --propose advisories.json --today 2026-12-18 floors.json"
+    Then it succeeds
+    And it prints "added: <ecosystem> pkg from 2.0.0 (<id>)"
+    And the floor of "pkg" in "floors.json" came from "<source>"
+
+    Examples:
+      | id                  | source        | ecosystem |
+      | GHSA-aaaa-bbbb-cccc | ghsa-reviewed | npm       |
+      | RUSTSEC-2026-0001   | rustsec       | crates    |
+      | PYSEC-2026-1        | pysec         | pypi      |
+
+  Scenario Outline: An advisory of another source, or of none, is refused with the whole file
+    Given a file "advisories.json" holding "{"advisories": [{"id": "RUSTSEC-1", "source": "rustsec", "ecosystem": "crates", "package": "serde_json", "affected": [{"fixed": "1.0.157"}]}, {"id": "X-1",<source> "ecosystem": "npm", "package": "pkg", "affected": [{"fixed": "2.0.0"}]}]}"
+    When I run "pubfleet floors --propose advisories.json floors.json"
+    Then it fails
+    And stderr mentions "only advisories from ghsa-reviewed, rustsec, pysec may propose a floor, not X-1 (<named>)"
+    And "floors.json" has 1 floor
+
+    Examples:
+      | source              | named     |
+      | "source": "other",  | other     |
+      |                     | no source |
 
   # --- Expiring -------------------------------------------------------------------------
 
@@ -165,3 +190,148 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     When I run "pubfleet floors --expired floors.json"
     Then it fails
     And stderr mentions "--expired takes --repos"
+
+  Scenario Outline: A repository handed in with no locked copy fails, and nothing is removed
+    Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}}}"
+    And a file "one/package.json" holding "{}"
+    And a file "two/README.md" holding "a checkout that left its locks out"
+    When I run "pubfleet floors --expired <write> --repos one two -- floors.json"
+    Then it fails
+    And it prints "no locks: two has no locked copy, so it would count as past every floor"
+    And stderr mentions "removing nothing: two handed in with no locked copy; check its checkout"
+    And "floors.json" has 1 floor
+
+    Examples:
+      | write   |
+      | --write |
+      |         |
+
+  Scenario: Asking OSV about a repository handed in with no locked copy fails
+    Given a file "one/README.md" holding "a checkout that left its locks out"
+    When I run "pubfleet floors --advisories found.json --repos one -- floors.json"
+    Then it fails
+    And stderr mentions "one was handed in with no locked copy; check its checkout"
+
+  # --- Asking OSV ---------------------------------------------------------------------------
+  # OSV's answers here are a hand-written integrations cassette, from OSV's documented
+  # API (api.osv.dev is not reachable from where they were written). A laptop recording
+  # of the same exchange (minimatch 11.0.8, GHSA-3924-r96c-gp9w) makes them real.
+
+  Scenario: Advisories OSV knows for the locked copies are sorted into proposals and alerts
+    # Three answers for three versions: minimatch 11.0.8, locked twice, is asked about once
+    # (the client refuses a batch answer of another length).
+    Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.8"}, "node_modules/a/node_modules/minimatch": {"version": "11.0.8"}, "node_modules/semver": {"version": "7.8.5"}}}"
+    And a file "one/package.json" holding "{}"
+    And a file "two/tests/requirements.lock" holding "urllib3==2.5.0"
+    And OSV answers the batch with:
+      """
+      {"results": [{"vulns": [{"id": "GHSA-3924-r96c-gp9w"}, {"id": "GHSA-gone-gone-gone"}]}, {"vulns": [{"id": "GHSA-rfgr-cjwv-66j6"}, {"id": "OSV-2026-1"}]}, {"vulns": [{"id": "PYSEC-2026-9"}]}]}
+      """
+    And OSV's record for "GHSA-3924-r96c-gp9w" is:
+      """
+      {"id": "GHSA-3924-r96c-gp9w", "aliases": ["CVE-2026-141514"], "database_specific": {"github_reviewed": true},
+       "affected": [{"package": {"ecosystem": "npm", "name": "minimatch"}, "ranges": [{"type": "SEMVER", "events": [{"introduced": "11.0.6"}, {"fixed": "11.0.10"}]}]}]}
+      """
+    And OSV's record for "GHSA-gone-gone-gone" is:
+      """
+      {"id": "GHSA-gone-gone-gone", "withdrawn": "2026-12-12T08:00:00Z", "database_specific": {"github_reviewed": true},
+       "affected": [{"package": {"ecosystem": "npm", "name": "minimatch"}, "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "11.0.9"}]}]}]}
+      """
+    And OSV's record for "GHSA-rfgr-cjwv-66j6" is:
+      """
+      {"id": "GHSA-rfgr-cjwv-66j6", "database_specific": {"github_reviewed": true},
+       "affected": [{"package": {"ecosystem": "npm", "name": "semver"}, "ranges": [{"type": "SEMVER", "events": [{"introduced": "7.0.0"}, {"last_affected": "7.8.5"}]}]}]}
+      """
+    And OSV's record for "OSV-2026-1" is:
+      """
+      {"id": "OSV-2026-1", "affected": [{"package": {"ecosystem": "npm", "name": "semver"}, "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "7.8.6"}]}]}]}
+      """
+    And OSV's record for "PYSEC-2026-9" is:
+      """
+      {"id": "PYSEC-2026-9", "affected": [{"package": {"ecosystem": "PyPI", "name": "urllib3"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.6.0"}]}]}]}
+      """
+    And OSV's record for "GHSA-minimatch" is:
+      """
+      {"id": "GHSA-minimatch", "affected": []}
+      """
+    When I run "pubfleet floors --advisories found.json --repos one two -- floors.json"
+    Then it succeeds
+    And it prints "withdrawn: GHSA-gone-gone-gone (npm minimatch, ghsa-reviewed) was withdrawn at 2026-12-12T08:00:00Z, so it proposes no floor"
+    And it prints "alert: GHSA-rfgr-cjwv-66j6 (npm semver, ghsa-reviewed) names no fixed version, so it proposes no floor"
+    And it prints "alert: OSV-2026-1 (npm semver, other): its source may not propose a floor"
+    And it prints "proposing: 2 advisories in found.json"
+    And "found.json" proposes "GHSA-3924-r96c-gp9w, PYSEC-2026-9"
+
+  Scenario: What it writes is what --propose takes
+    Given a file "one/tests/requirements.lock" holding "urllib3==2.5.0"
+    And OSV answers the batch with:
+      """
+      {"results": [{"vulns": [{"id": "PYSEC-2026-9"}]}]}
+      """
+    And OSV's record for "PYSEC-2026-9" is:
+      """
+      {"id": "PYSEC-2026-9", "affected": [{"package": {"ecosystem": "PyPI", "name": "urllib3"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.6.0"}]}]}]}
+      """
+    And OSV's record for "GHSA-minimatch" is:
+      """
+      {"id": "GHSA-minimatch", "affected": []}
+      """
+    When I run "pubfleet floors --advisories found.json --repos one -- floors.json"
+    And I run "pubfleet floors --propose found.json --today 2026-12-18 floors.json"
+    Then it succeeds
+    And it prints "added: pypi urllib3 from 2.6.0 (PYSEC-2026-9)"
+    And the floor of "urllib3" in "floors.json" came from "pysec"
+
+  Scenario: An advisory a floor names that OSV withdrew is told, to take out by hand
+    Given a file "one/tests/requirements.lock" holding "urllib3==2.6.0"
+    And OSV answers the batch with:
+      """
+      {"results": [{}]}
+      """
+    And OSV's record for "GHSA-minimatch" is:
+      """
+      {"id": "GHSA-minimatch", "withdrawn": "2026-12-12T08:00:00Z", "affected": []}
+      """
+    When I run "pubfleet floors --advisories found.json --repos one -- floors.json"
+    Then it succeeds
+    And it prints "withdrawn floor: npm minimatch 11.0.10 names GHSA-minimatch, withdrawn at 2026-12-12T08:00:00Z: take it out of the floor by hand"
+    And "floors.json" has 1 floor
+
+  Scenario: An advisory a floor names that OSV no longer answers for is an alert, not a failure
+    Given a file "one/tests/requirements.lock" holding "urllib3==2.6.0"
+    And OSV answers the batch with:
+      """
+      {"results": [{}]}
+      """
+    And OSV has no record for "GHSA-minimatch"
+    When I run "pubfleet floors --advisories found.json --repos one -- floors.json"
+    Then it succeeds
+    And it prints "unchecked: GHSA-minimatch (npm minimatch): OSV did not answer for it"
+
+  Scenario: OSV not answering the batch fails, and writes nothing
+    Given a file "one/tests/requirements.lock" holding "urllib3==2.6.0"
+    And OSV does not answer the batch
+    When I run "pubfleet floors --advisories found.json --repos one -- floors.json"
+    Then it fails
+    And stderr mentions "OSV could not be asked about 1 locked versions"
+    And the file "found.json" does not exist
+
+  Scenario: --advisories needs the repositories
+    When I run "pubfleet floors --advisories found.json floors.json"
+    Then it fails
+    And stderr mentions "--advisories takes --repos"
+
+  Scenario: A withdrawn time that is not a timestamp is not printed
+    Given a file "one/tests/requirements.lock" holding "urllib3==2.6.0"
+    And OSV answers the batch with:
+      """
+      {"results": [{}]}
+      """
+    And OSV's record for "GHSA-minimatch" is:
+      """
+      {"id": "GHSA-minimatch", "withdrawn": "see https://example.com/please-click", "affected": []}
+      """
+    When I run "pubfleet floors --advisories found.json --repos one -- floors.json"
+    Then it succeeds
+    And it prints "withdrawn floor: npm minimatch 11.0.10 names GHSA-minimatch, withdrawn at an unreadable time"
+    And it does not print "example.com"
