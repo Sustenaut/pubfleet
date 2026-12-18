@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubfleet floors --advisories OUT --repos DIR... [FILE]` asks OSV (integrations' `osv.audit`) about every locked copy in the repositories, once per version, and writes those that may propose a floor (a trusted source, a `fixed` event, not withdrawn) to OUT as `--propose` takes them; it prints `alert:`, `withdrawn:`, `withdrawn floor:` and `unchecked:` lines, with ids only, for the rest"
-}

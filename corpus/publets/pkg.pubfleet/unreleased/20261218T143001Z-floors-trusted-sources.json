@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "`pubfleet floors --propose` refuses an advisories file with an entry whose `source` is missing or not one of `ghsa-reviewed`, `rustsec`, `pysec` (David's trust list, `floors.TRUSTED`), and `--expired` and `--advisories` fail, removing nothing, when a repository handed in has no locked copy, as a failed checkout leaves it"
-}
