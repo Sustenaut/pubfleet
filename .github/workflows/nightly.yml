@@ -46,6 +46,12 @@
 # copies raised and those left for a person. While it is open the bumps wait;
 # from its third night the DM says so.
 #
+# The passes input picks what a run does, so a control plane can start each on its
+# own schedule (README, "Fleet runs"): all (the default) the security pass then the
+# bumps; security the security pass alone, which needs floors; updates the bumps
+# alone, which still wait while a security pull request is open. The cycles job
+# runs with all and updates.
+#
 # An open pull request is updated, never a second one opened. If its CI
 # fails with the updates, the pins are tested alone, and the updates
 # dropped when that passes. Nothing merges it: the Sustenaut bot DMs on
@@ -78,6 +84,11 @@ on:
         type: string
         default: ''
         description: "The fleet's advisory floors file itself, as JSON; empty: no security pass"
+      passes:
+        type: choice
+        options: [all, security, updates]
+        default: all
+        description: 'all: the security pass, then the bumps; security: the security pass alone (needs floors); updates: the bumps alone'
   workflow_call:
     inputs:
       repos:
@@ -96,6 +107,10 @@ on:
         type: string
         default: ''
         description: "The fleet's advisory floors file itself, as JSON (release-state's floors.json); empty: no security pass"
+      passes:
+        type: string
+        default: all
+        description: 'all: the security pass, then the bumps; security: the security pass alone (needs floors); updates: the bumps alone'
     secrets:
       client-id:
         required: false
@@ -114,6 +129,8 @@ env:
   # Called, the input; run by hand, this repository.
   PUBFLEET: '${{ inputs.pubfleet || github.repository }}'
   PUBRULES_TAG: '${{ inputs.pubrules }}'
+  # Which passes this run makes (README, "Passes"); run by hand with no input, all.
+  PASSES: "${{ inputs.passes || 'all' }}"
 
 jobs:
   report:
@@ -122,6 +139,17 @@ jobs:
       repos: ${{ steps.report.outputs.repos }}
       tag: ${{ steps.wheel.outputs.tag }}
     steps:
+      # A passes value it doesn't know, or a security pass with no floors to apply, stops
+      # the run here, before any repository is touched.
+      - name: The passes asked for
+        run: |
+          case "$PASSES" in
+            all|updates) ;;
+            security) [ -n "$FLOORS" ] || { echo "::error::passes security needs the floors input: there is nothing to apply."; exit 1; } ;;
+            *) echo "::error::passes must be all, security or updates, not '$PASSES'."; exit 1 ;;
+          esac
+          echo "Passes: $PASSES" >> "$GITHUB_STEP_SUMMARY"
+        env: { FLOORS: '${{ inputs.floors }}' }
       - id: wheel
         run: echo "tag=$(gh release view --repo "$PUBFLEET" --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -153,6 +181,7 @@ jobs:
   # too, with the nightly app's token for their owner, contents read only. A cycle
   # fails this job alone: the updates go ahead.
   cycles:
+    if: (inputs.passes || 'all') != 'security'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -280,8 +309,8 @@ jobs:
           cd repo
           # The floors first: while their pull request is open, update.sh waits.
           status=0
-          ../pubfleet/.github/nightly/security.sh || status=$?
-          ../pubfleet/.github/nightly/update.sh || status=$?
+          if [ "$PASSES" != updates ]; then ../pubfleet/.github/nightly/security.sh || status=$?; fi
+          if [ "$PASSES" != security ]; then ../pubfleet/.github/nightly/update.sh || status=$?; fi
           exit "$status"
         env:
           GH_TOKEN: '${{ steps.token.outputs.token }}'

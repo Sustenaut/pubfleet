@@ -348,6 +348,41 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And the update job runs the security pass before the update script, both whatever the other does
     And the floors input is checked by pubfleet floors before the pass reads it
 
+  # --- Passes: one run, or each on its own schedule --------------------------------------
+
+  Scenario Outline: The passes input picks which passes a run makes
+    When the update job runs with the passes "<passes>"
+    Then it ran "<ran>"
+
+    Examples:
+      | passes   | ran                 |
+      | all      | security.sh update.sh |
+      | security | security.sh         |
+      | updates  | update.sh           |
+
+  Scenario: Both passes run, and the run fails, when the first fails
+    Given the security pass fails
+    When the update job runs with the passes "all"
+    Then it ran "security.sh update.sh"
+    And it failed
+
+  Scenario Outline: The passes are checked before any repository is touched
+    When the passes check runs with the passes "<passes>" and floors "<floors>"
+    Then the check <outcome>
+
+    Examples:
+      | passes   | floors | outcome                                              |
+      | all      |        | passes                                               |
+      | updates  |        | passes                                               |
+      | security | {}     | passes                                               |
+      | security |        | fails saying "passes security needs the floors input" |
+      | nightly  | {}     | fails saying "passes must be all, security or updates" |
+
+  Scenario: Run by hand or called, the passes default to all, and cycles skip a security run
+    When I parse the workflow "nightly.yml"
+    Then the input "passes" defaults to "all" by hand and when called
+    And the cycles job is skipped when the passes are "security"
+
 
   # --- The floors on top of the bumps ------------------------------------------------
 
