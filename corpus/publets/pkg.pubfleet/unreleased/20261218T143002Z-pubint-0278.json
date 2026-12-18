@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "pubfleet needs pubint 0.27.8 or later, the first with the OSV client `floors --advisories` asks through"
+}
