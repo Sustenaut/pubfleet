@@ -133,6 +133,7 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
 
   Scenario: A floor no repository is below has expired
     Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}}}"
+    And a file "one/package.json" holding "{}"
     And a file "two/tests/requirements.lock" holding "urllib3==2.6.0"
     When I run "pubfleet floors --expired --repos one two -- floors.json"
     Then it prints "expired: npm minimatch 11.0.10 (GHSA-minimatch)"
@@ -140,19 +141,23 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
 
   Scenario: --write removes the expired floors
     Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}}}"
+    And a file "one/package.json" holding "{}"
     When I run "pubfleet floors --expired --write --repos one -- floors.json"
     Then it prints "expired: npm minimatch 11.0.10 (GHSA-minimatch)"
     And "floors.json" has 0 floors
 
   Scenario: A floor one repository is still below stays
     Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}}}"
+    And a file "one/package.json" holding "{}"
     And a file "two/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/glob/node_modules/minimatch": {"version": "10.2.0"}}}"
+    And a file "two/package.json" holding "{}"
     When I run "pubfleet floors --expired --write --repos one two -- floors.json"
     Then stdout is empty
     And "floors.json" has 1 floor
 
   Scenario: A copy of an older major outside every affected range does not keep a floor
     Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}, "node_modules/glob/node_modules/minimatch": {"version": "3.1.2"}}}"
+    And a file "one/package.json" holding "{}"
     When I run "pubfleet floors --expired --repos one -- floors.json"
     Then it prints "expired: npm minimatch 11.0.10 (GHSA-minimatch)"
 
