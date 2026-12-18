@@ -9,6 +9,7 @@
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
     pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... [FILE]
+    pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
     pubfleet sla --derive|--budget [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
 
 Each reads GitHub through `gh`, with a token the command's help names, and
@@ -123,6 +124,20 @@ def parser() -> argparse.ArgumentParser:
                    help="with --expired: every governed repository, checked out")
     p.add_argument("file", nargs="?", type=Path, default=Path("floors.json"), metavar="FILE",
                    help="the floors file (default: floors.json)")
+    p = commands.add_parser("fleet-runs", help="check a state repository's fleet-runs.json, the "
+                                               "fleet-wide runs a control plane starts on a schedule")
+    what = p.add_mutually_exclusive_group(required=True)
+    what.add_argument("--check", action="store_true",
+                      help="fail on a file a control plane can't start runs from")
+    what.add_argument("--set", metavar="NAME", help="change when the run NAME starts, and write the file back")
+    p.add_argument("--at", metavar="HH:MM,...", help="with --set: its times of day, UTC")
+    p.add_argument("--days", metavar="DAY,...", help="with --set: mon .. sun, or every")
+    p.add_argument("--late-after", type=int, metavar="MINUTES", help="with --set: how late it may still start")
+    p.add_argument("--owner", help="also fail on a workflow of another owner")
+    p.add_argument("--workflows", type=Path, metavar="DIR",
+                   help="also fail on a workflow at DIR/OWNER/REPO/PATH that can't be dispatched with its inputs")
+    p.add_argument("file", nargs="?", type=Path, default=Path("fleet-runs.json"), metavar="FILE",
+                   help="the fleet-runs file (default: fleet-runs.json)")
     p = commands.add_parser("freshness",
                             help="report which pinned pubrules and standard each repository meets")
     p.add_argument("--json", action="store_true", help="JSON rows instead of a Markdown table")
@@ -160,6 +175,14 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
         return check()
     if args.command == "floors":
         return floors(args)
+    if args.command == "fleet-runs":
+        from .fleet_runs import change, check as fleet_runs  # noqa: PLC0415
+        if args.set:
+            split = (lambda v: v.split(",") if v is not None else None)  # noqa: E731
+            return change(confined(args.file, "the fleet-runs file"), args.set, split(args.at), split(args.days),
+                          args.late_after)
+        return fleet_runs(confined(args.file, "the fleet-runs file"), args.owner,
+                          confined(args.workflows, "the --workflows directory") if args.workflows else None)
     if args.command == "freshness":
         from .freshness import freshness  # noqa: PLC0415
         repos_file = confined(args.repos, "the --repos file") if args.repos else None

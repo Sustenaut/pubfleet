@@ -496,3 +496,91 @@ def edited_body(ran, text, heading):
     edit = next(ln for ln in ran["gh"].splitlines() if ln.startswith("gh pr edit"))
     content = Path(edit.split("--body-file ", 1)[1].strip()).read_text()
     assert content.count(f"## {heading}") == 1 and f"- {text}" in content.split(f"## {heading}", 1)[1], content
+
+
+# --- Passes ------------------------------------------------------------------------------
+
+
+def _run_of(name):
+    data = yaml.safe_load((GITHUB / "workflows" / "nightly.yml").read_text())
+    for job in data["jobs"].values():
+        for step in job.get("steps", []):
+            if step.get("name") == name or name in step.get("run", ""):
+                return step["run"]
+    raise AssertionError(f"no step {name}")
+
+
+@pytest.fixture
+def passes_world(tmp_path):
+    return {"fail": set(), "dir": tmp_path}
+
+
+@given("the security pass fails")
+def security_fails(passes_world):
+    passes_world["fail"].add("security.sh")
+
+
+@when(parsers.parse('the update job runs with the passes "{passes}"'), target_fixture="ran_passes")
+def update_job(passes_world, passes):
+    """The update step's own script, with git and both pass scripts stood in for."""
+    root = passes_world["dir"]
+    bin_ = root / "bin"
+    nightly = root / "pubfleet" / ".github" / "nightly"
+    bin_.mkdir()
+    nightly.mkdir(parents=True)
+    (bin_ / "git").write_text('#!/bin/sh\nmkdir -p "$4"\n')
+    for script in ("security.sh", "update.sh"):
+        code = 1 if script in passes_world["fail"] else 0
+        (nightly / script).write_text(f'#!/bin/sh\necho {script} >> "$LOG"\nexit {code}\n')
+    for f in (*bin_.iterdir(), *nightly.iterdir()):
+        f.chmod(0o755)
+    log = root / "log"
+    log.touch()
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "PASSES": passes, "LOG": str(log),
+           "GH_TOKEN": "t", "REPO": "o/r"}
+    done = subprocess.run(["bash", "-e", "-c", _run_of("update.sh")], cwd=root, env=env,
+                          capture_output=True, text=True, check=False)
+    return {"code": done.returncode, "ran": log.read_text().split(), "stderr": done.stderr}
+
+
+@then(parsers.parse('it ran "{scripts}"'))
+def ran_scripts(ran_passes, scripts):
+    assert ran_passes["ran"] == scripts.split(), ran_passes
+
+
+@then("it failed")
+def it_failed(ran_passes):
+    assert ran_passes["code"] != 0
+
+
+@when(parsers.re(r'the passes check runs with the passes "(?P<passes>[^"]*)" and floors "(?P<floors>[^"]*)"'),
+      target_fixture="checked")
+def passes_check(tmp_path, passes, floors):
+    summary = tmp_path / "summary"
+    env = {**os.environ, "PASSES": passes, "FLOORS": floors, "GITHUB_STEP_SUMMARY": str(summary)}
+    done = subprocess.run(["bash", "-e", "-c", _run_of("The passes asked for")], cwd=tmp_path, env=env,
+                          capture_output=True, text=True, check=False)
+    return {"code": done.returncode, "out": done.stdout + done.stderr}
+
+
+@then("the check passes")
+def check_passes(checked):
+    assert checked["code"] == 0, checked
+
+
+@then(parsers.parse('the check fails saying "{text}"'))
+def check_fails(checked, text):
+    assert checked["code"] != 0 and text in checked["out"], checked
+
+
+@then(parsers.parse('the input "{name}" defaults to "{value}" by hand and when called'))
+def input_default(workflow, name, value):
+    on = workflow["data"][True]
+    assert on["workflow_dispatch"]["inputs"][name]["default"] == value
+    assert on["workflow_call"]["inputs"][name]["default"] == value
+    assert workflow["data"]["env"]["PASSES"] == "${{ inputs.passes || 'all' }}"
+
+
+@then(parsers.parse('the cycles job is skipped when the passes are "{passes}"'))
+def cycles_skipped(workflow, passes):
+    assert workflow["data"]["jobs"]["cycles"]["if"] == f"(inputs.passes || 'all') != '{passes}'"

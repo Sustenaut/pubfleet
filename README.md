@@ -439,6 +439,12 @@ does not cover yet, a pinned pubrules older than 0.60.0). While it is open the
 update job leaves the bumps for another night; from its third night open, the DM
 says the bumps wait on it. Nothing merges it either.
 
+**Passes.** The `passes` input picks what one run does, so a control plane can
+start each on its own schedule (see "Fleet runs"): `all` (the default) runs the
+security pass then the bumps, as above; `security` the security pass alone, and
+needs `floors`; `updates` the bumps alone, which still wait while a repository's
+security pull request is open. The `cycles` job runs with `all` and `updates`.
+
 **Which pubrules.** The nightly installs pubrules' latest release, its wheel
 checked against the sha256 GitHub gives for it, when `pubfleet pubrules-api
 --check` says its `pubrules.api` has the names and shapes the latest pubfleet
@@ -471,6 +477,46 @@ it only reports.
 `.github/nightly/pubrel-version.sh` chooses the pubrel it installs, and pins
 each repository's release workflow to: its latest GitHub release if crates.io
 has that version, else the newest crates.io has, with a warning.
+
+## Fleet runs
+
+A state repository's `fleet-runs.json` declares the fleet-wide runs a control
+plane starts on a schedule: Sustenaut's convergence engine reads release-state's
+and dispatches each run's workflow when it falls due, so the times are a reviewed
+pull request and nothing waits on GitHub's `schedule:` trigger, which starts hours
+late. A run is one named fleet-wide transformation (the nightly's security pass,
+its updates, a later sweep): a workflow, the inputs the dispatch hands it, and when.
+
+```json
+{"version": 1,
+ "runs": {"security": {"workflow": "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml",
+                       "inputs": {"passes": "security"}, "at": ["01:41"],
+                       "when": {"changed": ["floors.json"]}, "late_after_minutes": 240},
+          "updates": {"workflow": "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml",
+                      "inputs": {"passes": "updates"}, "at": ["02:41"], "late_after_minutes": 360}}}
+```
+
+`at` is times of day in UTC, narrowed by `days` (`mon` .. `sun`, default every
+day); `when.changed` names files in the state repository whose change on main
+starts the run too. `late_after_minutes` (5 to 1440, less than the shortest gap
+between two times) is how long after a time the run may still start; past it the
+time is skipped and said, never run late. `ref` and `description` are optional;
+`branches` names the branches the run pushes in the fleet's repositories, so the CI
+it causes there counts in its usage.
+
+`pubfleet fleet-runs --set NAME [--at HH:MM,...] [--days DAY,...|every]
+[--late-after MINUTES] [FILE]` changes when an existing run starts and nothing else,
+refuses what `--check` would, and writes the file back in one canonical form (sorted
+keys, two-space indent): the writer for a person or a scheduler, so each change
+committed to git is a small diff. Adding or removing a run stays a person's edit.
+
+`pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] [FILE]` fails on a
+file that breaks any of that; with `--owner`, on another owner's workflow; with
+`--workflows DIR` (each workflow fetched to `DIR/OWNER/REPO/PATH` by the caller:
+the command reads no network), on a workflow without `workflow_dispatch` or an
+input it does not declare. `pubfleet.fleet_runs.slots` and `due` say when a run
+falls due, for the control plane that starts it and the rule that notices a time
+that passed without one.
 
 ## Developing
 
