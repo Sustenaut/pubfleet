@@ -27,8 +27,24 @@ reads no network:
 - `--expired` lists each floor that no locked copy in the checked-out
   repositories is inside an affected range of, the rule `pubrules floors
   check` judges by (a copy of an older major outside every range needs no
-  floor); `--write` removes them. The caller hands in every
-  governed repository, since one left out counts as past every floor.
+  floor); `--write` removes them. The caller hands in every governed
+  repository expected to hold locks, decided from something other than the
+  checkout (one left out counts as past every floor); a repository handed in
+  that yields no locked copy fails the command, `--write` or not, and nothing
+  is removed: a broken checkout is noticed the night it happens.
+- `--advisories` asks OSV (integrations' `osv.audit`) which advisories affect
+  each locked copy in the repositories, each (ecosystem, package, version)
+  once, and writes to OUT, as `--propose` takes them, those that may propose
+  a floor: a TRUSTED source, a `fixed` event in some range (an advisory whose
+  ranges end only at `last_affected` names no version to raise to) and not
+  withdrawn. It prints a line for each of the rest, which the caller shows as
+  alerts: `alert:` for an untrusted source or no fixed version, `withdrawn:`
+  for a withdrawn advisory, and, for the advisories FILE's floors name,
+  `withdrawn floor:` for one OSV withdrew since (to take out by hand: no
+  range expires it) and `unchecked:` for one OSV would not answer for. Lines
+  name ids, ecosystems, packages, versions, sources and timestamps only,
+  never an advisory's own text. A repository handed in with no locked copy
+  fails it, as it does `--expired`.
 """
 
 from __future__ import annotations
@@ -183,11 +199,11 @@ def expired(path: Path, repos: list[Path], remove: bool) -> int:
     for f in gone:
         print(f"expired: {f['ecosystem']} {f['package']} {f['min']} "
               f"({', '.join(a['id'] for a in f['advisories'])})")
-    for repo in empty:
-        print(f"no locks: {repo.name} has no locked copy, so it counts as past every floor")
-    if remove and gone and empty:
-        print(f"{NAME}: removing nothing: a repository handed in has no locked copy, as a failed "
-              f"checkout leaves it; hand in only repositories with lock files", file=sys.stderr)
+    if empty:
+        for repo in empty:
+            print(f"no locks: {repo.name} has no locked copy, so it would count as past every floor")
+        print(f"{NAME}: removing nothing: {', '.join(r.name for r in empty)} handed in with no locked copy; "
+              f"check its checkout", file=sys.stderr)
         return 1
     if remove and gone:
         block["floors"] = [f for f in block["floors"] if ident(f) in below]
@@ -201,10 +217,21 @@ def packages(repos: list[Path]) -> list[tuple[str, str, str]]:
     for repo in repos:
         if not repo.is_dir():
             sys.exit(f"{NAME}: {repo} is not a checked-out repository")
-        for c in locked_copies(repo):
+        copies = locked_copies(repo)
+        if not copies:
+            sys.exit(f"{NAME}: {repo.name} was handed in with no locked copy; check its checkout")
+        for c in copies:
             found.setdefault((c.ecosystem, normal(c.ecosystem, c.package), c.version),
                              (c.ecosystem, c.package, c.version))
     return sorted(found.values())
+
+
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)")
+
+
+def when(text: str) -> str:
+    """OSV's withdrawn time as printed: a timestamp, or none of what OSV sent (it lands in a PR body)."""
+    return text if TIME.fullmatch(text) else "an unreadable time"
 
 
 def consider(found: list, out: Path) -> None:
@@ -216,7 +243,7 @@ def consider(found: list, out: Path) -> None:
             continue
         seen.add((a.id, a.ecosystem, a.package))
         if a.withdrawn:
-            print(f"withdrawn: {what} was withdrawn at {a.withdrawn}, so it proposes no floor")
+            print(f"withdrawn: {what} was withdrawn at {when(a.withdrawn)}, so it proposes no floor")
         elif a.source not in TRUSTED:
             print(f"alert: {what}: its source may not propose a floor")
         elif not fixes(list(a.affected)):
@@ -231,16 +258,24 @@ def check_floors(block: dict, osv) -> None:  # noqa: ANN001 - an Osv or a FakeOs
     """A line for each advisory a floor names that OSV withdrew, or would not answer for."""
     from integrations.calls import IntegrationError  # noqa: PLC0415
 
-    for f in block["floors"]:
-        for a in f["advisories"]:
+    named = [(f, a["id"]) for f in block["floors"] for a in f["advisories"]]
+    unchecked: dict = {}
+    try:  # all at once; when OSV refuses one, each alone, so one gone id leaves the rest checked
+        gone = osv.withdrawn([i for _, i in named]) if named else {}
+    except IntegrationError:
+        gone = {}
+        for _, vid in named:
             try:
-                gone = osv.withdrawn([a["id"]])
+                gone.update(osv.withdrawn([vid]))
             except IntegrationError as e:
-                print(f"unchecked: {a['id']} ({f['ecosystem']} {f['package']}): OSV did not answer for it ({e})")
-                continue
-            if gone:
-                print(f"withdrawn floor: {f['ecosystem']} {f['package']} {f['min']} names {a['id']}, withdrawn "
-                      f"at {gone[a['id']]}: take it out of the floor by hand")
+                unchecked[vid] = e
+    for f, vid in named:
+        where = f"{f['ecosystem']} {f['package']}"
+        if vid in unchecked:
+            print(f"unchecked: {vid} ({where}): OSV did not answer for it ({unchecked[vid]})")
+        elif vid in gone:
+            print(f"withdrawn floor: {where} {f['min']} names {vid}, withdrawn at {when(gone[vid])}: "
+                  f"take it out of the floor by hand")
 
 
 def ask(path: Path, out: Path, repos: list[Path], osv=None) -> int:  # noqa: ANN001 - an Osv or a FakeOsv

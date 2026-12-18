@@ -191,15 +191,26 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     Then it fails
     And stderr mentions "--expired takes --repos"
 
-  Scenario: --write removes nothing while a repository handed in has no locked copy
+  Scenario Outline: A repository handed in with no locked copy fails, and nothing is removed
     Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}}}"
     And a file "one/package.json" holding "{}"
     And a file "two/README.md" holding "a checkout that left its locks out"
-    When I run "pubfleet floors --expired --write --repos one two -- floors.json"
+    When I run "pubfleet floors --expired <write> --repos one two -- floors.json"
     Then it fails
-    And it prints "no locks: two has no locked copy, so it counts as past every floor"
-    And stderr mentions "removing nothing: a repository handed in has no locked copy"
+    And it prints "no locks: two has no locked copy, so it would count as past every floor"
+    And stderr mentions "removing nothing: two handed in with no locked copy; check its checkout"
     And "floors.json" has 1 floor
+
+    Examples:
+      | write   |
+      | --write |
+      |         |
+
+  Scenario: Asking OSV about a repository handed in with no locked copy fails
+    Given a file "one/README.md" holding "a checkout that left its locks out"
+    When I run "pubfleet floors --advisories found.json --repos one -- floors.json"
+    Then it fails
+    And stderr mentions "one was handed in with no locked copy; check its checkout"
 
   # --- Asking OSV ---------------------------------------------------------------------------
   # OSV's answers here are a hand-written integrations cassette, from OSV's documented
@@ -309,3 +320,18 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     When I run "pubfleet floors --advisories found.json floors.json"
     Then it fails
     And stderr mentions "--advisories takes --repos"
+
+  Scenario: A withdrawn time that is not a timestamp is not printed
+    Given a file "one/tests/requirements.lock" holding "urllib3==2.6.0"
+    And OSV answers the batch with:
+      """
+      {"results": [{}]}
+      """
+    And OSV's record for "GHSA-minimatch" is:
+      """
+      {"id": "GHSA-minimatch", "withdrawn": "see https://example.com/please-click", "affected": []}
+      """
+    When I run "pubfleet floors --advisories found.json --repos one -- floors.json"
+    Then it succeeds
+    And it prints "withdrawn floor: npm minimatch 11.0.10 names GHSA-minimatch, withdrawn at an unreadable time"
+    And it does not print "example.com"

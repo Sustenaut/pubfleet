@@ -448,8 +448,10 @@ then adds them, and refuses a file holding any other source. The rest are printe
 as `alert:` and `withdrawn:` lines; an advisory a floor names that OSV withdrew
 since is a `withdrawn floor:` line, to take out by hand, and one OSV would not
 answer for is `unchecked:`. The lines carry ids, ecosystems, packages, versions and
-sources, never an advisory's text. `--expired --write` removes nothing while a
-repository handed in has no locked copy, since one left out counts as past every
+sources, never an advisory's text. `--advisories` and `--expired` fail, removing
+nothing, when a repository handed in has no locked copy ("check its checkout"):
+the caller hands in every governed repository expected to hold locks, decided
+from something other than the checkout, since one left out counts as past every
 floor.
 
 **Passes.** The `passes` input picks what one run does, so a control plane can
