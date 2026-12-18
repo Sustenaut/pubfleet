@@ -3,8 +3,8 @@
   "corpus": {
     "domain": "pub:sha2-256:yqa52s662vskzxff45rkz5e5dsoj2ixwiiiijlwpxmf5qzwdjtyq",
     "generation": {
-      "cid": "pub:sha2-256:a5fqii6o6urj6uxrwjzj7zcnneg5j7n54ff2rs2sutw4xpk2wasa",
-      "index": 24
+      "cid": "pub:sha2-256:v34aiexnocgyz4x3engrv6aty6pyzp2ycudgu4l6phxuvycbdqva",
+      "index": 25
     },
     "imports": {},
     "key": "pub:sha2-256:val43nsjvmitydrfklhuh7dvfk6j5zkq7xwmtha3sjzwm3jocrtq",
@@ -18,8 +18,8 @@
     ]
   },
   "publets": [
-    {"slug": "pkg.pubfleet", "kind": "doc", "tag": "PKG-PUBFLT-11-2026", "source": "publets/pkg.pubfleet", "cid": "pub:sha2-256:emiukud7mpy4pr5xytfah3k6jwvsonqmthpr35d4lonoauydij7a", "genesis": "pub:sha2-256:buk2g5hm662g4t7ip6iym2jqe7bikgh7ksoqft45sxjl6pjx5l2q", "deps": ["pkg.pubfleet#identity", "pkg.pubfleet#release"]},
-    {"slug": "pkg.pubfleet#identity", "kind": "claim", "source": "publets/pkg.pubfleet", "cid": "pub:sha2-256:yicf3llb5mm4vu4lpn6xc4v43ldytuitxwoguwhaop4xc5jy3zua", "genesis": "pub:sha2-256:4iha3dwiy2kk5bm2mo7c3322o73ihpcfo2jweb5kjx23tumvt73q", "deps": []},
-    {"slug": "pkg.pubfleet#release", "kind": "claim", "source": "publets/pkg.pubfleet", "cid": "pub:sha2-256:dzjz3mabv2agd4q22h2qfppslyblifx2pfwhwqhekvewyiz7q2mq", "genesis": "pub:sha2-256:2shmzfqapkpzozlo33f4qs4oau72scbdgbyijfbr23g2idozjkea", "deps": ["pkg.pubfleet#identity"]}
+    {"slug": "pkg.pubfleet", "kind": "doc", "tag": "PKG-PUBFLT-11-2026", "source": "publets/pkg.pubfleet", "cid": "pub:sha2-384:7sfgt6ffan4vnvkqn2hhtu7ccacbamjoxfic7yefsv6p7o4tif4ohgzork75kgw4dgdsjhktjojv6", "genesis": "pub:sha2-256:buk2g5hm662g4t7ip6iym2jqe7bikgh7ksoqft45sxjl6pjx5l2q", "deps": ["pkg.pubfleet#identity", "pkg.pubfleet#release"]},
+    {"slug": "pkg.pubfleet#identity", "kind": "claim", "source": "publets/pkg.pubfleet", "cid": "pub:sha2-384:vsxzcrg4mzzz33l3dn2r7hbbhy4g74lswz5peagvx3ap43yzg4re2xv47ds4m3ubglpusx5j6bn6i", "genesis": "pub:sha2-256:4iha3dwiy2kk5bm2mo7c3322o73ihpcfo2jweb5kjx23tumvt73q", "deps": []},
+    {"slug": "pkg.pubfleet#release", "kind": "claim", "source": "publets/pkg.pubfleet", "cid": "pub:sha2-384:jf3lfye5sw3guaxkweebqwqosd5an4rhjdkdek3mytw3jw3nd567nwtsseejghkdclnr2kcppbl3e", "genesis": "pub:sha2-256:2shmzfqapkpzozlo33f4qs4oau72scbdgbyijfbr23g2idozjkea", "deps": ["pkg.pubfleet#identity"]}
   ]
 }
