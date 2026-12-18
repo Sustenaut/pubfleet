@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at HH:MM,...] [--days DAY,...|every] [--late-after MINUTES] [FILE]` keeps a state repository's fleet-runs.json, the fleet-wide runs a control plane starts on a schedule: --check refuses a file a control plane could not start runs from, another owner's workflow, or an input the workflow does not declare; --set changes when a run starts and writes the file in one canonical form. `pubfleet.fleet_runs.slots` and `due` say when a run falls due."
-}

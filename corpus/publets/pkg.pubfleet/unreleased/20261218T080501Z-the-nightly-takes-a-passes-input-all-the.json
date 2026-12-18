@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "The nightly takes a `passes` input: `all` (the default, as before) runs the security pass then the bumps; `security` the security pass alone, which needs `floors`; `updates` the bumps alone, which still wait while a security pull request is open. A control plane can start each on its own schedule. The cycles job runs with `all` and `updates`."
-}
