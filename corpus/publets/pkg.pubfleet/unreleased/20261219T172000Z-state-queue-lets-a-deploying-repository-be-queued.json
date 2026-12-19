@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "A state file's repository may say \"queue\": true, which the repos file carries and the nightly reads to queue a green pull request in a repository that deploys on merge, which it otherwise leaves for a person"
-}
