@@ -137,6 +137,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       repos: ${{ steps.report.outputs.repos }}
+      queue: ${{ steps.report.outputs.queue }}
       tag: ${{ steps.wheel.outputs.tag }}
     steps:
       # A passes value it doesn't know, or a security pass with no floors to apply, stops
@@ -174,6 +175,9 @@ jobs:
           done
           if [ -n "$(ls repos)" ]; then pubfleet freshness repos/*; fi
           echo "repos=$governed" >> "$GITHUB_OUTPUT"
+          # The governed repositories whose green pull request is queued although they
+          # deploy on merge: the state repository's `"queue": true`.
+          echo "queue=$(jq -c '[.repositories[] | select(.govern and .queue == true) | .repo]' <<< "$REPOS")" >> "$GITHUB_OUTPUT"
         env: { REPOS: '${{ inputs.repos }}' }
 
   # The dependency graph of every repository the repos input names, test time
@@ -227,6 +231,7 @@ jobs:
         repo: ${{ fromJSON(needs.report.outputs.repos) }}
     env:
       REPO: '${{ matrix.repo }}'
+      QUEUE_DEPLOYING: '${{ contains(fromJSON(needs.report.outputs.queue), matrix.repo) }}'
       CLIENT_ID: '${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}'
     steps:
       # The app's token covers this repository alone: its owner and name.

@@ -458,6 +458,14 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then no pull request is queued
     And the DM says "this repository deploys on merge: merge it when you are ready."
 
+  Scenario: A deploying repository the state marks to queue has its pull request queued
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package and deploys on merge
+    And the state marks the repository to queue
+    When the update script runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+    And the DM says "is green (pins), queued to merge."
+
   Scenario: Where main has no merge queue, the pull request is left for a person
     Given pubrules nightly makes the commits "pins"
     And the repository releases a package

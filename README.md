@@ -208,7 +208,9 @@ and opens that pull request for an operator to merge.
 
 `deploy`, optional and false when left out, marks a repository the convergence
 engine walks: the state says whether, and the repository's `pubrules.json` deploy
-block says how.
+block says how. `queue`, optional and false when left out, lets the nightly queue a green
+pull request in a governed repository that deploys on merge, which it otherwise leaves for
+a person (The nightly); the repos file carries it as `"queue": true`.
 
 It checks the file's shape, then through `gh` that each repository exists under
 the owner, that each with `protect` has a sound protect block, and that each with
@@ -434,7 +436,10 @@ where the repository releases its one package by label (`ci.release.label` in it
 row, it is labelled `release-<name>`, whose merge asks the convergence engine for
 that release; then it is queued in main's merge queue, pinned to the commit CI
 passed (`enqueuePullRequest` with `expectedHeadOid`), so the queue merges only
-what was tested. Where main has no merge queue, or GitHub refuses the queue, it is
+what was tested. Only a repository that releases a package (it has a `release.json`)
+and deploys nothing on merge (no `deploy` block, not `kind` service) is queued, unless
+its entry in the state file says `"queue": true`, which queues a deploying one too:
+its merge then deploys. Where main has no merge queue, or GitHub refuses the queue, it is
 left for a person. The Sustenaut bot sends a Slack DM when it is green, saying
 what was done, or when it fails.
 

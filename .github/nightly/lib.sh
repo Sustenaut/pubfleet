@@ -98,12 +98,15 @@ hand_on() {
     fi
   fi
   # Only a repository that releases a package (pubrel's release.json) and deploys nothing
-  # (no deploy block, not a service) has its pull request merged without a person.
+  # (no deploy block, not a service) has its pull request merged without a person, or
+  # one that deploys whose entry in the state repository says `"queue": true`
+  # ($QUEUE_DEPLOYING, from the repos input).
   if [[ ! -f release.json ]]; then
     handed+="this repository releases no package: merge it when you are ready"
     return 0
   fi
-  if [[ -f pubrules.json ]] && jq -e 'has("deploy") or .kind == "service"' pubrules.json > /dev/null 2>&1; then
+  if [[ "${QUEUE_DEPLOYING:-}" != true && -f pubrules.json ]] \
+      && jq -e 'has("deploy") or .kind == "service"' pubrules.json > /dev/null 2>&1; then
     handed+="this repository deploys on merge: merge it when you are ready"
     return 0
   fi
