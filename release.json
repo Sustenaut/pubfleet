@@ -19,5 +19,11 @@
     "check": "pubfleet --version"
   },
   "install": "pip install https://github.com/Sustenaut/pubfleet/releases/download/{tag}/pubfleet-{version}-py3-none-any.whl, beside the pubrules it names",
-  "key": "pub:sha2-256:val43nsjvmitydrfklhuh7dvfk6j5zkq7xwmtha3sjzwm3jocrtq"
+  "key": "pub:sha2-256:val43nsjvmitydrfklhuh7dvfk6j5zkq7xwmtha3sjzwm3jocrtq",
+  "keys": {
+    "schryer": [
+      "pub:sha2-256:val43nsjvmitydrfklhuh7dvfk6j5zkq7xwmtha3sjzwm3jocrtq",
+      "pub:sha2-384:5hpqplwvyhsfeidym3rr2kecrh7rs533ffqo7lpxawxqoa3rq44fedoac46erercn642devtk6ysm"
+    ]
+  }
 }
