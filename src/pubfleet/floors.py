@@ -31,7 +31,11 @@ reads no network:
   repository expected to hold locks, decided from something other than the
   checkout (one left out counts as past every floor); a repository handed in
   that yields no locked copy fails the command, `--write` or not, and nothing
-  is removed: a broken checkout is noticed the night it happens.
+  is removed: a broken checkout is noticed the night it happens. An npm floor
+  stays while any package.json handed in still carries the override
+  `pubrules floors apply` writes for it (`NAME@RANGE`): that override is what
+  holds the copies up, and `apply` drops it the night the floor leaves, so
+  the copies would fall back inside the range. It prints `held:` instead.
 - `--advisories` asks OSV (integrations' `osv.audit`) which advisories affect
   each locked copy in the repositories, each (ecosystem, package, version)
   once, and writes to OUT, as `--propose` takes them, those that may propose
@@ -180,9 +184,30 @@ def propose(path: Path, given: Path, today: str) -> int:
     return 0
 
 
+# The overrides key `pubrules floors apply` writes for an npm floor: NAME@RANGE.
+OVERRIDE_KEY = re.compile(r"(?P<name>(?:@[^@/\s]+/)?[^@\s]+)@(?P<range>[<>=][^@]*)")
+
+
+def overridden(repo: Path) -> set[str]:
+    """The npm packages a package.json in the checkout (outside node_modules)
+    holds up with an override of the shape `pubrules floors apply` writes."""
+    names = set()
+    for manifest in sorted(repo.rglob("package.json")):
+        if any(part == "node_modules" or part.startswith(".") for part in manifest.relative_to(repo).parts[:-1]):
+            continue
+        try:
+            overrides = json.loads(manifest.read_text(encoding="utf-8")).get("overrides")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(overrides, dict):
+            names |= {m.group("name") for k in overrides if (m := OVERRIDE_KEY.fullmatch(k))}
+    return names
+
+
 def expired(path: Path, repos: list[Path], remove: bool) -> int:
     block = load(path)
     below = set()
+    held: dict[tuple[str, str], list[str]] = {}
     ranges = {ident(f): [r for a in f["advisories"] for r in a["affected"]] for f in block["floors"]}
     empty = []
     for repo in repos:
@@ -195,6 +220,15 @@ def expired(path: Path, repos: list[Path], remove: bool) -> int:
             at = (c.ecosystem, normal(c.ecosystem, c.package))
             if at in ranges and in_affected_range(c.version, ranges[at]):
                 below.add(at)
+        for name in overridden(repo):
+            at = ("npm", normal("npm", name))
+            if at in ranges:
+                held.setdefault(at, []).append(repo.name)
+    for f in block["floors"]:
+        if ident(f) not in below and ident(f) in held:
+            print(f"held: {f['ecosystem']} {f['package']} {f['min']}: no locked copy is below it, but its "
+                  f"override in {', '.join(held[ident(f)])} holds them up; it stays")
+    below |= set(held)
     gone = [f for f in block["floors"] if ident(f) not in below]
     for f in gone:
         print(f"expired: {f['ecosystem']} {f['package']} {f['min']} "
