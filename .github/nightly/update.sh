@@ -78,7 +78,9 @@ echo "$REPO: [#$pr]($link), commits: $made." >> "$summary"
 trap - ERR
 
 if wait_ci "$head"; then
-  notify "$REPO nightly <$link|#$pr> is green ($made). Merge it when you are ready."
+  hand_on "$pr" "$head"
+  echo "$REPO: [#$pr]($link) is green: $handed." >> "$summary"
+  notify "$REPO nightly <$link|#$pr> is green ($made), $handed."
   exit 0
 fi
 with_updates=$failed
@@ -105,7 +107,9 @@ if [[ "${commits[0]}" = pins ]] && [[ ${#commits[@]} -gt 1 ]] \
   if wait_ci "$pins"; then
     { cat "$body"; printf '\n## Dependency updates dropped\n\nWith them CI failed (%s); without them it passes, so this pull request carries the pins alone.\n' "$with_updates"; } > "$body.new"
     gh pr edit "$pr" --repo "$REPO" --body-file "$body.new"
-    notify "$REPO nightly <$link|#$pr> is green with the pub* pins alone: the dependency updates failed CI ($with_updates) and were dropped. Merge it when you are ready."
+    hand_on "$pr" "$pins"
+    echo "$REPO: [#$pr]($link) is green with the pins alone: $handed." >> "$summary"
+    notify "$REPO nightly <$link|#$pr> is green with the pub* pins alone: the dependency updates failed CI ($with_updates) and were dropped. It is $handed."
     exit 0
   fi
   git push -q --force origin "$head:$branch"

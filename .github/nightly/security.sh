@@ -125,7 +125,9 @@ echo "$REPO: [#$pr]($link), advisory floors." >> "$summary"
 trap - ERR
 
 if wait_ci "$head"; then
-  notify "$REPO advisory floors <$link|#$pr> are green. Merge it when you are ready.$waiting"
+  hand_on "$pr" "$head"
+  echo "$REPO: [#$pr]($link) is green: $handed." >> "$summary"
+  notify "$REPO advisory floors <$link|#$pr> are green, $handed.$waiting"
   exit 0
 fi
 echo "$REPO: [#$pr]($link) is made, and its CI fails: $failed" >> "$summary"

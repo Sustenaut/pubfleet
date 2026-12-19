@@ -38,10 +38,11 @@ def scheduled(workflow):
     assert "schedule" not in on
 
 
-@then("neither it nor its script merges a pull request")
+@then("neither it nor its script merges a pull request, or turns on auto-merge")
 def merges_nothing(workflow):
-    for text in (workflow["text"], workflow["script"], workflow["security"]):
-        assert not re.search(r"gh pr merge|--auto\b|automerge|enablePullRequestAutoMerge", text)
+    lib = (GITHUB / "nightly" / "lib.sh").read_text()
+    for text in (workflow["text"], workflow["script"], workflow["security"], lib):
+        assert not re.search(r"gh pr merge|--auto\b|automerge|enablePullRequestAutoMerge|mergePullRequest", text)
 
 
 @then("its script updates an open pull request before opening one")
@@ -242,8 +243,15 @@ case "$1 $2" in
     if [ -n "${OPEN_PR:-}" ]; then echo "$OPEN_PR"; fi ;;
   "pr create") echo "https://github.com/$REPO/pull/7" ;;
   # A long answer after the body, like a busy real gh: a reader that stops at the
-  # match leaves gh writing into a closed pipe.
-  "pr view") echo "${PR_BODY:-}"; head -c 1000000 /dev/zero | tr '\\0' x; echo ;;
+  # match leaves gh writing into a closed pipe. Asked for its id, the node id.
+  "pr view")
+    if [[ "$*" == *"--json id"* ]]; then echo "PR_node7"; exit 0; fi
+    echo "${PR_BODY:-}"; head -c 1000000 /dev/zero | tr '\\0' x; echo ;;
+  # The branch rules of main ($MERGE_QUEUE false: none), and the queue ($QUEUE_REFUSED).
+  "api repos/$REPO/rules/branches/main") echo "${MERGE_QUEUE:-true}" ;;
+  "api graphql")
+    if [ -n "${QUEUE_REFUSED:-}" ]; then echo "GraphQL: refused" >&2; exit 1; fi
+    echo '{"data": {}}' ;;
   # Green, unless $DEPS_FAIL and the commit carries the updates, or $FLOOR_NEEDED
   # and the commit's Cargo.lock is below the floor (audit would fail).
   "run list")
@@ -584,3 +592,94 @@ def input_default(workflow, name, value):
 @then(parsers.parse('the cycles job is skipped when the passes are "{passes}"'))
 def cycles_skipped(workflow, passes):
     assert workflow["data"]["jobs"]["cycles"]["if"] == f"(inputs.passes || 'all') != '{passes}'"
+
+
+# --- A green pull request handed on (lib.sh hand_on) ---------------------------------
+
+def _commit(clone, message):
+    git = ["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", message], check=True)
+    subprocess.run([*git, "push", "-q", "origin", "main"], check=True)
+
+
+@given("the repository releases a package and deploys on merge")
+def releases_and_deploys(night):
+    clone = night["clone"]
+    (clone / "pubrules.json").write_text(json.dumps({"kind": "utility", "ci": {"release": {"pubrel": "0.10.0"}},
+                                                     "deploy": {"providers": {}}}))
+    (clone / "release.json").write_text(json.dumps({"name": "demo", "package": "pkg.demo"}))
+    _commit(clone, "releases and deploys")
+
+
+@given("the repository releases a package")
+def releases_package(night):
+    clone = night["clone"]
+    (clone / "pubrules.json").write_text(json.dumps({"ci": {"release": {"pubrel": "0.10.0"}}}))
+    (clone / "release.json").write_text(json.dumps({"name": "demo", "package": "pkg.demo"}))
+    git = ["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "releases a package"], check=True)
+    subprocess.run([*git, "push", "-q", "origin", "main"], check=True)
+
+
+@given(parsers.parse('the repository releases "{name}" by label'))
+def releases_by_label(night, name):
+    clone = night["clone"]
+    (clone / "pubrules.json").write_text(json.dumps({"ci": {"release": {"uses": "local", "label": True}}}))
+    (clone / "release.json").write_text(json.dumps({"name": name, "package": f"pkg.{name}"}))
+    git = ["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "releases by label"], check=True)
+    subprocess.run([*git, "push", "-q", "origin", "main"], check=True)
+
+
+@given("main has no merge queue")
+def no_queue(night):
+    night["env"]["MERGE_QUEUE"] = "false"
+
+
+@given("GitHub refuses to queue the pull request")
+def queue_refused(night):
+    night["env"]["QUEUE_REFUSED"] = "1"
+
+
+def _head(ran, branch):
+    return subprocess.run(["git", "-C", str(ran["night"]["clone"]), "rev-parse", f"origin/{branch}"],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+@then(parsers.parse('the pull request #{number:d} is queued in main\'s merge queue at the head of "{branch}"'))
+def queued(ran, number, branch):
+    assert ran["code"] == 0, ran["out"]
+    calls = [ln for ln in ran["gh"].splitlines() if ln.startswith("gh api graphql")]
+    assert len(calls) == 1, ran["gh"]
+    assert "enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head})" in ran["gh"], ran["gh"]
+    assert f"-f id=PR_node{number}" in ran["gh"] and f"-f head={_head(ran, branch)}" in ran["gh"], ran["gh"]
+    # Queued only after CI passed on that commit, and after any label.
+    log = ran["gh"]
+    assert log.rindex("run list") < log.index("enqueuePullRequest"), log
+    if "--add-label" in log:
+        assert log.index("--add-label") < log.index("enqueuePullRequest"), log
+
+
+@then("no pull request is queued")
+def not_queued(ran):
+    assert ran["code"] == 0, ran["out"]
+    assert "gh api graphql" not in ran["gh"], ran["gh"]
+
+
+@then(parsers.parse('the pull request #{number:d} is labelled "{label}"'))
+def labelled(ran, number, label):
+    assert f"gh pr edit {number} --repo o/r --add-label {label}" in ran["gh"], ran["gh"]
+
+
+@then("no pull request is labelled")
+def not_labelled(ran):
+    assert "--add-label" not in ran["gh"], ran["gh"]
+
+
+@then(parsers.parse('it succeeds with the warning "{text}"'))
+def warned(ran, text):
+    assert ran["code"] == 0, ran["out"]
+    assert f"::warning::{text}" in ran["out"], ran["out"]
