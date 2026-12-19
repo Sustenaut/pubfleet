@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.12.0 is released as v0.12.0 from commit b55f44d480b8660c24d63ec87baee46b3d3a2cd0.",
+      "content": "pubfleet 0.12.1 is released as v0.12.1 from commit 0da1cead39fcb579bbf542920e33b6facf286195.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.12.0",
+            "0.12.1",
             "pubfleet --version",
-            "pubfleet 0.12.0",
-            "v0.12.0",
-            "b55f44d480b8660c24d63ec87baee46b3d3a2cd0"
+            "pubfleet 0.12.1",
+            "v0.12.1",
+            "0da1cead39fcb579bbf542920e33b6facf286195"
           ]
         ]
       },
-      "scope": "the published release v0.12.0 of pubfleet",
+      "scope": "the published release v0.12.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "b55f44d480b8660c24d63ec87baee46b3d3a2cd0"
+          "revision": "0da1cead39fcb579bbf542920e33b6facf286195"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.12.0 was released on 2026-12-18 from commit b55f44d480b8660c24d63ec87baee46b3d3a2cd0 with these changes.",
+      "content": "pubfleet 0.12.1 was released on 2026-12-19 from commit 0da1cead39fcb579bbf542920e33b6facf286195 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,32 +57,28 @@
         ],
         "rows": [
           [
-            "added",
-            "`pubfleet floors --advisories OUT --repos DIR... [FILE]` asks OSV (integrations' `osv.audit`) about every locked copy in the repositories, once per version, and writes those that may propose a floor (a trusted source, a `fixed` event, not withdrawn) to OUT as `--propose` takes them; it prints `alert:`, `withdrawn:`, `withdrawn floor:` and `unchecked:` lines, with ids only, for the rest"
+            "internal",
+            "Move GitHub Actions to their latest releases"
           ],
           [
-            "changed",
-            "`pubfleet floors --propose` refuses an advisories file with an entry whose `source` is missing or not one of `ghsa-reviewed`, `rustsec`, `pysec` (David's trust list, `floors.TRUSTED`), and `--expired` and `--advisories` fail, removing nothing, when a repository handed in has no locked copy, as a failed checkout leaves it"
-          ],
-          [
-            "changed",
-            "pubfleet needs pubint 0.27.8 or later, the first with the OSV client `floors --advisories` asks through"
+            "fixed",
+            "`floors --expired`: an npm floor stays while a package.json handed in still carries the override `pubrules floors apply` writes for it (it prints `held:`). Before, copies the override held past the floor counted as past it, the floor expired, apply dropped the override, and npm put the copies back in the affected range"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.12.0 of pubfleet",
+      "scope": "the published release v0.12.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "b55f44d480b8660c24d63ec87baee46b3d3a2cd0"
+          "revision": "0da1cead39fcb579bbf542920e33b6facf286195"
         }
       ]
     }
   },
-  "created": "2026-12-18T00:00:00Z",
+  "created": "2026-12-19T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",

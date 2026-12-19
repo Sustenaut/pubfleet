@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "`floors --expired`: an npm floor stays while a package.json handed in still carries the override `pubrules floors apply` writes for it (it prints `held:`). Before, copies the override held past the floor counted as past it, the floor expired, apply dropped the override, and npm put the copies back in the affected range"
-}
