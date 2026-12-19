@@ -596,6 +596,16 @@ def cycles_skipped(workflow, passes):
 
 # --- A green pull request handed on (lib.sh hand_on) ---------------------------------
 
+@given("the repository releases a package")
+def releases_package(night):
+    clone = night["clone"]
+    (clone / "pubrules.json").write_text(json.dumps({"ci": {"release": {"pubrel": "0.10.0"}}}))
+    git = ["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "releases a package"], check=True)
+    subprocess.run([*git, "push", "-q", "origin", "main"], check=True)
+
+
 @given(parsers.parse('the repository releases "{name}" by label'))
 def releases_by_label(night, name):
     clone = night["clone"]

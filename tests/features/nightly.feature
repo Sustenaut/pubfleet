@@ -420,6 +420,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
 
   Scenario: A green nightly pull request is queued, pinned to the commit CI passed
     Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
     When the update script runs
     Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
     And no pull request is labelled
@@ -443,8 +444,16 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then no pull request is labelled
     And the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
 
+  Scenario: A repository that releases no package, such as a service, has its pull request left for a person
+    Given pubrules nightly makes the commits "pins"
+    When the update script runs
+    Then no pull request is queued
+    And no pull request is labelled
+    And the DM says "this repository releases no package: merge it when you are ready."
+
   Scenario: Where main has no merge queue, the pull request is left for a person
     Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
     And main has no merge queue
     When the update script runs
     Then no pull request is queued
@@ -452,6 +461,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
 
   Scenario: A queue GitHub refuses leaves the pull request for a person, with a warning
     Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
     And GitHub refuses to queue the pull request
     When the update script runs
     Then it succeeds with the warning "o/r: #7 could not be queued"
@@ -459,6 +469,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
 
   Scenario: The pins that go alone are queued at the pins' commit
     Given pubrules nightly makes the commits "pins deps"
+    And the repository releases a package
     And CI fails with the dependency updates
     When the update script runs
     Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"

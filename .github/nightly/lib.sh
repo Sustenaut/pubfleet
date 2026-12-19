@@ -97,6 +97,12 @@ hand_on() {
       echo "::warning::$REPO: #$pr could not be labelled $label"
     fi
   fi
+  # Only a repository that releases a package (pubrules.json's ci.release) has its pull
+  # request merged without a person: a service or deployment waits for one.
+  if ! { [[ -f pubrules.json ]] && jq -e '(.ci.release // false) != false' pubrules.json > /dev/null 2>&1; }; then
+    handed+="this repository releases no package: merge it when you are ready"
+    return 0
+  fi
   if [[ "$(gh api "repos/$REPO/rules/branches/main" --jq '[.[].type] | index("merge_queue") != null')" != true ]]; then
     handed+="main has no merge queue: merge it when you are ready"
     return 0
