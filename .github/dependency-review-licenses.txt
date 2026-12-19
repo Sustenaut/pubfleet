@@ -3,3 +3,4 @@
 pkg:githubactions/Sustenaut/integrations/.github/workflows/scan.yml
 pkg:githubactions/Sustenaut/pubrel/.github/workflows/release.yml
 pkg:githubactions/Sustenaut/pubrules/.github/workflows/python-ci.yml
+pkg:githubactions/Sustenaut/pubrules/.github/workflows/release.yml
