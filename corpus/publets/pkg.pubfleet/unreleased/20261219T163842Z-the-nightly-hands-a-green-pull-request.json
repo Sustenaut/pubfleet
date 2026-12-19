@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "The nightly hands a green pull request on instead of leaving it for a person: it labels it release-<name> where the repository releases its package by label and the pull request carries a change row, then queues it in main's merge queue pinned to the commit CI passed; a main without a merge queue, or a queue GitHub refuses, still leaves it for a person"
-}
