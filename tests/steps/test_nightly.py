@@ -596,10 +596,27 @@ def cycles_skipped(workflow, passes):
 
 # --- A green pull request handed on (lib.sh hand_on) ---------------------------------
 
+def _commit(clone, message):
+    git = ["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", message], check=True)
+    subprocess.run([*git, "push", "-q", "origin", "main"], check=True)
+
+
+@given("the repository releases a package and deploys on merge")
+def releases_and_deploys(night):
+    clone = night["clone"]
+    (clone / "pubrules.json").write_text(json.dumps({"kind": "utility", "ci": {"release": {"pubrel": "0.10.0"}},
+                                                     "deploy": {"providers": {}}}))
+    (clone / "release.json").write_text(json.dumps({"name": "demo", "package": "pkg.demo"}))
+    _commit(clone, "releases and deploys")
+
+
 @given("the repository releases a package")
 def releases_package(night):
     clone = night["clone"]
     (clone / "pubrules.json").write_text(json.dumps({"ci": {"release": {"pubrel": "0.10.0"}}}))
+    (clone / "release.json").write_text(json.dumps({"name": "demo", "package": "pkg.demo"}))
     git = ["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.org"]
     subprocess.run([*git, "add", "-A"], check=True)
     subprocess.run([*git, "commit", "-q", "-m", "releases a package"], check=True)

@@ -451,6 +451,13 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And no pull request is labelled
     And the DM says "this repository releases no package: merge it when you are ready."
 
+  Scenario: A repository that releases a package but deploys on merge has its pull request left for a person
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package and deploys on merge
+    When the update script runs
+    Then no pull request is queued
+    And the DM says "this repository deploys on merge: merge it when you are ready."
+
   Scenario: Where main has no merge queue, the pull request is left for a person
     Given pubrules nightly makes the commits "pins"
     And the repository releases a package
