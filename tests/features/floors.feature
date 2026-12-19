@@ -186,6 +186,25 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     When I run "pubfleet floors --expired --repos one -- floors.json"
     Then it prints "expired: npm minimatch 11.0.10 (GHSA-minimatch)"
 
+  Scenario: A floor its own override still holds up stays
+    # The copies are past the floor only because `pubrules floors apply` overrides them;
+    # without the floor, apply drops the override and npm can put them back in the range.
+    Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}}}"
+    And a file "one/package.json" holding "{"overrides": {"js-yaml": "4.3.2", "minimatch@>=10.0.0 <11.0.10": ">=11.0.10 <12.0.0"}}"
+    When I run "pubfleet floors --expired --write --repos one -- floors.json"
+    Then it prints "held: npm minimatch 11.0.10: no locked copy is below it, but its override in one holds them up; it stays"
+    And it does not print "expired:"
+    And "floors.json" has 1 floor
+
+  Scenario: An override of another package, or a person's plain pin, holds no floor up
+    Given a file "one/package-lock.json" holding "{"lockfileVersion": 3, "packages": {"": {}, "node_modules/minimatch": {"version": "11.0.12"}}}"
+    And a file "one/package.json" holding "{"overrides": {"minimatch": "11.0.12", "semver@>=7.0.0 <7.8.6": ">=7.8.6 <8.0.0"}}"
+    And a file "one/node_modules/x/package.json" holding "{"overrides": {"minimatch@>=10.0.0 <11.0.10": ">=11.0.10 <12.0.0"}}"
+    When I run "pubfleet floors --expired --write --repos one -- floors.json"
+    Then it prints "expired: npm minimatch 11.0.10 (GHSA-minimatch)"
+    And it does not print "held:"
+    And "floors.json" has 0 floors
+
   Scenario: --expired needs the repositories
     When I run "pubfleet floors --expired floors.json"
     Then it fails
