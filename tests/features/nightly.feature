@@ -2,7 +2,10 @@ Feature: The nightly keeps every governed repository current, through a pull req
   nightly.yml checks out each repository the repos input governs and runs
   `pubrules nightly` there (.github/nightly/update.sh), which commits the moved
   pins and the updates and writes the pull request's body. The workflow keeps
-  one pull request per repository and never merges it. It installs pubrules'
+  one pull request per repository and never merges it itself: a green one goes into
+  main's merge queue, pinned to the commit CI passed, labelled for its release where
+  the repository releases by label, so a person's only step is to approve that
+  release. It installs pubrules'
   latest release when its api is the one pubfleet was tested on, else the one the
   latest pubfleet release locks (.github/nightly/install.sh), so each repository
   moves to that pubrules.
@@ -11,10 +14,10 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Given a scratch directory
     And the program under test is "pubfleet"
 
-  Scenario: The nightly workflow updates one pull request and merges nothing
+  Scenario: The nightly workflow updates one pull request and merges none itself
     When I parse the workflow "nightly.yml"
     Then it runs by hand and when called, with no schedule of its own
-    And neither it nor its script merges a pull request
+    And neither it nor its script merges a pull request, or turns on auto-merge
     And its script updates an open pull request before opening one
     And its script re-tests the pins alone when CI fails
 
@@ -412,3 +415,60 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
     When the update script runs
     Then no floors are applied and no pull request is made
+
+  # --- A green pull request is handed on: queued, and labelled for its release ----------
+
+  Scenario: A green nightly pull request is queued, pinned to the commit CI passed
+    Given pubrules nightly makes the commits "pins"
+    When the update script runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+    And no pull request is labelled
+    And the DM says "is green (pins), queued to merge."
+
+  Scenario: Where the repository releases its package by label, the pull request is labelled for that release
+    Given pubrules nightly makes the commits "pins"
+    And pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And the repository releases a package with pubrel
+    And the repository releases "pubrel" by label
+    And CI fails below the floor
+    When the update script runs
+    Then the pull request #7 is labelled "release-pubrel"
+    And the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+    And the DM says "labelled release-pubrel, queued to merge: approve its release when asked."
+
+  Scenario: A pull request that carries no change row gets no release label
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases "pubrel" by label
+    When the update script runs
+    Then no pull request is labelled
+    And the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+
+  Scenario: Where main has no merge queue, the pull request is left for a person
+    Given pubrules nightly makes the commits "pins"
+    And main has no merge queue
+    When the update script runs
+    Then no pull request is queued
+    And the DM says "main has no merge queue: merge it when you are ready."
+
+  Scenario: A queue GitHub refuses leaves the pull request for a person, with a warning
+    Given pubrules nightly makes the commits "pins"
+    And GitHub refuses to queue the pull request
+    When the update script runs
+    Then it succeeds with the warning "o/r: #7 could not be queued"
+    And the DM says "not queued (GitHub refused): merge it when you are ready."
+
+  Scenario: The pins that go alone are queued at the pins' commit
+    Given pubrules nightly makes the commits "pins deps"
+    And CI fails with the dependency updates
+    When the update script runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+    And the DM says "is green with the pub* pins alone"
+
+  Scenario: A green security pull request is queued and labelled for its security release
+    Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And the repository releases a package with pubrel
+    And the repository releases "pubrel" by label
+    When the security pass runs
+    Then the pull request #7 is labelled "release-pubrel"
+    And the pull request #7 is queued in main's merge queue at the head of "pubrules-security"
+    And the DM says "are green, labelled release-pubrel, queued to merge: approve its release when asked."

@@ -76,3 +76,39 @@ floors_commit() {
     "${commit[@]}" --amend --no-edit
   fi
 }
+
+# A green pull request, #$1 at commit $2, handed on so that the only step left to a
+# person is the release's approval: labelled `release-<package>` where the repository
+# releases its one package by label (pubrules.json ci.release.label, release.json's
+# name) and the pull request carries a change row, so its merge asks the engine for
+# that release; then queued in main's merge queue, pinned to that commit, so it
+# merges only as tested. A main without a merge queue is left for a person. Run in
+# the clone, after the push. Sets $handed to what was done, for the DM.
+hand_on() {
+  local pr=$1 head=$2 label="" name id
+  handed=""
+  if [[ -f pubrules.json ]] && jq -e '.ci.release.label == true' pubrules.json > /dev/null 2>&1 \
+      && name=$(jq -er '.name // empty' release.json 2>/dev/null) \
+      && git diff --name-only origin/main "$head" | grep -qE '(^|/)unreleased/'; then
+    label="release-$name"
+    if gh pr edit "$pr" --repo "$REPO" --add-label "$label" > /dev/null; then
+      handed="labelled $label, "
+    else
+      echo "::warning::$REPO: #$pr could not be labelled $label"
+    fi
+  fi
+  if [[ "$(gh api "repos/$REPO/rules/branches/main" --jq '[.[].type] | index("merge_queue") != null')" != true ]]; then
+    handed+="main has no merge queue: merge it when you are ready"
+    return 0
+  fi
+  id=$(gh pr view "$pr" --repo "$REPO" --json id --jq .id)
+  if gh api graphql -f query='mutation($id: ID!, $head: GitObjectID!) {
+      enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { clientMutationId } }' \
+      -f id="$id" -f head="$head" > /dev/null; then
+    handed+="queued to merge"
+    [[ -z "$label" ]] || handed+=": approve its release when asked"
+  else
+    echo "::warning::$REPO: #$pr could not be queued"
+    handed+="not queued (GitHub refused): merge it when you are ready"
+  fi
+}

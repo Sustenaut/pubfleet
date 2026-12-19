@@ -426,8 +426,17 @@ and writes the body. What those commits hold, and the `update` and `security`
 settings a repository's `pubrules.json` gives them, are pubrules' (its README,
 "The nightly"). An open pull request is updated, never a second one opened,
 and left alone when the night brings nothing new. When its CI fails, the pins
-are tested alone: if they pass, the dependency commits are dropped. Nothing
-merges it: the Sustenaut bot sends a Slack DM when it is green or fails.
+are tested alone: if they pass, the dependency commits are dropped. The nightly
+never merges it itself. A green one is handed on (`hand_on` in
+`.github/nightly/lib.sh`), so that a person's only step is to approve a release:
+where the repository releases its one package by label (`ci.release.label` in its
+`pubrules.json`, the name in `release.json`) and the pull request carries a change
+row, it is labelled `release-<name>`, whose merge asks the convergence engine for
+that release; then it is queued in main's merge queue, pinned to the commit CI
+passed (`enqueuePullRequest` with `expectedHeadOid`), so the queue merges only
+what was tested. Where main has no merge queue, or GitHub refuses the queue, it is
+left for a person. The Sustenaut bot sends a Slack DM when it is green, saying
+what was done, or when it fails.
 
 **The security pass.** Before that, when the `floors` input hands in the fleet's
 advisory floors (release-state's `floors.json`, checked with `pubfleet floors
@@ -437,7 +446,8 @@ request, "Security: advisory floors", that lists the locked copies raised and
 those left for a person (a requirement that excludes the floor, a crate cargo vet
 does not cover yet, a pinned pubrules older than 0.60.0). While it is open the
 update job leaves the bumps for another night; from its third night open, the DM
-says the bumps wait on it. Nothing merges it either.
+says the bumps wait on it. A green one is handed on the same way: labelled for the
+security release its change row asks for, and queued.
 
 **Where floors come from.** `pubfleet floors --advisories OUT --repos DIR...
 floors.json` asks OSV, through integrations' `osv.audit`, which advisories affect
