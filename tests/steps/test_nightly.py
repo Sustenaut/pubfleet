@@ -634,6 +634,11 @@ def releases_by_label(night, name):
     subprocess.run([*git, "push", "-q", "origin", "main"], check=True)
 
 
+@given("the state marks the repository to queue")
+def marked_to_queue(night):
+    night["env"]["QUEUE_DEPLOYING"] = "true"
+
+
 @given("main has no merge queue")
 def no_queue(night):
     night["env"]["MERGE_QUEUE"] = "false"

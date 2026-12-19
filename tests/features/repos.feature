@@ -192,6 +192,13 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     And it prints "o/one"
     And it does not print "o/two"
 
+  Scenario: The repos file marks the repositories whose deploying pull requests the nightly queues
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": true, "queue": true}, "two": {"board": true, "protect": false, "govern": true, "queue": false}}}"
+    When I run "pubfleet state --repos-for govern"
+    Then it succeeds
+    And it prints "{"repo":"o/one","protect":false,"govern":true,"queue":true}"
+    And it prints "{"repo":"o/two","protect":false,"govern":true}"
+
   Scenario: GitHub refusing is not taken for a missing repository
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the "github" integration answers "GET repos/o/two" with 403 and:
@@ -239,6 +246,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "x": 1}}}       | x is not a setting               |
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "project": 1}}} | "project" must be a name         |
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "deploy": 1}}}  | "deploy" must be true or false   |
+      | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "queue": 1}}}   | "queue" must be true or false    |
 
   Scenario: A state file that can't be read says so
     Given a file "state.json" holding "nonsense"

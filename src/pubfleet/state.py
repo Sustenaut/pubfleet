@@ -3,7 +3,7 @@
 
     {"owner": "OWNER",
      "repos": {"NAME": {"project": "some-group", "board": true, "protect": true, "govern": false,
-                        "deploy": true, "variables": {"SOME_SETTING": "a value"}}},
+                        "deploy": true, "queue": true, "variables": {"SOME_SETTING": "a value"}}},
      "SLA": {"version": 1, "tiers": {...}, "services": {...}}}
 
 One file per GitHub owner says which of its repositories are graded, protected
@@ -11,7 +11,9 @@ and governed. This checks its shape, that each repository exists under the
 owner, and that each one with `protect` has a protect block in its pubrules.json,
 since that block is what says how, that each one with `deploy` (optional, false
 when left out: the convergence engine walks the repositories that have it) has a
-deploy block there, for the same reason, and that the repository has reported every check
+deploy block there, for the same reason, that `queue` (optional, false when left out:
+the nightly queues a green pull request in a repository that deploys on merge only
+where it is true) is true or false, and that the repository has reported every check
 the block requires, since a ruleset requiring one it never reports stops anything
 merging. A repository's `variables` (optional) are the values of its GitHub variables,
 which `pubfleet variables` keeps them to: each a string or JSON, and each one its own
@@ -47,7 +49,7 @@ OWN = "pubrules.json"
 NAME = re.compile(r"[A-Za-z0-9_.-]+")
 ROLES = ("board", "protect", "govern")
 # Roles a repository may leave out, as false.
-OPTIONAL = ("deploy",)
+OPTIONAL = ("deploy", "queue")
 # Blocks other packages read and check, which pubfleet leaves to them: the team
 # realm's access, which `pubdeploy access-check` checks.
 ELSEWHERE = ("access",)
@@ -76,7 +78,7 @@ def shape(state: Any) -> list[str]:
             continue
         for key in sorted(roles.keys() - {"project", variables.BLOCK, *ROLES, *OPTIONAL}):
             out.append(f"{name}: {key} is not a setting; it takes project, board, protect, govern, "
-                       f"deploy and variables")
+                       f"deploy, queue and variables")
         if variables.BLOCK in roles:
             out += [f"{name}: {p}" for p in variables.value_problems(roles[variables.BLOCK])]
         for role in ROLES:
@@ -186,6 +188,8 @@ def repos_file(state: dict, role: str) -> dict:
                      "govern": roles["govern"]}
             if roles.get("project"):
                 entry["project"] = roles["project"]
+            if roles.get("queue"):
+                entry["queue"] = True
             entries.append(entry)
     return {"repositories": entries}
 
