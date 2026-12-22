@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubfleet waves --next` finds the next wave of the night's releases from each repository's `pubrel ready` report and the dependency graph: every due repository none of whose dependencies is due, at most 32, written as the body the convergence engine's POST /waves takes"
-}
