@@ -103,6 +103,15 @@ def parser() -> argparse.ArgumentParser:
                    help="read recorded responses from this file instead of the network")
     p.add_argument("--record", type=Path,
                    help="also keep every response in this file, for --replay")
+    p = commands.add_parser("waves", help="the next wave of the night's releases: every due repository "
+                                          "whose dependencies are none of them due")
+    p.add_argument("--next", action="store_true", required=True, help="the next wave (the only one there is)")
+    p.add_argument("--repos", type=Path, metavar="FILE", required=True, help="the repos file")
+    p.add_argument("--ready", type=Path, metavar="DIR", required=True,
+                   help="the reports of `pubrel ready`, one JSON file per repository")
+    p.add_argument("--out", type=Path, metavar="FILE", help="write the wave here (default: print it)")
+    p.add_argument("--replay", type=Path, help="read recorded responses from this file instead of the network")
+    p.add_argument("--record", type=Path, help="also keep every response in this file, for --replay")
     p = commands.add_parser("pubrules-api", help="check the installed pubrules.api is the one "
                                                  "pubfleet was tested on")
     p.add_argument("--check", action="store_true", required=True,
@@ -171,6 +180,12 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
         from .sla import run as sla  # noqa: PLC0415
         return sla(confined(args.state, "the state file"), "budget" if args.budget else "derive",
                    args.replicas, args.offline)
+    if args.command == "waves":
+        from .waves import run as waves  # noqa: PLC0415
+        return waves(confined(args.repos, "the --repos file"), confined(args.ready, "the --ready directory"),
+                     confined(args.out, "the --out file") if args.out else None,
+                     confined(args.replay, "the --replay file") if args.replay else None,
+                     confined(args.record, "the --record file") if args.record else None)
     if args.command == "cycles":
         from .cycles import run as cycles  # noqa: PLC0415
         return cycles(confined(args.repos, "the --repos file"),

@@ -1,0 +1,181 @@
+"""Steps for `pubfleet waves --next`: repositories served as recorded GitHub responses (as
+`pubfleet cycles`' steps serve them), `pubrel ready` reports in a directory, and the command."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+
+import pytest
+from pubtest.steps.programs import run_command
+from pubtest.steps.result import Current
+from pytest_bdd import given, parsers, scenarios, then, when
+
+from pubfleet.cycles import FILES
+
+scenarios("waves.feature")
+
+API = "https://api.github.com/repos"
+
+
+def sha(repository: str) -> str:
+    return hashlib.sha1(repository.encode()).hexdigest()
+
+
+def plan(repository: str) -> str:
+    return hashlib.sha256(repository.encode()).hexdigest()
+
+
+@pytest.fixture
+def listed():
+    return {}
+
+
+@pytest.fixture
+def reports():
+    return {}
+
+
+@given(parsers.re(r'the repository "(?P<repo>[^"]+)" is the package "(?P<name>[^"]+)"'
+                  r'(?:, which needs "(?P<needs>[^"]+)")?$'))
+def package(listed, repo, name, needs):
+    deps = f'dependencies = ["{needs}>=0.1"]\n' if needs else ""
+    listed[repo] = {"pyproject.toml": f'[project]\nname = "{name}"\n{deps}',
+                    "release.json": json.dumps({"name": name}) + "\n"}
+
+
+@given(parsers.parse('the repository "{repo}" can\'t be read'))
+def unreadable(listed, repo):
+    listed[repo] = None
+
+
+def _name(repository: str) -> str:
+    return repository.split("/")[1]
+
+
+def ready(repository: str, version: str) -> dict:
+    return {"repository": repository, "sha": sha(repository), "package": _name(repository),
+            "ready": {"ready": True, "failures": [], "plan_sha256": plan(repository),
+                      "packages": [{"name": _name(repository), "from": "0.0.1", "to": version, "rows": []}]}}
+
+
+@given(parsers.re(r'"(?P<repository>[^"]+)" is due to release (?P<version>\S+)$'))
+def is_due(reports, repository, version):
+    reports[repository] = ready(repository, version)
+
+
+@given(parsers.parse('"{repository}" is not ready: "{reason}"'))
+def not_ready(reports, repository, reason):
+    report = ready(repository, "0.3.0")
+    report["ready"] = {"ready": False, "failures": [{"reason": reason}], "packages": []}
+    reports[repository] = report
+
+
+@given(parsers.parse('"{repository}" has nothing to release'))
+def nothing(reports, repository):
+    report = ready(repository, "0.3.0")
+    report["ready"]["packages"] = []
+    reports[repository] = report
+
+
+@given("33 more repositories, each due and needing nothing")
+def many(listed, reports):
+    for n in range(33):
+        repository = f"example-org/extra{n:02d}"
+        package(listed, repository, f"extra{n:02d}", None)
+        reports[repository] = ready(repository, "1.0.0")
+
+
+@given(parsers.parse('"{repository}" reports {report}'))
+def odd_report(reports, repository, report):
+    found = ready(repository, "0.2.0")
+    if report == "no report":
+        found["ready"] = None
+    elif report == "no package":
+        del found["package"]
+    elif report == "no commit":
+        found["sha"] = "main"
+    elif report == "ready, of another commit":
+        found["ready"]["commit"] = "0" * 40
+    elif report == "ready, with no plan SHA-256":
+        del found["ready"]["plan_sha256"]
+    else:
+        found["ready"] = {"ready": False, "packages": []}
+    reports[repository] = found
+
+
+@given("a report file that is not JSON")
+def not_json(reports):
+    reports["junk"] = "not json"
+
+
+def _run(listed, reports, repo, pubtest_ctx, out):
+    responses = {}
+    for name, files in listed.items():
+        for path in FILES:
+            url = f"{API}/{name}/contents/{path}"
+            if files is None:
+                responses[url] = {"status": 403, "json": {"message": "Not Found for this token"}}
+            elif path in files:
+                content = base64.b64encode(files[path].encode("utf-8")).decode("ascii")
+                responses[url] = {"status": 200, "json": {"type": "file", "content": content}}
+            else:
+                responses[url] = {"status": 404, "json": {"message": "Not Found"}}
+    (repo / "repos.json").write_text(json.dumps({"repositories": [
+        {"repo": name, "protect": False, "govern": False} for name in listed]}), encoding="utf-8")
+    (repo / "recorded.json").write_text(json.dumps({"recorded": "2026-12-22T00:00:00Z",
+                                                    "responses": responses}), encoding="utf-8")
+    (repo / "ready").mkdir()
+    for name, report in reports.items():
+        text = report if isinstance(report, str) else json.dumps(report)
+        (repo / "ready" / f"{name.replace('/', '__')}.json").write_text(text, encoding="utf-8")
+    command = "pubfleet waves --next --repos repos.json --ready ready --replay recorded.json"
+    run_command(pubtest_ctx, command + (" --out wave.json" if out else ""), None)
+    return Current(pubtest_ctx)
+
+
+@when("I find the next wave", target_fixture="result")
+def find(listed, reports, repo, pubtest_ctx):
+    return _run(listed, reports, repo, pubtest_ctx, True)
+
+
+@when("I find the next wave, printed", target_fixture="result")
+def find_printed(listed, reports, repo, pubtest_ctx):
+    return _run(listed, reports, repo, pubtest_ctx, False)
+
+
+def _rows(text: str) -> list[tuple[str, str]]:
+    return [(r["package"], r["version"]) for r in json.loads(text)["packages"]]
+
+
+def _wanted(text: str) -> list[tuple[str, str]]:
+    pairs = [p.strip().split(" ") for p in text.replace(" and ", ", ").split(", ")]
+    return sorted((name, version) for name, version in pairs)
+
+
+@then(parsers.parse("the wave is base 0.2.0 and apart 0.9.0, each at its commit with its plan SHA-256"))
+def wave_two(repo):
+    rows = json.loads((repo / "wave.json").read_text())["packages"]
+    assert rows == [{"repository": f"example-org/{n}", "package": n, "version": v, "sha": sha(f"example-org/{n}"),
+                     "plan_sha256": plan(f"example-org/{n}")} for n, v in (("apart", "0.9.0"), ("base", "0.2.0"))]
+
+
+@then(parsers.re(r"the wave is (?P<text>\w+ \d\S*)$"))
+def wave_is(repo, text):
+    assert sorted(_rows((repo / "wave.json").read_text())) == _wanted(text)
+
+
+@then("the wave is empty")
+def wave_empty(repo):
+    assert _rows((repo / "wave.json").read_text()) == []
+
+
+@then(parsers.parse("the wave holds {count:d} packages"))
+def wave_holds(repo, count):
+    assert len(_rows((repo / "wave.json").read_text())) == count
+
+
+@then(parsers.parse("the printed wave is {text}"))
+def printed(result, text):
+    assert sorted(_rows(result.stdout)) == _wanted(text)

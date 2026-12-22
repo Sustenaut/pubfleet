@@ -397,6 +397,26 @@ as undeclared, but is not an edge. Each cycle prints as `a -> b -> a`, with the
 file and line of each edge; a cycle, or a file that could not be read, exits 1.
 `--record` and `--replay` work as the board's do.
 
+## The next wave of releases
+
+`pubfleet waves --next --repos FILE --ready DIR [--out FILE]` finds the next wave of the
+night's releases for pubrules' release-wave workflow. DIR holds one JSON file per
+repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `pubrel ready
+--json` printed on that commit and `package` is release.json's `name`.
+
+- A repository is **due** when its report is ready, holds no failure, plans its package and
+  gives a plan SHA-256.
+- The next wave is every due repository none of whose dependencies, however far down, is
+  due (the graph is `pubfleet cycles`'). Those release first; the nightly's bump moves the
+  pins, and the repositories that need them are due in a later wave. Two due repositories
+  that need each other both wait. A wave holds at most 32 packages.
+- It writes the body the convergence engine's `POST /waves` takes,
+  `{"packages": [{"repository", "package", "version", "sha", "plan_sha256"}]}`, and says on
+  stderr why each other repository is not due or waits. A report it can't read, a repository
+  the repos file doesn't list, or one it can't read from GitHub writes an empty wave and exits
+  1, since the graph is then unknown. The engine refuses an empty wave, so release-wave.yml
+  posts nothing for one.
+
 ## Freshness
 
     pubfleet freshness [--json] DIR...
