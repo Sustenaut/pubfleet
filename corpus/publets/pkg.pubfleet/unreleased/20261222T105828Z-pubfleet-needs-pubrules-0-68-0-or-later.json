@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "pubfleet needs pubrules 0.68.0 or later (`pubrules>=0.68.0`), the first whose repos file takes the `queue` setting pubfleet writes since 0.13.0; with an older one `pubfleet cycles` refused that file."
+}
