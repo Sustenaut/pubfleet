@@ -411,7 +411,9 @@ repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `
 - It writes the body the convergence engine's `POST /waves` takes,
   `{"packages": [{"repository", "package", "version", "sha", "plan_sha256"}]}`, and says on
   stderr why each other repository is not due or waits. A report it can't read, a repository
-  the repos file doesn't list, or one it can't read from GitHub exits 1.
+  the repos file doesn't list, or one it can't read from GitHub writes an empty wave and exits
+  1, since the graph is then unknown. The engine refuses an empty wave, so release-wave.yml
+  posts nothing for one.
 
 ## Freshness
 

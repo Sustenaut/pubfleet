@@ -69,6 +69,7 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
       | no commit                               | no commit                                      |
       | ready, with no plan SHA-256             | `pubrel ready` gave no plan SHA-256 or version |
       | not ready, with no reason               | not ready                                      |
+      | ready, of another commit                | the report is of another commit                |
 
   Scenario: A file that is no report fails, and the rest still plan
     Given "example-org/base" is due to release 0.2.0
@@ -76,7 +77,8 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     When I find the next wave
     Then it fails
     And stderr mentions "is no report of `pubrel ready`"
-    And the wave is base 0.2.0
+    And stderr mentions "no wave, since the above could not be read"
+    And the wave is empty
 
   Scenario: A report of a repository the repos file doesn't list fails, and is left out
     Given "example-org/base" is due to release 0.2.0
@@ -84,7 +86,7 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     When I find the next wave
     Then it fails
     And stderr mentions "example-org/elsewhere is not in the repos file"
-    And the wave is base 0.2.0
+    And the wave is empty
 
   Scenario: A repository that can't be read fails the wave
     Given "example-org/base" is due to release 0.2.0
@@ -92,6 +94,7 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     When I find the next wave
     Then it fails
     And stderr mentions "example-org/apart"
+    And the wave is empty
 
   Scenario: Without --out the wave is printed
     Given "example-org/base" is due to release 0.2.0

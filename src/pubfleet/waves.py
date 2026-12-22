@@ -19,7 +19,9 @@ wait for the next.
 
 It writes `{"packages": [{"repository", "package", "version", "sha", "plan_sha256"}]}`, the
 body the engine's POST /waves takes, to --out (or prints it), and says on stderr why each
-other repository waits. A report it can't read exits 1; an empty wave is no failure.
+other repository waits. A report or a repository it can't read leaves the graph unknown: it
+writes an empty wave and exits 1. An empty wave is otherwise no failure, and the engine refuses
+one, so the workflow posts nothing for it.
 """
 
 from __future__ import annotations
@@ -50,6 +52,8 @@ def due(report: Any) -> tuple[dict[str, str] | None, str]:
         return None, "no package (release.json names none)"
     if not isinstance(ready, dict):
         return None, "`pubrel ready` printed no report"
+    if ready.get("commit") not in (None, report["sha"]):
+        return None, "the report is of another commit"
     if ready.get("failures") or not ready.get("ready"):
         reasons = [str(f.get("reason", "")) for f in ready.get("failures") or [] if isinstance(f, dict)]
         return None, "not ready" + (f": {'; '.join(r for r in reasons if r)}" if any(reasons) else "")
@@ -124,6 +128,12 @@ def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None
     wave, waiting = next_wave(g, rows)
     for repository, why in sorted(waiting.items()):
         print(f"waiting: {repository}: {why}", file=sys.stderr)
+    failed = failed or bool(problems or unlisted)
+    if failed:
+        # A report or a repository it couldn't read leaves edges unknown: the wave may be wrong,
+        # so none is written, and a step that forgets the exit code posts nothing.
+        wave = []
+        print("pubfleet waves: no wave, since the above could not be read", file=sys.stderr)
     text = json.dumps({"packages": wave}, indent=2) + "\n"
     if out:
         out.write_text(text, encoding="utf-8")
@@ -131,4 +141,4 @@ def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None
               + (f" ({', '.join(r['package'] for r in wave)})" if wave else ""))
     else:
         print(text, end="")
-    return 1 if failed or problems or unlisted else 0
+    return 1 if failed else 0

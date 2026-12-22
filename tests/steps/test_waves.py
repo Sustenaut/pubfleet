@@ -96,6 +96,8 @@ def odd_report(reports, repository, report):
         del found["package"]
     elif report == "no commit":
         found["sha"] = "main"
+    elif report == "ready, of another commit":
+        found["ready"]["commit"] = "0" * 40
     elif report == "ready, with no plan SHA-256":
         del found["ready"]["plan_sha256"]
     else:
