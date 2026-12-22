@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import ast
 import importlib
+import json
 import re
 from pathlib import Path
 
-from pytest_bdd import parsers, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 
 scenarios("pubrules.feature")
 
@@ -92,3 +93,34 @@ def compared(changed, gone):
 @then(parsers.parse('the differences are "{first}" and "{second}"'))
 def differences_are(found, first, second):
     assert found == [first, second]
+
+
+@given("a state file whose repositories hold every role pubfleet knows, on and off", target_fixture="state")
+def every_role():
+    """Made from pubfleet's own lists of roles, so a role added to them is in it with no change here."""
+    from pubfleet.state import OPTIONAL, ROLES, shape  # noqa: PLC0415
+
+    roles = (*ROLES, *OPTIONAL)
+    repos = {"all-on": {**dict.fromkeys(roles, True), "project": "tools"},
+             "all-off": dict.fromkeys(roles, False)}
+    repos |= {f"only-{role}": {**dict.fromkeys(ROLES, False), role: True} for role in roles}
+    state = {"owner": "o", "repos": repos}
+    assert not shape(state)
+    return state
+
+
+@when("pubfleet makes the repos file for each role", target_fixture="made")
+def repos_files(state):
+    from pubfleet.state import OPTIONAL, ROLES, repos_file  # noqa: PLC0415
+
+    return {role: repos_file(state, role) for role in (*ROLES, *OPTIONAL)}
+
+
+@then("the installed pubrules.api reads each of them, every entry as written")
+def pubrules_reads(made):
+    """A signature says nothing of the settings an entry may hold: pubrules refuses one it doesn't know."""
+    from pubrules.api import repo_entries  # noqa: PLC0415
+
+    for role, made_file in made.items():
+        assert made_file["repositories"], role
+        assert repo_entries(json.dumps(made_file), f"the repos file for {role}") == made_file["repositories"]

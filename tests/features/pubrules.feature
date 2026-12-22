@@ -30,6 +30,11 @@ Feature: pubfleet uses pubrules as a library, through pubrules.api only
     Then src/pubfleet/pubrules-api.txt records each of them and no other
     And each recorded shape is the installed pubrules.api's
 
+  Scenario: Every repos file pubfleet makes is one the installed pubrules reads
+    Given a state file whose repositories hold every role pubfleet knows, on and off
+    When pubfleet makes the repos file for each role
+    Then the installed pubrules.api reads each of them, every entry as written
+
   Scenario: The installed pubrules is the one pubfleet was tested on
     Given a scratch directory
     And the program under test is "pubfleet"
