@@ -1,4 +1,5 @@
 {
+ "hand_edited": "2026-12-23: both rulesets' allowed_merge_methods set by hand from [merge, squash, rebase] to [merge], the merge-commits-only protection pubrules 0.69.0 wants. Replay reads only recorded and responses. To make it a real recording again: once pubrules 0.69.0's protect has converged the SustenautTest repositories' rulesets, run `pubfleet board --record` against them and replace this file.",
  "recorded": "2026-10-27T12:00:00Z",
  "responses": {
   "https://api.github.com/repos/example-org/private-thing": {
@@ -293,9 +294,7 @@
      {
       "parameters": {
        "allowed_merge_methods": [
-        "merge",
-        "squash",
-        "rebase"
+        "merge"
        ],
        "dismiss_stale_reviews_on_push": false,
        "require_code_owner_review": false,
@@ -581,9 +580,7 @@
      {
       "parameters": {
        "allowed_merge_methods": [
-        "merge",
-        "squash",
-        "rebase"
+        "merge"
        ],
        "dismiss_stale_reviews_on_push": false,
        "require_code_owner_review": false,
