@@ -550,7 +550,8 @@ its updates, a later sweep): a workflow, the inputs the dispatch hands it, and w
 day); `when.changed` names files in the state repository whose change on main
 starts the run too. `late_after_minutes` (5 to 1440, less than the shortest gap
 between two times) is how long after a time the run may still start; past it the
-time is skipped and said, never run late. `ref` and `description` are optional;
+time is skipped and said, never run late. A run that only a person starts, such as
+a release wave, says `"by_hand": true` and none of these. `ref` and `description` are optional;
 `branches` names the branches the run pushes in the fleet's repositories, so the CI
 it causes there counts in its usage.
 

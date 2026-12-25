@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "A fleet run may say `\"by_hand\": true`: only a person starts it, with the control plane's button, so it takes no `at`, `days`, `when` or `late_after_minutes`"
+}

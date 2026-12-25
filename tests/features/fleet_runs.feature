@@ -58,7 +58,39 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
     Given the run "updates" in "fleet-runs.json" has no at
     When I run "pubfleet fleet-runs --check fleet-runs.json"
     Then it fails
-    And stderr mentions "run updates: needs at, when or both: nothing would start it"
+    And stderr mentions "run updates: needs at, when or both, or by_hand: nothing would start it"
+
+  Scenario: A run that only a person starts needs neither, and is never due
+    Given the run "wave" in "fleet-runs.json" is {"workflow": "Sustenaut/release-controlplane/.github/workflows/release-wave.yml", "by_hand": true}
+    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    Then it succeeds
+    And it prints:
+      """
+      fleet-runs.json: 3 runs (security, updates, wave)
+      """
+    When I ask when "wave" is due at "2026-12-18T02:41:00Z"
+    Then the answer is "none"
+
+  Scenario Outline: What says when a run starts has no place in one that only a person starts
+    Given the run "wave" in "fleet-runs.json" is {"workflow": "Sustenaut/release-controlplane/.github/workflows/release-wave.yml", "by_hand": true}
+    And the run "wave" in "fleet-runs.json" has <key> set to <value>
+    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    Then it fails
+    And stderr mentions "run wave: <says>"
+
+    Examples:
+      | key                | value              | says                                                                     |
+      | at                 | ["02:41"]          | by_hand means only a person starts it, so it takes no at                 |
+      | days               | ["mon"]            | by_hand means only a person starts it, so it takes no days               |
+      | when               | {"changed": ["x"]} | by_hand means only a person starts it, so it takes no when               |
+      | late_after_minutes | 60                 | by_hand means only a person starts it, so it takes no late_after_minutes |
+      | by_hand            | false              | by_hand must be true, or left out                                        |
+
+  Scenario: --set gives a run that only a person starts no times
+    Given the run "wave" in "fleet-runs.json" is {"workflow": "Sustenaut/release-controlplane/.github/workflows/release-wave.yml", "by_hand": true}
+    When I run "pubfleet fleet-runs --set wave --at 03:00 fleet-runs.json"
+    Then it fails
+    And stderr mentions "not written, fleet-runs.json would be refused"
 
   Scenario: A run name that isn't lower case fails the check
     Given the run "updates" in "fleet-runs.json" is renamed "Updates"
