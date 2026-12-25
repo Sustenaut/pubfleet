@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.13.1 is released as v0.13.1 from commit 1daa0bb2a44ff1297e205140aa08e0a8d1f8e01b.",
+      "content": "pubfleet 0.13.2 is released as v0.13.2 from commit 32fd3ad6fa886b3aea6b1e127d4b1540252facaf.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.13.1",
+            "0.13.2",
             "pubfleet --version",
-            "pubfleet 0.13.1",
-            "v0.13.1",
-            "1daa0bb2a44ff1297e205140aa08e0a8d1f8e01b"
+            "pubfleet 0.13.2",
+            "v0.13.2",
+            "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
           ]
         ]
       },
-      "scope": "the published release v0.13.1 of pubfleet",
+      "scope": "the published release v0.13.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "1daa0bb2a44ff1297e205140aa08e0a8d1f8e01b"
+          "revision": "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.13.1 was released on 2026-12-22 from commit 1daa0bb2a44ff1297e205140aa08e0a8d1f8e01b with these changes.",
+      "content": "pubfleet 0.13.2 was released on 2026-12-25 from commit 32fd3ad6fa886b3aea6b1e127d4b1540252facaf with these changes.",
       "data": {
         "columns": [
           {
@@ -57,28 +57,94 @@
         ],
         "rows": [
           [
-            "fixed",
-            "pubfleet needs pubrules 0.68.0 or later (`pubrules>=0.68.0`), the first whose repos file takes the `queue` setting pubfleet writes since 0.13.0; with an older one `pubfleet cycles` refused that file."
-          ],
-          [
             "added",
-            "`pubfleet waves --next` finds the next wave of the night's releases from each repository's `pubrel ready` report and the dependency graph: every due repository none of whose dependencies is due, at most 32, written as the body the convergence engine's POST /waves takes"
+            "A fleet run may say `\"by_hand\": true`: only a person starts it, with the control plane's button, so it takes no `at`, `days`, `when` or `late_after_minutes`"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.13.1 of pubfleet",
+      "scope": "the published release v0.13.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "1daa0bb2a44ff1297e205140aa08e0a8d1f8e01b"
+          "revision": "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+        }
+      ]
+    },
+    "security": {
+      "class": "archival",
+      "content": "pubfleet 0.13.2 passed these security checks before release on 2026-12-25.",
+      "data": {
+        "columns": [
+          {
+            "name": "kind"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "command"
+          },
+          {
+            "name": "tool"
+          },
+          {
+            "name": "result"
+          }
+        ],
+        "rows": [
+          [
+            "approval",
+            "approved_by",
+            "",
+            "",
+            "schryer"
+          ],
+          [
+            "approval",
+            "approval",
+            "",
+            "",
+            "https://github.com/Sustenaut/pubfleet/actions/runs/51799291474"
+          ],
+          [
+            "approval",
+            "approved_plan",
+            "",
+            "",
+            "582e5d398ab61a75a8087e500248868f0881f0c4f7d23f1d4e7d97eab7aaeeff"
+          ],
+          [
+            "approval",
+            "approved_sha",
+            "",
+            "",
+            "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+          ],
+          [
+            "approval",
+            "cut_sha",
+            "",
+            "",
+            "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+          ]
+        ]
+      },
+      "depends": [
+        "#identity"
+      ],
+      "scope": "the published release v0.13.2 of pubfleet",
+      "sources": [
+        {
+          "ref": "pubfleet",
+          "revision": "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
         }
       ]
     }
   },
-  "created": "2026-12-22T00:00:00Z",
+  "created": "2026-12-25T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
@@ -93,6 +159,14 @@
       "items": [
         {
           "ref": "#release"
+        }
+      ]
+    },
+    {
+      "heading": "Security",
+      "items": [
+        {
+          "ref": "#security"
         }
       ]
     }
