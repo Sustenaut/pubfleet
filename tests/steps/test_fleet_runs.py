@@ -25,6 +25,11 @@ def set_key(repo, name, path, key, value):
     _change(repo, path, lambda runs: runs[name].__setitem__(key, json.loads(value)))
 
 
+@given(parsers.re(r'the run "(?P<name>[^"]+)" in "(?P<path>[^"]+)" is (?P<run>\{.*\})'))
+def add_run(repo, name, path, run):
+    _change(repo, path, lambda runs: runs.__setitem__(name, json.loads(run)))
+
+
 @given(parsers.parse('the run "{name}" in "{path}" has no {key}'))
 def drop_key(repo, name, path, key):
     _change(repo, path, lambda runs: runs[name].pop(key))

@@ -18,7 +18,10 @@ inputs it hands it, and when. For example the nightly's two passes:
 - `inputs`: what the dispatch hands it, strings only (GitHub's rule); optional.
 - `at`: times of day, UTC, `HH:MM`; `days` (optional, default every day) narrows them to
   `mon` .. `sun`. `when.changed`: paths in the state repository; a new commit on its main
-  that changes one starts the run too. A run has `at`, `when` or both.
+  that changes one starts the run too. A run has `at`, `when` or both, or `by_hand`.
+- `by_hand`: `true` for a run that only a person starts, with the control plane's button (a
+  release wave). It has none of `at`, `days`, `when` and `late_after_minutes`: nothing waits
+  for it, so it is never late.
 - `late_after_minutes`: how long after a time the run may still start (5 to 1440). Past
   it that time is skipped, never run late twice; it is also less than the shortest gap
   between two times, so two times never claim one run.
@@ -56,7 +59,9 @@ import yaml
 NAME = "pubfleet fleet-runs"
 VERSION = 1
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-KEYS = {"workflow", "inputs", "at", "days", "when", "late_after_minutes", "ref", "description", "branches"}
+KEYS = {"workflow", "inputs", "at", "days", "when", "late_after_minutes", "ref", "description", "branches",
+        "by_hand"}
+TIMED = ("at", "days", "when", "late_after_minutes")  # what says when a run starts by itself
 BRANCH = re.compile(r"[A-Za-z0-9._/-]+")
 RUN_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
@@ -108,6 +113,25 @@ def _late(run: dict) -> list[str]:
     return []
 
 
+def _by_hand(run: dict) -> list[str]:
+    if run["by_hand"] is not True:
+        return ["by_hand must be true, or left out"]
+    return [f"by_hand means only a person starts it, so it takes no {key}" for key in TIMED if key in run]
+
+
+def _by_itself(run: dict) -> list[str]:
+    found = []
+    if "at" not in run and "when" not in run:
+        found.append("needs at, when or both, or by_hand: nothing would start it")
+    found += _times(run)
+    if "days" in run and "at" not in run:
+        found.append("days narrows at, which it lacks")
+    when = run.get("when")
+    if "when" in run and (not isinstance(when, dict) or set(when) != {"changed"} or not _strings(when["changed"])):
+        found.append("when must be {\"changed\": [paths in the state repository]}")
+    return found + _late(run)
+
+
 def run_problems(run: Any) -> list[str]:
     """What is wrong with one run's entry, each said without its name."""
     if not isinstance(run, dict):
@@ -119,15 +143,7 @@ def run_problems(run: Any) -> list[str]:
     if not isinstance(inputs, dict) or not all(isinstance(k, str) and k and isinstance(v, str)
                                                for k, v in inputs.items()):
         found.append("inputs must be an object of strings (GitHub hands a dispatch strings only)")
-    if "at" not in run and "when" not in run:
-        found.append("needs at, when or both: nothing would start it")
-    found += _times(run)
-    if "days" in run and "at" not in run:
-        found.append("days narrows at, which it lacks")
-    when = run.get("when")
-    if "when" in run and (not isinstance(when, dict) or set(when) != {"changed"} or not _strings(when["changed"])):
-        found.append("when must be {\"changed\": [paths in the state repository]}")
-    found += _late(run)
+    found += _by_hand(run) if "by_hand" in run else _by_itself(run)
     branches = run.get("branches")
     if "branches" in run and (not _strings(branches) or not all(BRANCH.fullmatch(b) for b in branches)):
         found.append("branches must be a list of branch names")
@@ -233,7 +249,9 @@ def slots(run: dict, start: datetime.datetime, end: datetime.datetime) -> Iterat
 
 def due(run: dict, now: datetime.datetime) -> datetime.datetime | None:
     """The time `run` is due for at `now`: the latest one at or before now whose
-    late_after_minutes has not passed; None when no time is open."""
+    late_after_minutes has not passed; None when no time is open, or it has no times."""
+    if "at" not in run:
+        return None
     late = datetime.timedelta(minutes=run["late_after_minutes"])
     open_ = list(slots(run, now - late + datetime.timedelta(microseconds=1), now + datetime.timedelta(microseconds=1)))
     return open_[-1] if open_ else None
