@@ -482,7 +482,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And GitHub refuses to queue the pull request
     When the update script runs
     Then it succeeds with the warning "o/r: #7 could not be queued"
-    And the message says "not queued (GitHub refused): merge it when you are ready"
+    And the message says "not queued, GitHub refused (a rule is unmet or the token ran out): merge it when you are ready"
 
   Scenario: The pins that go alone are queued at the pins' commit
     Given pubrules nightly makes the commits "pins deps"
@@ -526,7 +526,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And GitHub refuses to merge the pull request
     When the update script runs
     Then it succeeds with the warning "o/r: #7 could not be merged"
-    And the message says "person: updates are green (pins), not merged (GitHub refused): merge it when you are ready"
+    And the message says "person: updates are green (pins), not merged, GitHub refused (main moved, a rule is unmet or the token ran out): merge it when you are ready"
 
   Scenario Outline: A pull request the merge queue does not merge is left for a person
     Given pubrules nightly makes the commits "pins"
@@ -537,9 +537,9 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And the run remembers no merge
 
     Examples:
-      | look       | said                                                         |
-      | OPEN false | not merged (the merge queue dropped it): look at its checks |
-      | OPEN true  | queued to merge                                              |
+      | look       | said                                                           |
+      | OPEN false | not merged (the merge queue dropped it): look at its checks    |
+      | OPEN true  | queued to merge; if it merges later, its deploy is not watched |
 
   Scenario: An open pull request that already carries tonight's updates is merged once it is green
     Given pubrules nightly makes the commits "pins"

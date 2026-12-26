@@ -154,7 +154,7 @@ hand_on() {
     if ! merged=$(gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f merge_method=merge -f sha="$head" --jq .sha); then
       merged=""
       echo "::warning::$REPO: #$pr could not be merged"
-      handed+="not merged (GitHub refused): merge it when you are ready"
+      handed+="not merged, GitHub refused (main moved, a rule is unmet or the token ran out): merge it when you are ready"
       return 0
     fi
   else
@@ -163,7 +163,7 @@ hand_on() {
         enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { clientMutationId } }' \
         -f id="$id" -f head="$head" > /dev/null; then
       echo "::warning::$REPO: #$pr could not be queued"
-      handed+="not queued (GitHub refused): merge it when you are ready"
+      handed+="not queued, GitHub refused (a rule is unmet or the token ran out): merge it when you are ready"
       return 0
     fi
     wait_queue "$pr"
@@ -178,7 +178,7 @@ hand_on() {
     state=merged
     [[ -z "${MERGED_FILE:-}" ]] || echo "$merged" > "$MERGED_FILE"
   else
-    handed+="queued to merge"
+    handed+="queued to merge; if it merges later, its deploy is not watched"
   fi
   [[ -z "$label" ]] || handed+=": approve its release when asked"
 }
