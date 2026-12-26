@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "The nightly merges every green pull request in a repository whose entry in the state file says `\"queue\": true`, a service or a private repository without a merge queue included, one left open by an earlier night too; the updates follow a merged security pass in the same run, and the job waits for the deploy a merge starts"
-}
