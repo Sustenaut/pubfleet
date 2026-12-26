@@ -71,7 +71,8 @@
 # variable NIGHTLY_APP_CLIENT_ID and the secret NIGHTLY_APP_KEY, give, for each governed repository, a token for that repository
 # alone, with only contents, pull-requests and workflows write (and
 # actions read, to wait for its CI), that expires within the hour: each pass, and the wait
-# for the deploy, has one of its own. The app is installed on every owner whose
+# for the deploy, has one of its own, and a wait that runs past half an hour mints the next
+# (fresh_token in .github/nightly/lib.sh). The app is installed on every owner whose
 # repositories the input marks. Without NIGHTLY_APP_CLIENT_ID it falls back,
 # with a warning, to PUBRULES_BUMP_TOKEN, a token that may push branches and
 # open pull requests there; with neither, the job only reports.
@@ -337,6 +338,7 @@ jobs:
         run: ../pubfleet/.github/nightly/security.sh
         env:
           GH_TOKEN: '${{ steps.token.outputs.token }}'
+          APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
           FLOORS: '${{ steps.floors.outputs.path }}'
       # A token lasts an hour, and the security pass may have waited that long.
       - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != '' && env.PASSES != 'security'"
@@ -358,6 +360,7 @@ jobs:
           ../pubfleet/.github/nightly/update.sh
         env:
           GH_TOKEN: '${{ steps.app-updates.outputs.token || steps.token.outputs.token }}'
+          APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
           PUBREL: '${{ steps.latest.outputs.pubrel }}'
           FLOORS: '${{ steps.floors.outputs.path }}'
       - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != ''"
@@ -375,6 +378,7 @@ jobs:
         run: ../pubfleet/.github/nightly/deploys.sh
         env:
           GH_TOKEN: '${{ steps.app-deploys.outputs.token || steps.token.outputs.token }}'
+          APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
       # A job that failed before it said why still gets its line, and its file goes to the
       # message job.
       - if: always()

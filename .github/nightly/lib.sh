@@ -4,7 +4,12 @@
 # of the bumps, and handing a green pull request on. Sourced, not run.
 #
 # Env: REPO, GH_TOKEN, TOLD (where `tell` writes; none: only the log), and optionally
-# FLOORS (the fleet's floors file).
+# FLOORS (the fleet's floors file), and CLIENT_ID and APP_KEY (the App's client id and
+# private key: fresh_token mints from them).
+
+# The key can make a token for every repository the App is on, so nothing the scripts
+# start (pubrules, cargo, npm) gets it in its environment.
+export -n APP_KEY
 
 # One line of the message the run ends with (message.sh): $1 is merged, person (left for
 # one) or failed, $2 what happened, $3 the pull request's number, where there is one.
@@ -15,6 +20,45 @@ tell() {
     '{$repo, $state, $text, $pr}' >> "$TOLD"
 }
 
+# The App's tokens last an hour, and a pass may wait on CI and the merge queue for longer.
+# Called at each look, it mints another once the one in use is half an hour old (counted from
+# the script's start, a while after the workflow minted the first), for this repository and
+# with the same permissions ($token_permissions), and puts it where gh and git read it.
+# Without the App's key (a PUBRULES_BUMP_TOKEN, or a caller's older workflow) it does
+# nothing. A mint that fails is warned of once and tried again at the next look.
+token_permissions='{"contents": "write", "pull_requests": "write", "workflows": "write", "actions": "read"}'
+token_at=$(date +%s)
+token_warned=""
+fresh_token() {
+  [[ -n "${APP_KEY:-}" && -n "${CLIENT_ID:-}" ]] || return 0
+  local now token
+  now=$(date +%s)
+  (( now - token_at >= 1800 )) || return 0
+  if ! token=$(mint_token "$now"); then
+    [[ -n "$token_warned" ]] || echo "::warning::$REPO: no new token for the App; going on with the one that expires"
+    token_warned=1
+    return 0
+  fi
+  echo "::add-mask::$token"
+  export GH_TOKEN=$token
+  token_at=$now
+  git remote set-url origin "https://x-access-token:$token@github.com/$REPO"
+}
+
+# Prints a new installation token for $REPO alone: a JWT the App's key signs, at time $1,
+# then the installation's id and its token.
+mint_token() {
+  local jwt id
+  b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  jwt="$(printf '{"alg":"RS256","typ":"JWT"}' | b64).$(jq -cnj --arg iss "$CLIENT_ID" --argjson now "$1" \
+    '{iat: ($now - 60), exp: ($now + 540), iss: $iss}' | b64)" || return 1
+  # As create-github-app-token reads it: a key kept on one line has \n for its line ends.
+  jwt+=".$(printf '%s' "$jwt" | openssl dgst -sha256 -sign <(printf '%s\n' "${APP_KEY//\\n/$'\n'}") | b64)" || return 1
+  id=$(gh api "repos/$REPO/installation" -H "Authorization: Bearer $jwt" --jq .id) || return 1
+  jq -cn --arg name "${REPO#*/}" --argjson permissions "$token_permissions" '{repositories: [$name], $permissions}' \
+    | gh api -X POST "app/installations/$id/access_tokens" -H "Authorization: Bearer $jwt" --input - --jq '.token // error("no token")'
+}
+
 # Every workflow run on commit $1 finished, and each succeeded or was
 # skipped. Sets $failed to the failing runs' links.
 wait_ci() {
@@ -22,6 +66,7 @@ wait_ci() {
   failed=""
   sleep 60
   for i in $(seq 330); do
+    fresh_token
     runs=$(gh run list --repo "$REPO" --commit "$1" --json status,conclusion,url)
     if [[ "$(jq length <<<"$runs")" -gt 0 ]] \
         && [[ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" = 0 ]]; then
@@ -102,6 +147,7 @@ wait_queue() {
   settled=waiting
   for _ in $(seq 60); do
     sleep 60
+    fresh_token
     look=$(gh api graphql -f query='query($owner: String!, $name: String!, $number: Int!) {
         repository(owner: $owner, name: $name) { pullRequest(number: $number) {
           state isInMergeQueue mergeCommit { oid } } } }' \

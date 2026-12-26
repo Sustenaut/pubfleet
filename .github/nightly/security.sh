@@ -15,7 +15,7 @@
 #
 # Env: REPO (owner/name), FLOORS (the fleet's floors file; none: no pass),
 # GH_TOKEN (may push and open pull requests there), and optionally TOLD (lib.sh, tell)
-# and MERGED_FILE (lib.sh, hand_on). NOW (seconds since the epoch) stands in for the clock in tests.
+# and MERGED_FILE (lib.sh, hand_on), CLIENT_ID and APP_KEY (lib.sh, fresh_token). NOW (seconds since the epoch) stands in for the clock in tests.
 set -euo pipefail
 
 branch=pubrules-security
