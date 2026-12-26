@@ -12,8 +12,8 @@ owner, and that each one with `protect` has a protect block in its pubrules.json
 since that block is what says how, that each one with `deploy` (optional, false
 when left out: the convergence engine walks the repositories that have it) has a
 deploy block there, for the same reason, that `queue` (optional, false when left out:
-the nightly queues a green pull request in a repository that deploys on merge only
-where it is true) is true or false, and that the repository has reported every check
+the nightly merges a green pull request in a repository that deploys on merge, releases
+no package or has no merge queue only where it is true) is true or false, and that the repository has reported every check
 the block requires, since a ruleset requiring one it never reports stops anything
 merging. A repository's `variables` (optional) are the values of its GitHub variables,
 which `pubfleet variables` keeps them to: each a string or JSON, and each one its own

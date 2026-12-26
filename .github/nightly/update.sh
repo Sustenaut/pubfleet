@@ -4,8 +4,7 @@
 #
 # Env: REPO (owner/name), PUBREL and PUB (their latest releases), GH_TOKEN
 # (may push and open pull requests there), RUN_URL, and optionally FLOORS (the
-# fleet's floors file), SLACK_TOKEN and SLACK_USER (the Sustenaut bot's token,
-# and whom it DMs).
+# fleet's floors file), TOLD (lib.sh, tell) and MERGED_FILE (lib.sh, hand_on).
 set -euo pipefail
 
 branch=pubrules-nightly
@@ -19,6 +18,8 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 set -E
 trap 'echo "$REPO: the nightly stopped before its pull request; the job log says why." >> "$summary"' ERR
 
+# Main as it is now: the security pass may have merged since the clone.
+git fetch -q origin main
 git checkout -q -B "$branch" origin/main
 # Never to an older pubrules than main already runs: the open pull request, if any,
 # is left for a night whose pubrules is new enough.
@@ -28,8 +29,8 @@ if ! why=$("$(dirname "$0")/not-backwards.sh" .); then
   exit 0
 fi
 # While the security pass's pull request is open, the bumps wait: the floors
-# land first, on a main the bumps then start from. security.sh DMs louder each
-# night from the third, so a stuck one can't hold the bumps back unseen.
+# land first, on a main the bumps then start from (the same night, where it merged).
+# security.sh says so from the third night, so a stuck one can't hold them back unseen.
 security=$(gh pr list --repo "$REPO" --head pubrules-security --state open --json number --jq '.[0].number // empty')
 if [[ -n "$security" ]]; then
   echo "$REPO: the bumps wait for the advisory floors' [#$security](https://github.com/$REPO/pull/$security)." >> "$summary"
@@ -53,13 +54,18 @@ if [[ -z "$made" ]]; then
   exit 0
 fi
 
-# The same change as the open pull request's: leave it, its CI and the DM
-# already sent alone.
+# The same change as the open pull request's: leave it and its CI alone, unless it is
+# green and the nightly merges here (hand_on_open).
 tree=$(git rev-parse 'HEAD^{tree}')
 printf '\n<!-- pubrules-nightly tree=%s -->\n' "$tree" >> "$body"
 # The body is read whole before grep: `gh ... | grep -q` under pipefail fails when grep
 # stops at the match and gh, still writing, dies of SIGPIPE, so a match read as none.
 if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO" --json body --jq .body)"; then
+  if hand_on_open "$pr" "$branch"; then
+    echo "$REPO: [#$pr](https://github.com/$REPO/pull/$pr) already carried tonight's update: $handed." >> "$summary"
+    tell "$state" "updates were open and green, $handed" "$pr"
+    exit 0
+  fi
   echo "$REPO: #$pr already carries tonight's update." >> "$summary"
   exit 0
 fi
@@ -80,7 +86,7 @@ trap - ERR
 if wait_ci "$head"; then
   hand_on "$pr" "$head"
   echo "$REPO: [#$pr]($link) is green: $handed." >> "$summary"
-  notify "$REPO nightly <$link|#$pr> is green ($made), $handed."
+  tell "$state" "updates are green ($made), $handed" "$pr"
   exit 0
 fi
 with_updates=$failed
@@ -109,14 +115,14 @@ if [[ "${commits[0]}" = pins ]] && [[ ${#commits[@]} -gt 1 ]] \
     gh pr edit "$pr" --repo "$REPO" --body-file "$body.new"
     hand_on "$pr" "$pins"
     echo "$REPO: [#$pr]($link) is green with the pins alone: $handed." >> "$summary"
-    notify "$REPO nightly <$link|#$pr> is green with the pub* pins alone: the dependency updates failed CI ($with_updates) and were dropped. It is $handed."
+    tell "$state" "updates are green with the pub* pins alone, $handed; the dependency updates failed CI ($with_updates) and were dropped" "$pr"
     exit 0
   fi
   git push -q --force origin "$head:$branch"
   echo "$REPO: [#$pr]($link) is made, and its CI fails with the dependency updates ($with_updates) and without them ($failed)." >> "$summary"
-  notify "$REPO nightly <$link|#$pr> fails, with the dependency updates ($with_updates) and without them ($failed)."
+  tell failed "updates fail, with the dependency updates ($with_updates) and without them ($failed)" "$pr"
   exit 1
 fi
 echo "$REPO: [#$pr]($link) is made, and its CI fails: $with_updates" >> "$summary"
-notify "$REPO nightly <$link|#$pr> fails: $with_updates"
+tell failed "updates fail: $with_updates" "$pr"
 exit 1

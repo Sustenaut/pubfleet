@@ -7,19 +7,20 @@
 # night, pubrules-security, and keeps one pull request there: the locked
 # copies the floors raised, and those it could not (a requirement that excludes
 # the floor, a crate cargo vet does not cover yet, a repository whose pinned
-# pubrules predates floors). While that pull request is open, update.sh leaves
-# the bumps for another night. From its third night open, the DM says that the
-# bumps are waiting on it. Each package pubrel releases gets a `security` change
+# pubrules predates floors). A green one is merged where the nightly merges (hand_on in
+# lib.sh), and the bumps follow the same night; while it is open, update.sh leaves
+# them for another night. From its third night open, the night's message says
+# that the bumps are waiting on it. Each package pubrel releases gets a `security` change
 # row in the same commit (`pubrules record --category security`).
 #
 # Env: REPO (owner/name), FLOORS (the fleet's floors file; none: no pass),
-# GH_TOKEN (may push and open pull requests there), and optionally SLACK_TOKEN
-# and SLACK_USER. NOW (seconds since the epoch) stands in for the clock in tests.
+# GH_TOKEN (may push and open pull requests there), and optionally TOLD (lib.sh, tell)
+# and MERGED_FILE (lib.sh, hand_on). NOW (seconds since the epoch) stands in for the clock in tests.
 set -euo pipefail
 
 branch=pubrules-security
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
-# The night from which an open pull request's DM says the bumps wait on it.
+# The night from which an open pull request's line says the bumps wait on it.
 ESCALATE=3
 
 . "$(dirname "$0")/lib.sh"
@@ -43,7 +44,7 @@ pr=${open%% *}
 if [[ -z "$(git status --porcelain)" ]]; then
   if [[ -n "$left" ]]; then
     printf '%s: no locked copy moved; left:\n%s\n' "$REPO" "$left" >> "$summary"
-    notify "$REPO: advisory floors left without a pull request: ${left//$'\n'/; }"
+    tell person "advisory floors left without a pull request: ${left//$'\n'/; }"
   else
     echo "$REPO: no locked copy is below a floor." >> "$summary"
   fi
@@ -100,14 +101,20 @@ if [[ -n "$open" ]]; then
 fi
 waiting=""
 if (( nights >= ESCALATE )); then
-  waiting=" Open for $nights nights: $REPO's bumps wait on it."
+  waiting="; open for $nights nights, and the bumps wait on it"
 fi
 
 # The body is read whole before grep: `gh ... | grep -q` under pipefail fails when grep
 # stops at the match and gh, still writing, dies of SIGPIPE, so a match read as none.
 if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO" --json body --jq .body)"; then
+  if hand_on_open "$pr" "$branch"; then
+    echo "$REPO: [#$pr](https://github.com/$REPO/pull/$pr) already carried tonight's floors: $handed." >> "$summary"
+    [[ -z "$merged" ]] || waiting=""
+    tell "$state" "advisory floors were open and green, $handed$waiting" "$pr"
+    exit 0
+  fi
   echo "$REPO: [#$pr](https://github.com/$REPO/pull/$pr) already carries tonight's floors." >> "$summary"
-  [[ -z "$waiting" ]] || notify "$REPO advisory floors <https://github.com/$REPO/pull/$pr|#$pr> want a merge.$waiting"
+  [[ -z "$waiting" ]] || tell person "advisory floors want a merge$waiting" "$pr"
   exit 0
 fi
 
@@ -126,10 +133,11 @@ trap - ERR
 
 if wait_ci "$head"; then
   hand_on "$pr" "$head"
+  [[ -z "$merged" ]] || waiting=""
   echo "$REPO: [#$pr]($link) is green: $handed." >> "$summary"
-  notify "$REPO advisory floors <$link|#$pr> are green, $handed.$waiting"
+  tell "$state" "advisory floors are green, $handed$waiting" "$pr"
   exit 0
 fi
 echo "$REPO: [#$pr]($link) is made, and its CI fails: $failed" >> "$summary"
-notify "$REPO advisory floors <$link|#$pr> fail: $failed$waiting"
+tell failed "advisory floors fail: $failed$waiting" "$pr"
 exit 1

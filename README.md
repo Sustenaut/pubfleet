@@ -208,9 +208,10 @@ and opens that pull request for an operator to merge.
 
 `deploy`, optional and false when left out, marks a repository the convergence
 engine walks: the state says whether, and the repository's `pubrules.json` deploy
-block says how. `queue`, optional and false when left out, lets the nightly queue a green
-pull request in a governed repository that deploys on merge, which it otherwise leaves for
-a person (The nightly); the repos file carries it as `"queue": true`.
+block says how. `queue`, optional and false when left out, lets the nightly merge
+a green pull request in a governed repository whatever merging does there: one that deploys
+on merge, releases no package, or has no merge queue, which it otherwise leaves for a
+person (The nightly); the repos file carries it as `"queue": true`.
 
 It checks the file's shape, then through `gh` that each repository exists under
 the owner, that each with `protect` has a sound protect block, and that each with
@@ -448,20 +449,32 @@ and writes the body. What those commits hold, and the `update` and `security`
 settings a repository's `pubrules.json` gives them, are pubrules' (its README,
 "The nightly"). An open pull request is updated, never a second one opened,
 and left alone when the night brings nothing new. When its CI fails, the pins
-are tested alone: if they pass, the dependency commits are dropped. The nightly
-never merges it itself. A green one is handed on (`hand_on` in
-`.github/nightly/lib.sh`), so that a person's only step is to approve a release:
-where the repository releases its one package by label (`ci.release.label` in its
-`pubrules.json`, the name in `release.json`) and the pull request carries a change
-row, it is labelled `release-<name>`, whose merge asks the convergence engine for
-that release; then it is queued in main's merge queue, pinned to the commit CI
-passed (`enqueuePullRequest` with `expectedHeadOid`), so the queue merges only
-what was tested. Only a repository that releases a package (it has a `release.json`)
-and deploys nothing on merge (no `deploy` block, not `kind` service) is queued, unless
-its entry in the state file says `"queue": true`, which queues a deploying one too:
-its merge then deploys. Where main has no merge queue, or GitHub refuses the queue, it is
-left for a person. The Sustenaut bot sends a Slack DM when it is green, saying
-what was done, or when it fails.
+are tested alone: if they pass, the dependency commits are dropped.
+
+**Merging.** A green pull request is handed on (`hand_on` in `.github/nightly/lib.sh`), so
+that a person's only step is to approve a release. Where the repository releases its one
+package by label (`ci.release.label` in its `pubrules.json`, the name in `release.json`)
+and the pull request carries a change row, it is labelled `release-<name>`, whose merge
+asks the convergence engine for that release. Then it is merged, and only as it was
+tested: through main's merge queue, pinned to the commit CI passed (`enqueuePullRequest`
+with `expectedHeadOid`), or, where main has no queue (a private repository's), at that
+commit. The nightly merges in two kinds of repository:
+
+- one that releases a package (it has a `release.json`), deploys nothing on merge (no
+  `deploy` block, not `kind` service) and has a merge queue;
+- any whose entry in the state file says `"queue": true`. Its merge may deploy: the
+  entry is the standing approval of that.
+
+Any other is left for a person, as is one GitHub refuses or the queue drops. A pull
+request an earlier night left open, green and with tonight's very change is merged too.
+After a merge that deploys, the job waits up to 90 minutes for the runs on the merge
+commit (`.github/nightly/deploys.sh`) and fails when one does. Nothing is rolled back.
+
+**One message.** Each repository's job writes down what it did (`tell` in `lib.sh`), and
+once all are done the message job puts it in one message (`.github/nightly/message.sh`):
+the counts, then what failed, what waits for a person, and what merged. With the notify
+secrets it is one Slack DM. Without them nothing is sent, and the caller finds the text in
+the workflow's output `message`, to send with what it has to say itself.
 
 **The security pass.** Before that, when the `floors` input hands in the fleet's
 advisory floors (release-state's `floors.json`, checked with `pubfleet floors
@@ -469,10 +482,10 @@ advisory floors (release-state's `floors.json`, checked with `pubfleet floors
 `pubrules-security` branch made fresh from main each night, and keeps one pull
 request, "Security: advisory floors", that lists the locked copies raised and
 those left for a person (a requirement that excludes the floor, a crate cargo vet
-does not cover yet, a pinned pubrules older than 0.60.0). While it is open the
-update job leaves the bumps for another night; from its third night open, the DM
-says the bumps wait on it. A green one is handed on the same way: labelled for the
-security release its change row asks for, and queued.
+does not cover yet, a pinned pubrules older than 0.60.0). A green one
+is handed on the same way, labelled for the security release its change row asks for, and
+where it merges the bumps follow in the same run. While it is open the update job leaves
+them for another night; from its third night open, the message says the bumps wait on it.
 
 **Where floors come from.** `pubfleet floors --advisories OUT --repos DIR...
 floors.json` asks OSV, through integrations' `osv.audit`, which advisories affect

@@ -2,10 +2,11 @@ Feature: The nightly keeps every governed repository current, through a pull req
   nightly.yml checks out each repository the repos input governs and runs
   `pubrules nightly` there (.github/nightly/update.sh), which commits the moved
   pins and the updates and writes the pull request's body. The workflow keeps
-  one pull request per repository and never merges it itself: a green one goes into
-  main's merge queue, pinned to the commit CI passed, labelled for its release where
-  the repository releases by label, so a person's only step is to approve that
-  release. It installs pubrules'
+  one pull request per repository. A green one is merged as it was tested, through
+  main's merge queue or, where main has none, at the commit CI passed, in every
+  repository that releases a package and deploys nothing and every one the state marks,
+  and labelled for its release where the repository releases by label, so a person's only
+  step is to approve that release. The run ends with one message for all of it. It installs pubrules'
   latest release when its api is the one pubfleet was tested on, else the one the
   latest pubfleet release locks (.github/nightly/install.sh), so each repository
   moves to that pubrules.
@@ -14,10 +15,10 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Given a scratch directory
     And the program under test is "pubfleet"
 
-  Scenario: The nightly workflow updates one pull request and merges none itself
+  Scenario: The nightly workflow updates one pull request, and merges only what CI passed
     When I parse the workflow "nightly.yml"
     Then it runs by hand and when called, with no schedule of its own
-    And neither it nor its script merges a pull request, or turns on auto-merge
+    And its scripts merge only at a commit they name, and never turn on auto-merge
     And its script updates an open pull request before opening one
     And its script re-tests the pins alone when CI fails
 
@@ -290,8 +291,8 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And the branch "pubrules-security" carries one commit on main, "Advisory floors"
     And its body lists "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)" under "Raised"
     And its body lists "serde_json 1.0.157: needs a cargo vet audit" under "Left, for a person"
-    And the DM says "advisory floors <https://github.com/o/r/pull/7|#7> are green"
-    And the DM does not say "nights"
+    And the message says "advisory floors are green"
+    And the message does not say "nights"
 
   Scenario: The floors commit carries a security change row for the package pubrel releases
     Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
@@ -313,27 +314,27 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And the repository releases a package with pubrel
     And last night's security pass opened #7 with the same floors
     When the security pass runs
-    Then it neither pushes, edits nor DMs, and says #7 already carries tonight's floors
+    Then it neither pushes, edits nor tells, and says #7 already carries tonight's floors
 
-  Scenario: From its third night open, the DM says the bumps wait on it
+  Scenario: From its third night open, the message says the bumps wait on it
     Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
     And the security pull request #5 has been open for 3 nights
     When the security pass runs
     Then it edits #5 instead of opening another
-    And the DM says "Open for 3 nights: o/r's bumps wait on it."
+    And the message says "open for 3 nights, and the bumps wait on it"
 
-  Scenario: On its second night open, the DM does not escalate
+  Scenario: On its second night open, the message does not escalate
     Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
     And the security pull request #5 has been open for 2 nights
     When the security pass runs
     Then it edits #5 instead of opening another
-    And the DM does not say "nights"
+    And the message does not say "nights"
 
-  Scenario: A night that brings the same floors leaves the open pull request, its CI and the DM alone
+  Scenario: A night that brings the same floors leaves the open pull request and its CI alone
     Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
     And last night's security pass opened #7 with the same floors
     When the security pass runs
-    Then it neither pushes, edits nor DMs, and says #7 already carries tonight's floors
+    Then it neither pushes, edits nor tells, and says #7 already carries tonight's floors
 
   Scenario: When nothing is below a floor, the open security pull request is closed
     Given the security pull request #5 has been open for 1 nights
@@ -398,7 +399,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then the branch "pubrules-nightly" carries the commits "pins, Advisory floors" on main
     And the floors commit carries a "security" change row
     And the nightly pull request's body lists "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)" under "Advisory floors"
-    And the DM says "is green (pins floors)"
+    And the message says "updates are green (pins floors)"
 
   Scenario: When the dependency updates fail CI, the pins go alone with the floors
     Given pubrules nightly makes the commits "pins deps"
@@ -407,7 +408,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And CI fails below the floor
     When the update script runs
     Then the branch "pubrules-nightly" carries the commits "pins, Advisory floors" on main
-    And the DM says "is green with the pub* pins alone"
+    And the message says "updates are green with the pub* pins alone"
     And the edited body lists "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)" under "Advisory floors" once
 
   Scenario: A night with nothing to update applies no floors
@@ -424,7 +425,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the update script runs
     Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
     And no pull request is labelled
-    And the DM says "is green (pins), queued to merge."
+    And the message says "updates are green (pins), merged"
 
   Scenario: Where the repository releases its package by label, the pull request is labelled for that release
     Given pubrules nightly makes the commits "pins"
@@ -435,7 +436,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the update script runs
     Then the pull request #7 is labelled "release-pubrel"
     And the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
-    And the DM says "labelled release-pubrel, queued to merge: approve its release when asked."
+    And the message says "labelled release-pubrel, merged: approve its release when asked"
 
   Scenario: A pull request that carries no change row gets no release label
     Given pubrules nightly makes the commits "pins"
@@ -449,14 +450,14 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the update script runs
     Then no pull request is queued
     And no pull request is labelled
-    And the DM says "this repository releases no package: merge it when you are ready."
+    And the message says "this repository releases no package: merge it when you are ready"
 
   Scenario: A repository that releases a package but deploys on merge has its pull request left for a person
     Given pubrules nightly makes the commits "pins"
     And the repository releases a package and deploys on merge
     When the update script runs
     Then no pull request is queued
-    And the DM says "this repository deploys on merge: merge it when you are ready."
+    And the message says "this repository deploys on merge: merge it when you are ready"
 
   Scenario: A deploying repository the state marks to queue has its pull request queued
     Given pubrules nightly makes the commits "pins"
@@ -464,7 +465,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And the state marks the repository to queue
     When the update script runs
     Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
-    And the DM says "is green (pins), queued to merge."
+    And the message says "updates are green (pins), merged"
 
   Scenario: Where main has no merge queue, the pull request is left for a person
     Given pubrules nightly makes the commits "pins"
@@ -472,7 +473,8 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And main has no merge queue
     When the update script runs
     Then no pull request is queued
-    And the DM says "main has no merge queue: merge it when you are ready."
+    And no pull request is merged
+    And the message says "main has no merge queue: merge it when you are ready"
 
   Scenario: A queue GitHub refuses leaves the pull request for a person, with a warning
     Given pubrules nightly makes the commits "pins"
@@ -480,7 +482,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And GitHub refuses to queue the pull request
     When the update script runs
     Then it succeeds with the warning "o/r: #7 could not be queued"
-    And the DM says "not queued (GitHub refused): merge it when you are ready."
+    And the message says "not queued, GitHub refused (a rule is unmet or the token ran out): merge it when you are ready"
 
   Scenario: The pins that go alone are queued at the pins' commit
     Given pubrules nightly makes the commits "pins deps"
@@ -488,7 +490,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And CI fails with the dependency updates
     When the update script runs
     Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
-    And the DM says "is green with the pub* pins alone"
+    And the message says "updates are green with the pub* pins alone"
 
   Scenario: A green security pull request is queued and labelled for its security release
     Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
@@ -497,4 +499,153 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the security pass runs
     Then the pull request #7 is labelled "release-pubrel"
     And the pull request #7 is queued in main's merge queue at the head of "pubrules-security"
-    And the DM says "are green, labelled release-pubrel, queued to merge: approve its release when asked."
+    And the message says "advisory floors are green, labelled release-pubrel, merged: approve its release when asked"
+
+  Scenario: A service the state marks is merged too, though it releases no package
+    Given pubrules nightly makes the commits "pins"
+    And the repository is a service
+    And the state marks the repository to queue
+    When the update script runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+    And the run remembers the merge, for the deploy
+
+  Scenario: Where main has no merge queue, a marked repository's pull request is merged at the commit CI passed
+    Given pubrules nightly makes the commits "pins"
+    And the repository is a service
+    And the state marks the repository to queue
+    And main has no merge queue
+    When the update script runs
+    Then no pull request is queued
+    And the pull request #7 is merged at the head of "pubrules-nightly"
+    And the run remembers the merge, for the deploy
+
+  Scenario: A merge GitHub refuses leaves the pull request for a person, with a warning
+    Given pubrules nightly makes the commits "pins"
+    And the state marks the repository to queue
+    And main has no merge queue
+    And GitHub refuses to merge the pull request
+    When the update script runs
+    Then it succeeds with the warning "o/r: #7 could not be merged"
+    And the message says "person: updates are green (pins), not merged, GitHub refused (main moved, a rule is unmet or the token ran out): merge it when you are ready"
+
+  Scenario Outline: A pull request the merge queue does not merge is left for a person
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
+    And the merge queue answers "<look>"
+    When the update script runs
+    Then the message says "person: updates are green (pins), <said>"
+    And the run remembers no merge
+
+    Examples:
+      | look       | said                                                           |
+      | OPEN false | not merged (the merge queue dropped it): look at its checks    |
+      | OPEN true  | queued to merge; if it merges later, its deploy is not watched |
+
+  Scenario: An open pull request that already carries tonight's updates is merged once it is green
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
+    And last night's update left #7 open with the same updates
+    When the update script runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+    And the message says "updates were open and green, merged"
+
+  Scenario: One that is not green is left alone
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
+    And last night's update left #7 open with the same updates
+    And CI fails on every commit
+    When the update script runs
+    Then no pull request is queued
+    And nothing is told of the repository
+
+  Scenario: Open and green security floors are merged, and the bumps follow in the same run
+    Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And last night's security pass opened #7 with the same floors
+    And the state marks the repository to queue
+    When the security pass runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-security"
+    And the message says "advisory floors were open and green, merged"
+
+  Scenario: The bumps start from main as the security pass left it
+    Given pubrules nightly makes the commits "pins"
+    And main moved after the clone
+    When the update script runs
+    Then the branch "pubrules-nightly" carries the commits "pins" on main
+
+  # --- After a merge: the deploy ---------------------------------------------------------
+
+  Scenario: A deploy that passes after the merge is said in the summary
+    Given the repository is a service
+    And the nightly merged
+    When the deploys are watched
+    Then it passes and the summary says "passed: ci, deploy"
+    And nothing is told of the repository
+
+  Scenario: A deploy that fails after the merge fails the job and is told
+    Given the repository is a service
+    And the nightly merged
+    And the deploy fails
+    When the deploys are watched
+    Then it fails and the message says "failed: deploy u-deploy. Nothing was rolled back"
+
+  Scenario: Runs that never end are told
+    Given the repository is a service
+    And the nightly merged
+    And the deploy never ends
+    When the deploys are watched
+    Then it fails and the message says "had not ended after 90 minutes"
+
+  Scenario Outline: With no merge, or no deploy, nothing is waited for
+    Given <first>
+    And <second>
+    When the deploys are watched
+    Then it asks GitHub nothing
+
+    Examples:
+      | first                           | second                       |
+      | the repository is a service     | the nightly merged nothing   |
+      | the repository releases a package | the nightly merged         |
+
+  # --- One message -------------------------------------------------------------------------
+
+  Scenario: The run ends with one message, what needs a person first
+    Given the jobs told:
+      | repo | state  | text                                                          | pr |
+      | o/a  | merged | updates are green (pins), merged                              | 1  |
+      | o/a  | merged | advisory floors are green, merged                             | 2  |
+      | o/b  | failed | updates fail: u                                               | 3  |
+      | o/c  | person | updates are green (pins), main has no merge queue             | 4  |
+      | o/d  | merged | labelled release-d, merged: approve its release when asked    | 5  |
+      | o/e  |        |                                                               |    |
+    And the job of "o/f" left nothing
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 2 merged, 1 for you, 2 failed, 1 with nothing new. <https://run|The run>
+      *Failed*
+      • b <https://github.com/o/b/pull/3|#3>: updates fail: u
+      • f: its job did not run to the end
+      *For you*
+      • c <https://github.com/o/c/pull/4|#4>: updates are green (pins), main has no merge queue
+      *Merged, with a release to approve*
+      • d <https://github.com/o/d/pull/5|#5>: labelled release-d, merged: approve its release when asked
+      *Merged*: a <https://github.com/o/a/pull/1|#1>, a <https://github.com/o/a/pull/2|#2>
+      """
+
+  Scenario: A dependency cycle is in the message
+    Given the jobs told:
+      | repo | state | text | pr |
+      | o/e  |       |      |    |
+    And the cycles job failed
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 0 merged, 0 for you, 0 failed, 1 with nothing new. <https://run|The run>
+      *Dependency cycles*: the check failed; its job says which.
+      """
+
+  Scenario: Only the message job talks to Slack, and it gives the message to a caller too
+    When I parse the workflow "nightly.yml"
+    Then only the message job has the Slack secrets
+    And the message is an output for the caller
+    And without the Slack secrets nothing is sent
