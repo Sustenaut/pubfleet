@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.13.2 is released as v0.13.2 from commit 32fd3ad6fa886b3aea6b1e127d4b1540252facaf.",
+      "content": "pubfleet 0.14.0 is released as v0.14.0 from commit 45c7238e1954acd6c78f8c751d88b501334780a9.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.13.2",
+            "0.14.0",
             "pubfleet --version",
-            "pubfleet 0.13.2",
-            "v0.13.2",
-            "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+            "pubfleet 0.14.0",
+            "v0.14.0",
+            "45c7238e1954acd6c78f8c751d88b501334780a9"
           ]
         ]
       },
-      "scope": "the published release v0.13.2 of pubfleet",
+      "scope": "the published release v0.14.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+          "revision": "45c7238e1954acd6c78f8c751d88b501334780a9"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.13.2 was released on 2026-12-25 from commit 32fd3ad6fa886b3aea6b1e127d4b1540252facaf with these changes.",
+      "content": "pubfleet 0.14.0 was released on 2026-12-26 from commit 45c7238e1954acd6c78f8c751d88b501334780a9 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,29 @@
         ],
         "rows": [
           [
-            "added",
-            "A fleet run may say `\"by_hand\": true`: only a person starts it, with the control plane's button, so it takes no `at`, `days`, `when` or `late_after_minutes`"
+            "changed",
+            "The nightly merges every green pull request in a repository whose entry in the state file says `\"queue\": true`, a service or a private repository without a merge queue included, one left open by an earlier night too; the updates follow a merged security pass in the same run, and the job waits for the deploy a merge starts"
+          ],
+          [
+            "changed",
+            "The nightly sends one Slack message when every repository is done, in place of one for each pull request, and gives it to its caller as the output `message`"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.13.2 of pubfleet",
+      "scope": "the published release v0.14.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+          "revision": "45c7238e1954acd6c78f8c751d88b501334780a9"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.13.2 passed these security checks before release on 2026-12-25.",
+      "content": "pubfleet 0.14.0 passed these security checks before release on 2026-12-26.",
       "data": {
         "columns": [
           {
@@ -107,44 +111,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/pubfleet/actions/runs/51799291474"
+            "https://github.com/Sustenaut/pubfleet/actions/runs/51981265284"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "582e5d398ab61a75a8087e500248868f0881f0c4f7d23f1d4e7d97eab7aaeeff"
+            "8bdca2ef6cd689fe1eb9f201be4f2b8ffc23007f3b64cfd210c76f43e4165403"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+            "45c7238e1954acd6c78f8c751d88b501334780a9"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+            "45c7238e1954acd6c78f8c751d88b501334780a9"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.13.2 of pubfleet",
+      "scope": "the published release v0.14.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "32fd3ad6fa886b3aea6b1e127d4b1540252facaf"
+          "revision": "45c7238e1954acd6c78f8c751d88b501334780a9"
         }
       ]
     }
   },
-  "created": "2026-12-25T00:00:00Z",
+  "created": "2026-12-26T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
