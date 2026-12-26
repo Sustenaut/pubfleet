@@ -277,7 +277,7 @@ case "$1 $2" in
         {\\"status\\": \\"${DEPLOY_STATUS:-completed}\\", \\"conclusion\\": \\"${DEPLOY:-success}\\", \\"url\\": \\"u-deploy\\", \\"workflowName\\": \\"deploy\\"}]"
       exit 0
     fi
-    conclusion=${CI:-success}
+    conclusion=${CI_RESULT:-success}
     if [ -n "${DEPS_FAIL:-}" ] && git cat-file -e "$sha:deps.txt" 2>/dev/null; then conclusion=failure; fi
     if [ -n "${FLOOR_NEEDED:-}" ] && ! git show "$sha:Cargo.lock" | grep -q serde_json; then conclusion=failure; fi
     echo "[{\\"status\\": \\"completed\\", \\"conclusion\\": \\"$conclusion\\", \\"url\\": \\"u-$conclusion\\"}]" ;;
@@ -776,7 +776,7 @@ def queue_answers(night, look):
 
 @given("CI fails on every commit")
 def ci_fails(night):
-    night["env"]["CI"] = "failure"
+    night["env"]["CI_RESULT"] = "failure"
 
 
 @given("main moved after the clone")
