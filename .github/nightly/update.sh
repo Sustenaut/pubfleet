@@ -4,7 +4,8 @@
 #
 # Env: REPO (owner/name), PUBREL and PUB (their latest releases), GH_TOKEN
 # (may push and open pull requests there), RUN_URL, and optionally FLOORS (the
-# fleet's floors file), TOLD (lib.sh, tell) and MERGED_FILE (lib.sh, hand_on).
+# fleet's floors file), TOLD (lib.sh, tell), MERGED_FILE (lib.sh, hand_on), and
+# CLIENT_ID and APP_KEY (lib.sh, fresh_token).
 set -euo pipefail
 
 branch=pubrules-nightly

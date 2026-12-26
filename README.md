@@ -530,7 +530,10 @@ It pushes and opens the pull requests as the **Sustenaut nightly** GitHub
 App, which is installed on each owner whose repositories it governs. For each
 repository it mints a token for that repository alone, with contents,
 pull-requests and workflows write and actions read, which expires within the
-hour (`actions/create-github-app-token`). The repository variable
+hour (`actions/create-github-app-token`). A pass that waits longer than half an
+hour, on CI or the merge queue, mints the next one itself
+(`.github/nightly/lib.sh`), and gives the key to none of the programs it runs.
+The repository variable
 `NIGHTLY_APP_CLIENT_ID` (the app's client id) and secret `NIGHTLY_APP_KEY`
 (its private key) set it up when run by hand, and `client-id` and `app-key`
 when called. Without them it

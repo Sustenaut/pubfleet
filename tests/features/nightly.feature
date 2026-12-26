@@ -528,6 +528,41 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then it succeeds with the warning "o/r: #7 could not be merged"
     And the message says "person: updates are green (pins), not merged, GitHub refused (main moved, a rule is unmet or the token ran out): merge it when you are ready"
 
+  Scenario: A pass that waits over an hour for CI queues the pull request with a token minted since
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
+    And the App's key is given
+    And CI takes 100 minutes
+    When the update script runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+    And every call after the first hour is made with a token less than an hour old
+    And each new token is for "o/r" alone, with "contents: write, pull_requests: write, workflows: write, actions: read"
+    And pubrules never sees the App's key
+
+  Scenario: A short pass mints no token
+    Given pubrules nightly makes the commits "pins"
+    And the App's key is given
+    And CI takes 10 minutes
+    When the update script runs
+    Then it mints no token
+
+  Scenario: A token that can't be minted is warned of, and the pass goes on
+    Given pubrules nightly makes the commits "pins"
+    And the App's key is given
+    And CI takes 40 minutes
+    And GitHub mints no token
+    When the update script runs
+    Then it succeeds with the warning "o/r: no new token for the App; going on with the one that expires"
+
+  Scenario: A deploy watched for over an hour is watched with a token minted since, that only reads
+    Given the repository is a service
+    And the nightly merged
+    And the App's key is given
+    And the deploy never ends
+    When the deploys are watched
+    Then every call after the first hour is made with a token less than an hour old
+    And each new token is for "o/r" alone, with "contents: read, actions: read"
+
   Scenario Outline: A pull request the merge queue does not merge is left for a person
     Given pubrules nightly makes the commits "pins"
     And the repository releases a package

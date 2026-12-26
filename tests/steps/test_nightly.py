@@ -4,6 +4,7 @@ install.sh and pubrel-version.sh, which choose what it installs."""
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -78,6 +79,10 @@ def app_token(workflow):
     assert given["owner"] == "${{ steps.where.outputs.owner }}"
     assert given["repositories"] == "${{ steps.where.outputs.name }}"
     update = next(s for s in _steps(workflow) if "update.sh" in s.get("run", ""))
+    # Each script that waits can mint the next token.
+    for script in ("security.sh", "update.sh", "deploys.sh"):
+        step = next(s for s in _steps(workflow) if script in s.get("run", ""))
+        assert step["env"]["APP_KEY"] == given["private-key"], script
     assert update["env"]["GH_TOKEN"] == "${{ steps.app-updates.outputs.token || steps.token.outputs.token }}"
 
 
@@ -223,6 +228,7 @@ if [ "$1" = "record" ]; then
   fi
   exit 0
 fi
+if [ -n "${APP_KEY:-}" ]; then echo "$1" >> "$GH_LOG.key-seen"; fi
 # nightly: one commit per word of $NIGHTLY (a file named by it), the body, and the
 # commits' names as its last line, as pubrules nightly prints them.
 if [ "$1" = "nightly" ]; then
@@ -243,8 +249,17 @@ printf '%s' "${REPORT:-}"
 FAKE_GH = """#!/usr/bin/env bash
 # Logs each call; answers pr list from $OPEN_PR (\"number createdAt\"; the
 # bumps' from $OPEN_NIGHTLY), pr create
-# with a URL, pr view with $PR_BODY, and run list with one green run.
+# with a URL, pr view with $PR_BODY, and run list with one green run. Notes the clock and
+# the token of each call made with $GH_TOKEN, and mints token-<the clock> for the App.
 echo "gh $*" >> "$GH_LOG"
+if [[ "$*" == *"Authorization: Bearer"* ]]; then
+  if [[ "$2" == */installation ]]; then echo 42; exit 0; fi
+  if [ -n "${NO_MINT:-}" ]; then echo "HTTP 500" >&2; exit 1; fi
+  cat >> "$GH_LOG.minted"
+  echo "token-$(date +%s)"
+  exit 0
+fi
+echo "$(date +%s) $GH_TOKEN" >> "$GH_LOG.tokens"
 case "$1 $2" in
   "pr list")
     if [[ "$*" == *pubrules-nightly* ]]; then echo "${OPEN_NIGHTLY:-}"
@@ -277,11 +292,25 @@ case "$1 $2" in
         {\\"status\\": \\"${DEPLOY_STATUS:-completed}\\", \\"conclusion\\": \\"${DEPLOY:-success}\\", \\"url\\": \\"u-deploy\\", \\"workflowName\\": \\"deploy\\"}]"
       exit 0
     fi
+    if [ -n "${CI_MINUTES:-}" ] && [ "$(awk '{s += $1} END {print s}' "$SLEPT")" -lt $((CI_MINUTES * 60)) ]; then
+      echo '[{"status": "in_progress", "conclusion": "", "url": "u-ci"}]'; exit 0
+    fi
     conclusion=${CI_RESULT:-success}
     if [ -n "${DEPS_FAIL:-}" ] && git cat-file -e "$sha:deps.txt" 2>/dev/null; then conclusion=failure; fi
     if [ -n "${FLOOR_NEEDED:-}" ] && ! git show "$sha:Cargo.lock" | grep -q serde_json; then conclusion=failure; fi
     echo "[{\\"status\\": \\"completed\\", \\"conclusion\\": \\"$conclusion\\", \\"url\\": \\"u-$conclusion\\"}]" ;;
 esac
+"""
+
+
+# A sleep that only notes how long, and a clock that has moved by what was slept.
+FAKE_SLEEP = """#!/bin/sh
+echo "$1" >> "$SLEPT"
+"""
+FAKE_DATE = """#!/bin/sh
+PATH=${PATH#*:}
+if [ "$*" != "+%s" ] || [ ! -s "$SLEPT" ]; then exec date "$@"; fi
+echo $(( $(date +%s) + $(awk '{s += $1} END {print s}' "$SLEPT") ))
 """
 
 
@@ -303,7 +332,7 @@ def night(tmp_path):
     clone = tmp_path / "clone"
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    for name, text in (("pubrules", FAKE_PUBRULES), ("gh", FAKE_GH), ("sleep", "#!/bin/sh\nexit 0\n")):
+    for name, text in (("pubrules", FAKE_PUBRULES), ("gh", FAKE_GH), ("sleep", FAKE_SLEEP), ("date", FAKE_DATE)):
         (bin_ / name).write_text(text)
         (bin_ / name).chmod(0o755)
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
@@ -316,7 +345,7 @@ def night(tmp_path):
     subprocess.run([*git, "-C", str(clone), "commit", "-q", "-m", "first"], check=True)
     subprocess.run([*git, "-C", str(clone), "push", "-q", "origin", "main"], check=True)
     env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "REPO": "o/r", "GH_TOKEN": "t",
-           "GH_LOG": str(tmp_path / "gh.log"), "FLOORS": str(tmp_path / "floors.json"),
+           "GH_LOG": str(tmp_path / "gh.log"), "SLEPT": str(tmp_path / "slept"), "FLOORS": str(tmp_path / "floors.json"),
            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"), "TOLD": str(tmp_path / "told.jsonl"),
            "MERGED_FILE": str(tmp_path / "merged"), "MOVE": "", "REPORT": ""}
     return {"clone": clone, "env": env, "tmp": tmp_path}
@@ -787,6 +816,65 @@ def main_moved(night):
     _commit(other, "moved")
     night["tip"] = subprocess.run(["git", "-C", str(other), "rev-parse", "HEAD"],
                                   capture_output=True, text=True, check=True).stdout.strip()
+
+
+@given("the App's key is given")
+def app_key(night):
+    subprocess.run(["openssl", "genrsa", "-out", str(night["tmp"] / "key.pem"), "2048"], check=True, capture_output=True)
+    night["env"] |= {"CLIENT_ID": "Iv1.app", "APP_KEY": (night["tmp"] / "key.pem").read_text()}
+
+
+@given(parsers.parse("CI takes {minutes:d} minutes"))
+def ci_takes(night, minutes):
+    night["env"]["CI_MINUTES"] = str(minutes)
+
+
+@given("GitHub mints no token")
+def mints_none(night):
+    night["env"]["NO_MINT"] = "1"
+
+
+@then("every call after the first hour is made with a token less than an hour old")
+def tokens_fresh(ran):
+    calls = [line.split() for line in (ran["night"]["tmp"] / "gh.log.tokens").read_text().splitlines()]
+    start = int(calls[0][0])
+    late = [(int(at), token) for at, token in calls if int(at) - start >= 3600]
+    assert late, calls
+    assert all(token.startswith("token-") and at - int(token.removeprefix("token-")) < 3600 for at, token in late), late
+
+
+@then(parsers.parse('each new token is for "{repo}" alone, with "{permissions}"'))
+def token_scope(ran, repo, permissions):
+    """What each mint asked for, by a JWT the App's key signed for its client id."""
+    tmp = ran["night"]["tmp"]
+    asked = [json.loads(line) for line in (tmp / "gh.log.minted").read_text().splitlines()]
+    wanted = {"repositories": [repo.split("/")[1]], "permissions": dict(p.split(": ") for p in permissions.split(", "))}
+    assert asked and all(a == wanted for a in asked), asked
+    assert f"repos/{repo}/installation" in ran["gh"]
+    public = tmp / "key.pub"
+    subprocess.run(["openssl", "rsa", "-in", str(tmp / "key.pem"), "-pubout", "-out", str(public)],
+                   check=True, capture_output=True)
+
+    def raw(part):
+        return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+
+    for jwt in set(re.findall(r"Bearer (\S+)", ran["gh"])):
+        signed, _, signature = jwt.rpartition(".")
+        claims = json.loads(raw(signed.split(".")[1]))
+        assert claims["iss"] == "Iv1.app" and 0 < claims["exp"] - claims["iat"] <= 600, claims
+        (tmp / "signature").write_bytes(raw(signature))
+        subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(public), "-signature", str(tmp / "signature")],
+                       input=signed.encode(), check=True, capture_output=True)
+
+
+@then("pubrules never sees the App's key")
+def key_kept(ran):
+    assert not (ran["night"]["tmp"] / "gh.log.key-seen").exists()
+
+
+@then("it mints no token")
+def no_mint(ran):
+    assert ran["code"] == 0 and "Bearer" not in ran["gh"], ran
 
 
 @then("the run remembers the merge, for the deploy")

@@ -10,12 +10,13 @@
 #
 # Env: REPO (owner/name), MERGED_FILE (the merge commit, written by hand_on; no file:
 # nothing merged), GH_TOKEN (reads its runs), and optionally TOLD (lib.sh,
-# tell).
+# tell), CLIENT_ID and APP_KEY (lib.sh, fresh_token).
 set -euo pipefail
 
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 
 . "$(dirname "$0")/lib.sh"
+token_permissions='{"contents": "read", "actions": "read"}'
 
 [[ -s "${MERGED_FILE:-}" ]] || exit 0
 deploys_on_merge || exit 0
@@ -27,6 +28,7 @@ quiet=0
 before=""
 for _ in $(seq 90); do
   sleep 60
+  fresh_token
   runs=$(gh run list --repo "$REPO" --commit "$merged" --json status,conclusion,url,workflowName) || continue
   if ! jq -e 'length > 0 and all(.[]; .status == "completed")' <<<"$runs" > /dev/null; then
     quiet=0
