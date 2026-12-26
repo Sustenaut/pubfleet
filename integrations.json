@@ -43,6 +43,7 @@
       "plugin": "github.repo-ops",
       "paths": [
         ".github/nightly/install.sh",
+        ".github/nightly/deploys.sh",
         ".github/nightly/lib.sh",
         ".github/nightly/security.sh",
         ".github/nightly/update.sh",
@@ -70,7 +71,7 @@
     {
       "plugin": "slack.post",
       "paths": [
-        ".github/nightly/lib.sh",
+        ".github/nightly/post.sh",
         ".github/workflows/nightly.yml"
       ],
       "mode": "required"

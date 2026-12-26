@@ -1,31 +1,18 @@
 #!/usr/bin/env bash
-# What the nightly's two passes share (security.sh, update.sh): the Slack DM,
-# waiting for a commit's CI, and the floors commit on top of the bumps. Sourced,
-# not run.
+# What the nightly's scripts share (security.sh, update.sh, deploys.sh): what the run's
+# one message says of this repository, waiting for a commit's CI, the floors commit on top
+# of the bumps, and handing a green pull request on. Sourced, not run.
 #
-# Env: REPO, GH_TOKEN, optionally FLOORS (the fleet's floors file), SLACK_TOKEN
-# and SLACK_USER.
+# Env: REPO, GH_TOKEN, TOLD (where `tell` writes; none: only the log), and optionally
+# FLOORS (the fleet's floors file).
 
-# The integrations release that posts to Slack, installed once, when first needed.
-INTEGRATIONS_WHEEL="https://github.com/Sustenaut/integrations/releases/download/v0.3.0/integrations-0.3.0-py3-none-any.whl"
-INTEGRATIONS_SHA256=12b7741186db5e2fa50a4cbf4465b6e17d85d4c7624ef6ac5c1af9a2ba2d0628
-slack_tool=""
-
-post_to_slack() {
-  if [[ -z "$slack_tool" ]]; then
-    slack_tool=$(mktemp -d)
-    echo "integrations @ $INTEGRATIONS_WHEEL --hash=sha256:$INTEGRATIONS_SHA256" > "$slack_tool/requirements.txt"
-    python3 -m pip install --quiet --no-deps --require-hashes --target "$slack_tool" -r "$slack_tool/requirements.txt" \
-      || return 1
-  fi
-  PYTHONPATH="$slack_tool" python3 -m integrations slack post --channel "$SLACK_USER" --text "$1"
-}
-
-notify() {
-  if [[ -z "${SLACK_TOKEN:-}" ]] || [[ -z "${SLACK_USER:-}" ]]; then
-    echo "No Slack secrets: not sending \"$1\""; return 0
-  fi
-  post_to_slack "$1" || echo "::warning::the Slack DM failed: $1"
+# One line of the message the run ends with (message.sh): $1 is merged, person (left for
+# one) or failed, $2 what happened, $3 the pull request's number, where there is one.
+# Nothing is sent from here: a night is one message, not one for each repository.
+tell() {
+  echo "$1: $2"
+  [[ -z "${TOLD:-}" ]] || jq -cn --arg repo "$REPO" --arg state "$1" --arg text "$2" --arg pr "${3:-}" \
+    '{$repo, $state, $text, $pr}' >> "$TOLD"
 }
 
 # Every workflow run on commit $1 finished, and each succeeded or was
@@ -77,16 +64,74 @@ floors_commit() {
   fi
 }
 
+# Whether every workflow run on commit $1 has finished and passed, asked once.
+ci_passed() {
+  local runs
+  runs=$(gh run list --repo "$REPO" --commit "$1" --json status,conclusion,url) || return 1
+  jq -e 'length > 0 and all(.[]; .status == "completed"
+    and (.conclusion | IN("success", "skipped", "neutral")))' <<<"$runs" > /dev/null
+}
+
+# Whether merging in this repository deploys: a deploy block, or kind service.
+deploys_on_merge() {
+  [[ -f pubrules.json ]] && jq -e 'has("deploy") or .kind == "service"' pubrules.json > /dev/null 2>&1
+}
+
+# Whether the nightly merges this repository's green pull requests: one the state
+# repository marks `"queue": true` ($QUEUE_MARKED, from the repos input), or one that
+# releases a package (pubrel's release.json) and deploys nothing. Sets $kept to why not.
+merges_here() {
+  kept=""
+  [[ "${QUEUE_MARKED:-}" != true ]] || return 0
+  if [[ ! -f release.json ]]; then
+    kept="this repository releases no package: merge it when you are ready"
+    return 1
+  fi
+  if deploys_on_merge; then
+    kept="this repository deploys on merge: merge it when you are ready"
+    return 1
+  fi
+}
+
+# Waits, up to an hour, for main's merge queue to be done with pull request #$1. Sets
+# $settled to merged, dropped (the queue took it out, or it was closed) or waiting, and
+# $merged to the merge commit. Two looks in a row must find it out of the queue: GitHub
+# takes it out a moment before it says merged.
+wait_queue() {
+  local look out=0
+  settled=waiting
+  for _ in $(seq 60); do
+    sleep 60
+    look=$(gh api graphql -f query='query($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+          state isInMergeQueue mergeCommit { oid } } } }' \
+        -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F number="$1" \
+        --jq '.data.repository.pullRequest | "\(.state) \(.isInMergeQueue) \(.mergeCommit.oid // "")"') || continue
+    case "$look" in
+      "MERGED "*) settled=merged; merged=${look##* }; return 0 ;;
+      "OPEN true "*) out=0 ;;
+      *) out=$((out + 1)); if (( out == 2 )); then settled=dropped; return 0; fi ;;
+    esac
+  done
+}
+
 # A green pull request, #$1 at commit $2, handed on so that the only step left to a
 # person is the release's approval: labelled `release-<package>` where the repository
 # releases its one package by label (pubrules.json ci.release.label, release.json's
 # name) and the pull request carries a change row, so its merge asks the engine for
-# that release; then queued in main's merge queue, pinned to that commit, so it
-# merges only as tested. A main without a merge queue is left for a person. Run in
-# the clone, after the push. Sets $handed to what was done, for the DM.
+# that release; then, where merges_here says so, merged, and only as tested. Through
+# main's merge queue, pinned to that commit, waiting until the queue is done. A
+# main without a queue (a private repository's) is merged at that commit, when the
+# state marks the repository; GitHub refuses it when main's rules are not met. Run in
+# the clone, after the push. Sets $handed to what was done and $state to merged or
+# person, for tell, and $merged to
+# the merge commit, empty when it is not merged; writes that commit to $MERGED_FILE,
+# where deploys.sh finds it.
 hand_on() {
-  local pr=$1 head=$2 label="" name id
+  local pr=$1 head=$2 label="" name id settled=""
   handed=""
+  merged=""
+  state=person
   if [[ -f pubrules.json ]] && jq -e '.ci.release.label == true' pubrules.json > /dev/null 2>&1 \
       && name=$(jq -er '.name // empty' release.json 2>/dev/null) \
       && git diff --name-only origin/main "$head" | grep -qE '(^|/)unreleased/'; then
@@ -97,31 +142,54 @@ hand_on() {
       echo "::warning::$REPO: #$pr could not be labelled $label"
     fi
   fi
-  # Only a repository that releases a package (pubrel's release.json) and deploys nothing
-  # (no deploy block, not a service) has its pull request merged without a person, or
-  # one that deploys whose entry in the state repository says `"queue": true`
-  # ($QUEUE_DEPLOYING, from the repos input).
-  if [[ ! -f release.json ]]; then
-    handed+="this repository releases no package: merge it when you are ready"
-    return 0
-  fi
-  if [[ "${QUEUE_DEPLOYING:-}" != true && -f pubrules.json ]] \
-      && jq -e 'has("deploy") or .kind == "service"' pubrules.json > /dev/null 2>&1; then
-    handed+="this repository deploys on merge: merge it when you are ready"
+  if ! merges_here; then
+    handed+=$kept
     return 0
   fi
   if [[ "$(gh api "repos/$REPO/rules/branches/main" --jq '[.[].type] | index("merge_queue") != null')" != true ]]; then
-    handed+="main has no merge queue: merge it when you are ready"
-    return 0
-  fi
-  id=$(gh pr view "$pr" --repo "$REPO" --json id --jq .id)
-  if gh api graphql -f query='mutation($id: ID!, $head: GitObjectID!) {
-      enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { clientMutationId } }' \
-      -f id="$id" -f head="$head" > /dev/null; then
-    handed+="queued to merge"
-    [[ -z "$label" ]] || handed+=": approve its release when asked"
+    if [[ "${QUEUE_MARKED:-}" != true ]]; then
+      handed+="main has no merge queue: merge it when you are ready"
+      return 0
+    fi
+    if ! merged=$(gh api -X PUT "repos/$REPO/pulls/$pr/merge" -f merge_method=merge -f sha="$head" --jq .sha); then
+      merged=""
+      echo "::warning::$REPO: #$pr could not be merged"
+      handed+="not merged (GitHub refused): merge it when you are ready"
+      return 0
+    fi
   else
-    echo "::warning::$REPO: #$pr could not be queued"
-    handed+="not queued (GitHub refused): merge it when you are ready"
+    id=$(gh pr view "$pr" --repo "$REPO" --json id --jq .id)
+    if ! gh api graphql -f query='mutation($id: ID!, $head: GitObjectID!) {
+        enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { clientMutationId } }' \
+        -f id="$id" -f head="$head" > /dev/null; then
+      echo "::warning::$REPO: #$pr could not be queued"
+      handed+="not queued (GitHub refused): merge it when you are ready"
+      return 0
+    fi
+    wait_queue "$pr"
+    if [[ "$settled" = dropped ]]; then
+      echo "::warning::$REPO: #$pr left the merge queue unmerged"
+      handed+="not merged (the merge queue dropped it): look at its checks"
+      return 0
+    fi
   fi
+  if [[ -n "$merged" ]]; then
+    handed+="merged"
+    state=merged
+    [[ -z "${MERGED_FILE:-}" ]] || echo "$merged" > "$MERGED_FILE"
+  else
+    handed+="queued to merge"
+  fi
+  [[ -z "$label" ]] || handed+=": approve its release when asked"
+}
+
+# The open pull request #$1 on branch $2, which already carries tonight's change: merged
+# now, when this repository's are and its CI has passed. Returns 1, saying nothing, when
+# it is left as it is.
+hand_on_open() {
+  local head
+  merges_here || return 1
+  head=$(git rev-parse "origin/$2")
+  ci_passed "$head" || return 1
+  hand_on "$1" "$head"
 }
