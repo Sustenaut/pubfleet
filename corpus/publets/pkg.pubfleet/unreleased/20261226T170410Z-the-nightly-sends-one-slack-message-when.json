@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The nightly sends one Slack message when every repository is done, in place of one for each pull request, and gives it to its caller as the output `message`"
+}
