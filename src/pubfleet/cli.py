@@ -113,13 +113,12 @@ def parser() -> argparse.ArgumentParser:
                                           "whose dependencies are none of them due")
     what = p.add_mutually_exclusive_group(required=True)
     what.add_argument("--next", action="store_true", help="the next wave (the only one there is)")
-    what.add_argument("--scope", metavar="PACKAGE", help="print the repositories a wave of this package has to look "
-                                                         "at: its own, and those it needs")
+    what.add_argument("--scope", metavar="PACKAGE", help="print the repository a wave of this package has to look at")
     p.add_argument("--repos", type=Path, metavar="FILE", required=True, help="the repos file")
     p.add_argument("--ready", type=Path, metavar="DIR",
                    help="with --next: the reports of `pubrel ready`, one JSON file per repository")
-    p.add_argument("--only", metavar="PACKAGE", default="", help="a wave of this package alone; exits 1, saying why, "
-                                                                 "when the next wave could not hold it")
+    p.add_argument("--only", metavar="PACKAGE", default="", help="a wave of this package alone, with the versions its "
+                                                                 "lock names; exits 1, saying why, when it is not due")
     p.add_argument("--out", type=Path, metavar="FILE", help="write the wave here (default: print it)")
     p.add_argument("--replay", type=Path, help="read recorded responses from this file instead of the network")
     p.add_argument("--record", type=Path, help="also keep every response in this file, for --replay")

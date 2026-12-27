@@ -69,7 +69,16 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     Then it succeeds
     And the wave is extra32 1.0.0
 
-  Scenario Outline: One package that can't go next is refused, and says why
+  Scenario: One package goes with the versions it has, whatever it needs is due
+    Given "example-org/base" is due to release 0.2.0
+    And "example-org/middle" is due to release 0.3.0
+    And "example-org/top" is due to release 0.4.0
+    When I find the next wave of "top" only
+    Then it succeeds
+    And the wave is top 0.4.0
+    And stderr mentions "waiting: example-org/middle: this wave is of top only"
+
+  Scenario Outline: One package that is not due is refused, and says why
     Given "example-org/base" is due to release 0.2.0
     And "example-org/middle" is due to release 0.3.0
     And "example-org/apart" is not ready: "audit/apart-0.9.0.md is missing"
@@ -80,7 +89,6 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
 
     Examples:
       | package | why                                                              |
-      | middle  | middle waits for example-org/base                                |
       | apart   | apart is not due: not ready: audit/apart-0.9.0.md is missing     |
       | nothing | nothing is not due: no repository here reports it                |
 
@@ -133,22 +141,16 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
 
   Rule: What a wave of one package has to look at
 
-    Scenario Outline: The repository of the package, and those it needs however far down
+    Scenario Outline: The repository of the package, and none of those it needs
       When I ask what a wave of "<package>" looks at
       Then it succeeds
       And it looks at "<repositories>"
 
       Examples:
-        | package | repositories                                          |
-        | top     | example-org/base, example-org/middle, example-org/top |
-        | base    | example-org/base                                      |
-        | apart   | example-org/apart                                     |
-
-    Scenario: Two that need each other are both looked at
-      Given the repository "example-org/apart" is the package "apart", which needs "other"
-      And the repository "example-org/other" is the package "other", which needs "apart"
-      When I ask what a wave of "apart" looks at
-      Then it looks at "example-org/apart, example-org/other"
+        | package | repositories      |
+        | top     | example-org/top   |
+        | base    | example-org/base  |
+        | apart   | example-org/apart |
 
     Scenario: A package that no repository releases
       When I ask what a wave of "nothing" looks at
@@ -163,9 +165,15 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
       And stderr mentions "example-org/base, example-org/twin all release base"
       And nothing is printed
 
-    Scenario: A repository that can't be read may be one it needs
+    Scenario: Another that can't be read holds nothing back
       Given the repository "example-org/apart" can't be read
       When I ask what a wave of "base" looks at
+      Then it succeeds
+      And it looks at "example-org/base"
+
+    Scenario: One that can't be read may be the one that releases it
+      Given the repository "example-org/apart" can't be read
+      When I ask what a wave of "apart" looks at
       Then it fails
       And stderr mentions "example-org/apart"
       And nothing is printed

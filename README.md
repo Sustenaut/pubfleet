@@ -417,8 +417,10 @@ repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `
   due (the graph is `pubfleet cycles`'). Those release first; the nightly's bump moves the
   pins, and the repositories that need them are due in a later wave. Two due repositories
   that need each other both wait. A wave holds at most 32 packages.
-- `--only PACKAGE` makes it a wave of that package alone. One that is not due, or waits for
-  another, is refused with the reason and exit 1: what it waits for has to be released first.
+- `--only PACKAGE` makes it a wave of that package alone, whatever else is due. Its code is released
+  with the versions its own lock names, which are released already and which its checks ran with;
+  the order is for bringing everything up to date. One that is not due is refused with the reason
+  and exit 1.
 - It writes the body the convergence engine's `POST /waves` takes,
   `{"packages": [{"repository", "package", "version", "sha", "plan_sha256"}]}`, and says on
   stderr why each other repository is not due or waits. A report it can't read, a repository
@@ -426,11 +428,10 @@ repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `
   1, since the graph is then unknown. The engine refuses an empty wave, so release-wave.yml
   posts nothing for one.
 
-`pubfleet waves --scope PACKAGE --repos FILE` prints which repositories a wave of that package has
-to look at, as a JSON array: the one that releases it and every one it needs, however far down.
-No other can change whether it goes, so `pubrel ready` needs to run in no other. It exits 1 and
-prints none when no listed repository, or more than one, releases the package, or when one can't be
-read, since that one may be a need.
+`pubfleet waves --scope PACKAGE --repos FILE` prints which repository a wave of that package has to
+look at, as a JSON array: the one that releases it. No other can change whether it goes, so `pubrel
+ready` needs to run in no other. It exits 1 and prints none when no listed repository, or more than
+one, is known to release the package.
 
 ## Freshness
 

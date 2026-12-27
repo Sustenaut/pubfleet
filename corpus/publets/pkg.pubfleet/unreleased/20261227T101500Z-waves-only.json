@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "`pubfleet waves --only PACKAGE` releases that package with the versions its own lock names, whatever it needs is due; it used to refuse one that waits for another"
+}
