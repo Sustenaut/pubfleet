@@ -546,10 +546,10 @@ pubbase==0.3.0 \
     --hash=sha256:c02e38cbd63b93464e8520414e72b82eeae604a3769d4140c87a0db1c30490c6
 pubint==0.27.8 \
     --hash=sha256:e017a0c3d358e9dc702fd3d392be74dbe0bd1068f54ebc1bdb4490f7d06e6f1d
-pubrules==0.75.2 \
-    --hash=sha256:e396438eedffb1d7a8e538466f37b3de7b79f267acac1a98e239b8cbca8d3c95
-pubtestrules==0.8.12 \
-    --hash=sha256:5f12612560868a513bb98523428ad943f6181dda9ef7f74ba47a1460bc826675
+pubrules==0.77.0 \
+    --hash=sha256:b85bf66cbcee481031398cfb4ddfb054b95894ba5da12ca3ccacb95efa73efba
+pubtestrules==0.8.13 \
+    --hash=sha256:f7b7a675ff4a367c7daa3768e2f9b2a424d658db2219ea9730be6dd6d353042d
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
     --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
