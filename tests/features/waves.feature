@@ -55,6 +55,35 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     Then the wave holds 32 packages
     And stderr mentions "over the wave's 32 packages"
 
+  Scenario: A wave of one package leaves the others for the next
+    Given "example-org/base" is due to release 0.2.0
+    And "example-org/apart" is due to release 0.9.0
+    When I find the next wave of "apart" only
+    Then it succeeds
+    And the wave is apart 0.9.0
+    And stderr mentions "waiting: example-org/base: this wave is of apart only"
+
+  Scenario: One package is released however many others are due
+    Given 33 more repositories, each due and needing nothing
+    When I find the next wave of "extra32" only
+    Then it succeeds
+    And the wave is extra32 1.0.0
+
+  Scenario Outline: One package that can't go next is refused, and says why
+    Given "example-org/base" is due to release 0.2.0
+    And "example-org/middle" is due to release 0.3.0
+    And "example-org/apart" is not ready: "audit/apart-0.9.0.md is missing"
+    When I find the next wave of "<package>" only
+    Then it fails
+    And the wave is empty
+    And stderr mentions "pubfleet waves: no wave: <why>"
+
+    Examples:
+      | package | why                                                              |
+      | middle  | middle waits for example-org/base                                |
+      | apart   | apart is not due: not ready: audit/apart-0.9.0.md is missing     |
+      | nothing | nothing is not due: no repository here reports it                |
+
   Scenario Outline: A report that plans nothing to release is not due
     Given "example-org/base" reports <report>
     When I find the next wave
