@@ -165,7 +165,121 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         | left comes from git+ssh://git@github.com/a/left.git#abc, not from npm        |
         | b/package-lock.json can't be read: JSONDecodeError                           |
         | web/pnpm-lock.yaml is a kind of lock this report can't read                  |
-        | six 1.16.0 has other hashes than it had                                      |
+        | six 1.16.0 is not new, and has a hash it didn't have: sha256:bb              |
+
+    Scenario: A pip lock's packages from an address, and versions nothing can order, are noted
+      Given a file "base/requirements.lock" holding:
+        """
+        six==1.16.0 --hash=sha256:aa
+        """
+      And a file "head/requirements.lock" holding:
+        """
+        --index-url https://pypi.org/simple/
+        --extra-index-url https://example.org/simple
+        # see https://example.org/why
+        evil @ https://example.org/evil-1.whl --hash=sha256:aa
+        git+https://github.com/a/unnamed@v1
+        pubdeploy @ git+https://github.com/Sustenaut/pubdeploy@v1
+        pubrules @ git+https://github.com/sustenaut-too/pubrules@v1
+        six==1.16.0 --hash=sha256:aa --hash=sha256:bb
+        odd===first --hash=sha256:aa
+        exact===1.0 --hash=sha256:aa
+        """
+      When I run "pubfleet third-party --locks base head --out moved.json"
+      Then it succeeds
+      And the new versions are:
+        | ecosystem | name  | version | hashes    | have |
+        | pypi      | exact | 1.0     | sha256:aa | none |
+      And the notes are:
+        | note                                                                                         |
+        | --extra-index-url comes from https://example.org/simple, not from PyPI                       |
+        | evil comes from https://example.org/evil-1.whl, not from PyPI                                |
+        | a package comes from git+https://github.com/a/unnamed@v1, not from PyPI                      |
+        | pubrules comes from git+https://github.com/sustenaut-too/pubrules@v1, not from PyPI          |
+        | odd first in requirements.lock is no version this report can order                           |
+        | six 1.16.0 is not new, and has a hash it didn't have: sha256:bb                              |
+
+    Scenario: A uv or poetry package from another index is noted, whatever its name
+      Given a file "base/uv.lock" holding:
+        """
+        # nothing
+        """
+      And a file "head/uv.lock" holding:
+        """
+        [[package]]
+        name = "pubrules"
+        version = "9.0.0"
+        source = { registry = "https://example.org/simple" }
+        wheels = [{ url = "https://example.org/a.whl", hash = "sha256:aa" }]
+
+        [[package]]
+        name = "ours"
+        version = "1.0.0"
+        source = { git = "https://github.com/Sustenaut/ours?rev=v1#abc" }
+        """
+      And a file "head/poetry.lock" holding:
+        """
+        [[package]]
+        name = "left"
+        version = "1.0.0"
+        files = [{ file = "left.whl", hash = "sha256:aa" }]
+
+        [[package]]
+        name = "right"
+        version = "1.0.0"
+        files = [{ file = "right.whl", hash = "sha256:aa" }]
+
+        [package.source]
+        type = "legacy"
+        url = "https://example.org/simple"
+        """
+      When I run "pubfleet third-party --locks base head --out moved.json"
+      Then the new versions are:
+        | ecosystem | name | version | hashes    | have |
+        | pypi      | left | 1.0.0   | sha256:aa | none |
+      And the notes are:
+        | note                                                          |
+        | right comes from https://example.org/simple, not from PyPI    |
+        | pubrules comes from https://example.org/simple, not from PyPI |
+
+    Scenario: npm's shrinkwrap is read, and its old format noted
+      Given a file "base/package.json" holding:
+        """
+        {}
+        """
+      And a file "head/npm-shrinkwrap.json" holding:
+        """
+        {"packages": {"node_modules/left": {"version": "1.0.0", "integrity": "sha512-a="}}}
+        """
+      And a file "head/old/package-lock.json" holding:
+        """
+        {"lockfileVersion": 1, "dependencies": {"right": {"version": "1.0.0"}}}
+        """
+      When I run "pubfleet third-party --locks base head --out moved.json"
+      Then the new versions are:
+        | ecosystem | name | version | hashes    | have |
+        | npm       | left | 1.0.0   | sha512-a= | none |
+      And the notes are:
+        | note                                                                        |
+        | old/package-lock.json has npm's old format, which this report can't read    |
+
+    Scenario: An exact version in a requirements file without hashes is one to report
+      Given a file "base/requirements.txt" holding:
+        """
+        six==1.15.0
+        """
+      And a file "head/requirements.txt" holding:
+        """
+        six==1.16.0
+        ruff>=0.1
+        -r other.txt
+        """
+      When I run "pubfleet third-party --locks base head --out moved.json"
+      Then the new versions are:
+        | ecosystem | name | version | hashes | have   |
+        | pypi      | six  | 1.16.0  |        | 1.15.0 |
+      And the notes are:
+        | note |
 
   # --- The archives ----------------------------------------------------------------------
 
@@ -194,7 +308,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
       And it warns once, with counts only
       And the summary has "left" under "To look at"
       And the summary has "postinstall" under "To look at"
-      And the summary has "right" under "1 with nothing to look at"
+      And the summary has "right" under "1 with nothing new that this report can see"
 
     Scenario: npm's record says more than the package's own package.json
       Given npm has "left" 1.0.0 with:
@@ -275,6 +389,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
       Examples:
         | files                                                                                              | file                                      |
         | a-1.tar.gz a-1-py3-none-any.whl                                                                    | a-1-py3-none-any.whl                      |
+        | a-1-py3-none-any.whl a-1-cp313-cp313-manylinux_2_17_x86_64.whl                                     | a-1-cp313-cp313-manylinux_2_17_x86_64.whl |
         | a-1.tar.gz a-1-cp313-cp313-win_amd64.whl                                                           | a-1.tar.gz                                |
         | a-1-cp39-abi3-manylinux_2_17_x86_64.whl a-1-cp314-cp314-manylinux_2_17_x86_64.whl                  | a-1-cp314-cp314-manylinux_2_17_x86_64.whl |
         | a-1-cp314-cp314-manylinux_2_17_aarch64.whl a-1-cp39-abi3-manylinux_2_17_x86_64.whl                 | a-1-cp39-abi3-manylinux_2_17_x86_64.whl   |

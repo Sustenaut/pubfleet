@@ -12,7 +12,9 @@ opened where a token or a private repository is:
   Cargo.lock, wherever they are. It writes each version the base has nowhere,
   with the hashes the locks give and the version it replaces: the highest of the
   base's below it, or the lowest there is. It opens nothing but locks. Our own
-  packages (OWN) are left out.
+  packages (OWN) are left out. What it can't tell is a note: a lock it can't read,
+  a package from another address than its registry's, a hash that a version we
+  have didn't have.
 - `--read` takes that file and no checkout. It fetches each new version and the
   one it replaces from its registry (integrations' `release` and `archive`, which
   returns only what has a hash the lock gives), and has a process of its own (third_party_one.py) read
@@ -53,6 +55,9 @@ OWN = {"pypi": frozenset({"pubrules", "pubdeploy", "pubsec", "pubfleet", "pubhos
                           "pubint", "pubbase", "pubdep", "pubcli"})}
 REGISTRY = {"npm": "https://registry.npmjs.org/", "crates": "registry+https://github.com/rust-lang/crates.io-index",
             "pypi": "https://pypi.org/simple"}
+# Where our own packages come from when it isn't a registry. By address, not by name: one
+# of our names from elsewhere is worth a note.
+OURS = re.compile(r"(?:git\+)?(?:https|ssh)://(?:git@)?github\.com/Sustenaut/", re.I)
 UNREAD_LOCKS = {"pnpm-lock.yaml", "yarn.lock", "bun.lock", "Pipfile.lock"}
 MOST_BYTES = 150_000_000  # one archive; the largest compiled wheels are not worth a job's memory
 READER = Path(__file__).with_name("third_party_one.py")
@@ -61,8 +66,10 @@ WORKERS = 4
 SHOWN = 100  # versions in a part of the summary; report.json has all
 ROOM = 200_000  # bytes for each of its four parts: GitHub takes 1 MiB in all, or none of it
 LINES, WIDTH = 40, 400  # of one version's report in the summary
-_PINNED = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)(.*?)(?=^\S|\Z)", re.M | re.S)
-NOT_COVERED = "Not covered: GitHub Actions, container images, and a release's wheels for other systems."
+_PINNED = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*={2,3}\s*([^\s;\\]+)(.*?)(?=^\S|\Z)", re.M | re.S)
+# A pip requirement from an address, and an option that names another place to take packages from.
+_ADDRESSED = re.compile(r"^(?![\s#]).*?://\S*", re.M)
+NOT_COVERED = "Not covered: GitHub Actions, container images, and a release's other wheels, such as those for another system or Python."
 
 Versions = dict[tuple[str, str], dict[str, set[str]]]  # (ecosystem, package): version: the hashes its locks give
 
@@ -74,9 +81,19 @@ def _name(ecosystem: str, name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower() if ecosystem == "pypi" else name
 
 
-def _pip(text: str) -> Iterator[tuple[str, str, str, set[str]]]:
+def _from(notes: list[str], name: str, address: str, registry: str) -> None:
+    if not OURS.match(address):
+        notes.append(f"{name} comes from {address}, not from {registry}")
+
+
+def _pip(text: str, notes: list[str]) -> Iterator[tuple[str, str, str, set[str]]]:
+    """A lock with hashes, or the exact versions of a requirements file without."""
     for name, version, rest in _PINNED.findall(text):
         yield "pypi", name, version, set(re.findall(r"--hash=(sha\d+:[0-9a-f]+)", rest))
+    for line in _ADDRESSED.findall(text):
+        name, _, address = line.rpartition(" @ ") if " @ " in line else line.rpartition(" ")
+        if address.rstrip("/") != REGISTRY["pypi"]:
+            _from(notes, name.strip() or "a package", address, "PyPI")
 
 
 def _packages(text: str, notes: list[str]) -> Iterator[tuple[str, str, str, set[str]]]:
@@ -87,21 +104,23 @@ def _packages(text: str, notes: list[str]) -> Iterator[tuple[str, str, str, set[
             if source == REGISTRY["crates"]:
                 yield "crates", name, version, {f"sha256:{one['checksum']}"} if "checksum" in one else set()
             else:
-                notes.append(f"{name} comes from {source}, not from crates.io")
-        elif isinstance(source, dict) and "registry" in source or "files" in one:
+                _from(notes, name, source, "crates.io")
+            continue
+        address = next((source[key] for key in ("git", "url", "registry") if key in source), None) if source else None
+        if address and address.rstrip("/") != REGISTRY["pypi"]:
+            _from(notes, name, address, "PyPI")
+        elif address or "files" in one:  # poetry names no source for PyPI's
             files = [*one.get("wheels", []), *one.get("files", []), *([one["sdist"]] if one.get("sdist") else [])]
             yield "pypi", name, version, {file["hash"] for file in files if "hash" in file}
-        elif isinstance(source, dict) and ("git" in source or "url" in source):
-            notes.append(f"{name} comes from {source.get('git') or source.get('url')}, not from PyPI")
 
 
-def _npm(text: str, notes: list[str]) -> Iterator[tuple[str, str, str, set[str]]]:
-    for where, one in json.loads(text).get("packages", {}).items():
+def _npm(said: dict[str, Any], notes: list[str]) -> Iterator[tuple[str, str, str, set[str]]]:
+    for where, one in said["packages"].items():
         if "node_modules/" not in where or one.get("link") or "version" not in one or one.get("inBundle"):
             continue
         name, resolved = one.get("name") or where.rsplit("node_modules/", 1)[1], str(one.get("resolved", ""))
         if resolved and not resolved.startswith(REGISTRY["npm"]):
-            notes.append(f"{name} comes from {resolved}, not from npm")
+            _from(notes, name, resolved, "npm")
             continue
         yield "npm", name, one["version"], set(str(one.get("integrity", "")).split())
 
@@ -114,7 +133,7 @@ def locked(root: Path) -> tuple[Versions, list[str]]:
         folders[:] = sorted(one for one in folders if one != "node_modules" and not one.startswith("."))
         for file in sorted(files):
             path = Path(here) / file
-            if path.is_symlink() or not (file.endswith((".lock", "-lock.json", "-lock.yaml"))
+            if path.is_symlink() or not (file.endswith((".lock", "-lock.json", "-lock.yaml", "npm-shrinkwrap.json"))
                                          or re.fullmatch(r"(.*[-.])?requirements.*\.txt", file)):
                 continue
             where = path.relative_to(root).as_posix()
@@ -123,17 +142,26 @@ def locked(root: Path) -> tuple[Versions, list[str]]:
                 continue
             try:
                 text = path.read_text(encoding="utf-8")
-                if file == "package-lock.json":
-                    ones = list(_npm(text, notes))
+                if file in ("package-lock.json", "npm-shrinkwrap.json"):
+                    said = json.loads(text)
+                    if "packages" not in said:
+                        notes.append(f"{where} has npm's old format, which this report can't read")
+                        continue
+                    ones = list(_npm(said, notes))
                 elif re.search(r"^\[\[package\]\]", text, re.M):
                     ones = list(_packages(text, notes))
                 else:
-                    ones = list(_pip(text)) if "--hash=" in text else []
+                    ones = list(_pip(text, notes))
             except (ValueError, KeyError, TypeError, AttributeError, OSError) as failed:
                 notes.append(f"{where} can't be read: {type(failed).__name__}")
                 continue
             for ecosystem, name, version, hashes in ones:
                 name = _name(ecosystem, name)
+                try:
+                    version_key(str(version))
+                except ValueError:
+                    notes.append(f"{name} {version} in {where} is no version this report can order")
+                    continue
                 if name not in OWN.get(ecosystem, ()):
                     found.setdefault((ecosystem, name), {}).setdefault(str(version), set()).update(hashes)
     return found, notes
@@ -147,8 +175,8 @@ def moved(base: Path, head: Path) -> dict[str, Any]:
         had = old.get((ecosystem, name), {})
         for version, hashes in sorted(versions.items(), key=lambda one: version_key(one[0])):
             if version in had:
-                if hashes and had[version] and not hashes & had[version]:
-                    notes.append(f"{name} {version} has other hashes than it had")
+                if had[version] and hashes - had[version]:
+                    notes.append(f"{name} {version} is not new, and has a hash it didn't have: {' '.join(sorted(hashes - had[version]))}")
                 continue
             below = [one for one in had if version_key(one) < version_key(version)]
             have = max(below, key=version_key) if below else min(had, key=version_key, default=None)
@@ -176,13 +204,14 @@ def pick(ecosystem: str, files: tuple[File, ...], hashes: set[str]) -> File:
 
 
 def _rank(name: str) -> tuple[int, int] | None:
-    """How well a file suits Linux and a new Python, the best the lowest; None for one that doesn't."""
+    """How well a file suits Linux and a new Python, the best the lowest, as pip has it: a
+    wheel for this system before one for any, and a source archive last. None for one that doesn't."""
     if not name.endswith(".whl"):
         return (0, 0) if name.endswith((".tgz", ".crate")) else (2, 0)
     if name.endswith("-none-any.whl"):
-        return (0, 0)
+        return (1, 0)
     python = re.search(r"-cp3(\d+)-(?:cp3\d+|abi3)-", name)
-    return (1, -int(python[1]) if python else 0) if "manylinux" in name and "x86_64" in name else None
+    return (0, -int(python[1]) if python else 0) if "manylinux" in name and "x86_64" in name else None
 
 
 def _fetched(registries: Any, one: dict[str, Any], version: str, hashes: set[str], folder: Path) -> tuple[Path, dict]:
@@ -318,7 +347,7 @@ def summary(report: dict[str, Any]) -> str:
     if report["notes"]:
         out += ["## Not told from the locks\n", _block([_plain(one) for one in report["notes"]], "notes")]
     if quiet:
-        out += [f"<details><summary>{len(quiet)} with nothing to look at</summary>\n", _block(quiet, "versions"), "</details>\n"]
+        out += [f"<details><summary>{len(quiet)} with nothing new that this report can see</summary>\n", _block(quiet, "versions"), "</details>\n"]
     return "\n".join(out)
 
 
@@ -337,7 +366,7 @@ def write_report(given: Path, out: Path, minutes: float, registries: Any = None)
     (out / "summary.md").write_text(summary(report), encoding="utf-8")
     total, look, unread = counts(report)
     print(f"{total} new third-party versions, {look} to look at, {unread} not read")
-    if look or unread:
+    if look or unread or report["notes"]:
         print(f"::warning title=Third-party updates::{look} of {total} new versions can do something they could not, or brought "
-              f"something that runs by itself; {unread} could not be read. This run's summary names them.")
+              f"something that runs by itself; {unread} could not be read, and {len(report['notes'])} notes. This run's summary names them.")
     return 0

@@ -453,9 +453,12 @@ jobs:
 The run's summary lists each version that no lock of the base has (npm, PyPI and
 crates.io), with what `pubdep external` finds it can do that the one it replaces couldn't,
 and where npm's record of a release differs from its package.json. What could not be
-fetched, checked or read in 15 minutes is listed as not read, with why. The whole report is
+fetched, checked or read in 15 minutes is listed as not read, with why. What the locks
+don't tell is a note: a lock it can't read, a package from another address than its
+registry's, a version that isn't new but has a hash it didn't have. The whole report is
 the artifact `third-party-report`, kept 90 days. It says nothing of GitHub Actions,
-container images, or a release's wheels for other systems, and never that a version is safe.
+container images, or a release's other wheels, such as those for another system or
+Python, and never that a version is safe.
 
 It is for a person to read and blocks nothing: don't make it a required check. The nightly
 doesn't wait for it either, by the name of the calling workflow, so keep `third-party`.

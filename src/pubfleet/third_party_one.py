@@ -19,7 +19,7 @@ from typing import Any
 
 from pubdep import external, release
 
-MEMORY = 4_000_000_000  # bytes; an archive that takes more is not read
+MEMORY = 2_000_000_000  # bytes, and four run at once; an archive that takes more is not read
 HOOKS = ("preinstall", "install", "postinstall")
 
 
