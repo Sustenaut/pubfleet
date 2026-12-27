@@ -109,6 +109,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--repos", type=Path, metavar="FILE", required=True, help="the repos file")
     p.add_argument("--ready", type=Path, metavar="DIR", required=True,
                    help="the reports of `pubrel ready`, one JSON file per repository")
+    p.add_argument("--only", metavar="PACKAGE", default="", help="a wave of this package alone; exits 1, saying why, "
+                                                                 "when the next wave could not hold it")
     p.add_argument("--out", type=Path, metavar="FILE", help="write the wave here (default: print it)")
     p.add_argument("--replay", type=Path, help="read recorded responses from this file instead of the network")
     p.add_argument("--record", type=Path, help="also keep every response in this file, for --replay")
@@ -185,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
         return waves(confined(args.repos, "the --repos file"), confined(args.ready, "the --ready directory"),
                      confined(args.out, "the --out file") if args.out else None,
                      confined(args.replay, "the --replay file") if args.replay else None,
-                     confined(args.record, "the --record file") if args.record else None)
+                     confined(args.record, "the --record file") if args.record else None, args.only)
     if args.command == "cycles":
         from .cycles import run as cycles  # noqa: PLC0415
         return cycles(confined(args.repos, "the --repos file"),

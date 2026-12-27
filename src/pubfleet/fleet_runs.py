@@ -16,6 +16,10 @@ inputs it hands it, and when. For example the nightly's two passes:
 
 - `workflow`: OWNER/REPO/PATH of a workflow with `workflow_dispatch`.
 - `inputs`: what the dispatch hands it, strings only (GitHub's rule); optional.
+- `asks` (optional): inputs that the person who starts it may fill in, each with the place its
+  values come from: `{"package": "due"}` asks for one of the packages that are due, or none. The
+  places are a closed set (PLACES): what a control plane knows itself, never free text. A run that
+  starts by itself leaves them out, so the workflow gives each a default.
 - `at`: times of day, UTC, `HH:MM`; `days` (optional, default every day) narrows them to
   `mon` .. `sun`. `when.changed`: paths in the state repository; a new commit on its main
   that changes one starts the run too. A run has `at`, `when` or both, or `by_hand`.
@@ -59,7 +63,8 @@ import yaml
 NAME = "pubfleet fleet-runs"
 VERSION = 1
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-KEYS = {"workflow", "inputs", "at", "days", "when", "late_after_minutes", "ref", "description", "branches",
+PLACES = ("due",)  # where the values of an input that `asks` names may come from
+KEYS = {"workflow", "inputs", "asks", "at", "days", "when", "late_after_minutes", "ref", "description", "branches",
         "by_hand"}
 TIMED = ("at", "days", "when", "late_after_minutes")  # what says when a run starts by itself
 BRANCH = re.compile(r"[A-Za-z0-9._/-]+")
@@ -132,6 +137,13 @@ def _by_itself(run: dict) -> list[str]:
     return found + _late(run)
 
 
+def _asks(run: dict) -> list[str]:
+    asks, inputs = run.get("asks", {}), run.get("inputs", {})
+    if not isinstance(asks, dict) or not all(isinstance(k, str) and k and v in PLACES for k, v in asks.items()):
+        return [f"asks must be an object of inputs, each with where its values come from: {', '.join(PLACES)}"]
+    return [f"asks and inputs both name {key}" for key in sorted(asks) if isinstance(inputs, dict) and key in inputs]
+
+
 def run_problems(run: Any) -> list[str]:
     """What is wrong with one run's entry, each said without its name."""
     if not isinstance(run, dict):
@@ -143,6 +155,7 @@ def run_problems(run: Any) -> list[str]:
     if not isinstance(inputs, dict) or not all(isinstance(k, str) and k and isinstance(v, str)
                                                for k, v in inputs.items()):
         found.append("inputs must be an object of strings (GitHub hands a dispatch strings only)")
+    found += _asks(run)
     found += _by_hand(run) if "by_hand" in run else _by_itself(run)
     branches = run.get("branches")
     if "branches" in run and (not _strings(branches) or not all(BRANCH.fullmatch(b) for b in branches)):
@@ -206,7 +219,7 @@ def input_problems(block: dict, workflows: Path) -> list[str]:
             found.append(f"run {name}: {run['workflow']} has no workflow_dispatch, so it can't be started")
             continue
         found += [f"run {name}: {run['workflow']} declares no input {key}"
-                  for key in sorted(set(run.get("inputs", {})) - inputs)]
+                  for key in sorted({*run.get("inputs", {}), *run.get("asks", {})} - inputs)]
     return found
 
 

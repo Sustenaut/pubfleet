@@ -400,7 +400,7 @@ file and line of each edge; a cycle, or a file that could not be read, exits 1.
 
 ## The next wave of releases
 
-`pubfleet waves --next --repos FILE --ready DIR [--out FILE]` finds the next wave of the
+`pubfleet waves --next --repos FILE --ready DIR [--only PACKAGE] [--out FILE]` finds the next wave of the
 night's releases for pubrules' release-wave workflow. DIR holds one JSON file per
 repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `pubrel ready
 --json` printed on that commit and `package` is release.json's `name`.
@@ -411,6 +411,8 @@ repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `
   due (the graph is `pubfleet cycles`'). Those release first; the nightly's bump moves the
   pins, and the repositories that need them are due in a later wave. Two due repositories
   that need each other both wait. A wave holds at most 32 packages.
+- `--only PACKAGE` makes it a wave of that package alone. One that is not due, or waits for
+  another, is refused with the reason and exit 1: what it waits for has to be released first.
 - It writes the body the convergence engine's `POST /waves` takes,
   `{"packages": [{"repository", "package", "version", "sha", "plan_sha256"}]}`, and says on
   stderr why each other repository is not due or waits. A report it can't read, a repository
@@ -567,7 +569,9 @@ day); `when.changed` names files in the state repository whose change on main
 starts the run too. `late_after_minutes` (5 to 1440, less than the shortest gap
 between two times) is how long after a time the run may still start; past it the
 time is skipped and said, never run late. A run that only a person starts, such as
-a release wave, says `"by_hand": true` and none of these. `ref` and `description` are optional;
+a release wave, says `"by_hand": true` and none of these. `asks` names inputs that the
+person who starts it may fill in, each with the place its values come from:
+`{"package": "due"}` offers the packages that are due. `ref` and `description` are optional;
 `branches` names the branches the run pushes in the fleet's repositories, so the CI
 it causes there counts in its usage.
 

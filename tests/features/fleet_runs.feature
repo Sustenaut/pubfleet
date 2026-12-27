@@ -47,6 +47,9 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
       | schedule           | "41 2 * * *"                   | unknown key schedule                                    |
       | ref                | ""                             | ref must be a string                                    |
       | branches           | ["a b"]                        | branches must be a list of branch names                 |
+      | asks               | {"package": "anything"}        | asks must be an object of inputs, each with where its values come from: due |
+      | asks               | ["package"]                    | asks must be an object of inputs                        |
+      | asks               | {"passes": "due"}              | asks and inputs both name passes                        |
 
   Scenario: Two times closer together than the lateness allowed fail the check
     Given the run "updates" in "fleet-runs.json" has at set to ["02:41", "06:00"]
@@ -131,6 +134,17 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
     When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
     Then it fails
     And stderr mentions "run updates: Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml declares no input passes"
+
+  Scenario Outline: What a run asks of the person who starts it is an input of the workflow too
+    Given the run "updates" in "fleet-runs.json" has asks set to {"package": "due"}
+    And the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" declares the inputs "<inputs>"
+    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    Then it <ends>
+
+    Examples:
+      | inputs          | ends     |
+      | passes, package | succeeds |
+      | passes          | fails    |
 
   Scenario: A workflow that can't be dispatched fails the check
     Given the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" runs only on a schedule

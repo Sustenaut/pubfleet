@@ -110,7 +110,7 @@ def not_json(reports):
     reports["junk"] = "not json"
 
 
-def _run(listed, reports, repo, pubtest_ctx, out):
+def _run(listed, reports, repo, pubtest_ctx, out, more=""):
     responses = {}
     for name, files in listed.items():
         for path in FILES:
@@ -130,7 +130,7 @@ def _run(listed, reports, repo, pubtest_ctx, out):
     for name, report in reports.items():
         text = report if isinstance(report, str) else json.dumps(report)
         (repo / "ready" / f"{name.replace('/', '__')}.json").write_text(text, encoding="utf-8")
-    command = "pubfleet waves --next --repos repos.json --ready ready --replay recorded.json"
+    command = "pubfleet waves --next --repos repos.json --ready ready --replay recorded.json" + more
     run_command(pubtest_ctx, command + (" --out wave.json" if out else ""), None)
     return Current(pubtest_ctx)
 
@@ -138,6 +138,11 @@ def _run(listed, reports, repo, pubtest_ctx, out):
 @when("I find the next wave", target_fixture="result")
 def find(listed, reports, repo, pubtest_ctx):
     return _run(listed, reports, repo, pubtest_ctx, True)
+
+
+@when(parsers.parse('I find the next wave of "{package}" only'), target_fixture="result")
+def find_only(listed, reports, repo, pubtest_ctx, package):
+    return _run(listed, reports, repo, pubtest_ctx, True, f" --only {package}")
 
 
 @when("I find the next wave, printed", target_fixture="result")
