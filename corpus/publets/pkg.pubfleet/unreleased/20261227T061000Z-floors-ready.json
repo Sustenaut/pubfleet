@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubfleet floors --advisories --ready` leaves out an advisory while its fix is too new for pubrules to take, for floors merged without a person"
-}
