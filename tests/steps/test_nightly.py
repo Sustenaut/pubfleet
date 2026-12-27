@@ -831,9 +831,9 @@ def ci_fails(night):
     night["env"]["CI_RESULT"] = "failure"
 
 
-@given(parsers.re(r"the third-party report on every commit is (?P<status>in_progress|completed)(?: with (?P<conclusion>\w+))?$"))
-def report_run(night, status, conclusion):
-    night["env"]["REPORT_RUN"] = json.dumps({"workflowName": "third-party", "status": status, "conclusion": conclusion or "", "url": "u-report"})
+@given(parsers.re(r'the report "(?P<name>[^"]+)" on every commit is (?P<status>in_progress|completed)(?: with (?P<conclusion>\w+))?$'))
+def report_run(night, name, status, conclusion):
+    night["env"]["REPORT_RUN"] = json.dumps({"workflowName": name, "status": status, "conclusion": conclusion or "", "url": "u-report"})
 
 
 @given("main moved after the clone")

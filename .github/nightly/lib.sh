@@ -59,11 +59,12 @@ mint_token() {
     | gh api -X POST "app/installations/$id/access_tokens" -H "Authorization: Bearer $jwt" --input - --jq '.token // error("no token")'
 }
 
-# The workflow runs on commit $1 that a merge waits for: all but the third-party report's
-# (third-party.yml), which is for a person to read and blocks nothing, however slow or red.
+# The workflow runs on commit $1 that a merge waits for: all but the reports, which
+# are for a person to read and block nothing, however slow or red: on third-party updates
+# (third-party.yml), and publet's on its change notes.
 ci_runs() {
   gh run list --repo "$REPO" --commit "$1" --limit 100 --json workflowName,status,conclusion,url \
-    | jq '[.[] | select(.workflowName != "third-party")]'
+    | jq '[.[] | select(.workflowName | IN("third-party", "change-notes") | not)]'
 }
 
 # Every one of those runs on commit $1 finished, and each succeeded or was

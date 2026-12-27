@@ -14,15 +14,15 @@ authors = [{ name = "David Schryer", email = "schryer@gmail.com" }]
 # pubrules, as a library: the standard the board grades against and a repository's
 # pubrules.json (README, "What pubfleet takes from pubrules"); pubint, the
 # integrations client every GitHub and OSV call goes through (src/pubfleet/github.py,
-# floors.py; 0.27.8 is the first with the OSV client). The pubrules floor is
+# floors.py, third_party.py; 0.29.1 is the first with the registries client). The pubrules floor is
 # the oldest pubrules pubfleet works with; tests/requirements.lock pins the one
 # it is tested with, and nightly.yml installs that one.
-dependencies = ["pubrules>=0.78.0", "pubint>=0.27.8"]
+dependencies = ["pubrules>=0.78.0", "pubint>=0.29.1"]
 
 [project.optional-dependencies]
 # What `pubfleet third-party --read` opens archives with; third-party.yml takes it from
 # tests/requirements.lock.
-third-party = ["pubdep[external]"]
+third-party = ["pubdep[external]>=0.2.2"]
 
 [project.urls]
 Repository = "https://github.com/Sustenaut/pubfleet"

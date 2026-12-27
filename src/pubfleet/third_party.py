@@ -56,8 +56,8 @@ OWN = {"pypi": frozenset({"pubrules", "pubdeploy", "pubsec", "pubfleet", "pubhos
 REGISTRY = {"npm": "https://registry.npmjs.org/", "crates": "registry+https://github.com/rust-lang/crates.io-index",
             "pypi": "https://pypi.org/simple"}
 # Where our own packages come from when it isn't a registry. By address, not by name: one
-# of our names from elsewhere is worth a note.
-OURS = re.compile(r"(?:git\+)?(?:https|ssh)://(?:git@)?github\.com/Sustenaut/", re.I)
+# of our names from elsewhere is worth a note. An address with /../ in it leads elsewhere.
+OURS = re.compile(r"(?:git\+)?(?:https|ssh)://(?:git@)?github\.com/Sustenaut/(?!(?:.*/)?\.\.?(?:/|$))", re.I)
 UNREAD_LOCKS = {"pnpm-lock.yaml", "yarn.lock", "bun.lock", "Pipfile.lock"}
 MOST_BYTES = 150_000_000  # one archive; the largest compiled wheels are not worth a job's memory
 READER = Path(__file__).with_name("third_party_one.py")
