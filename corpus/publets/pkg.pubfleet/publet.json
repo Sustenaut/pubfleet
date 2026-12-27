@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.15.0 is released as v0.15.0 from commit 702b61223492550551fe7778d1bb1aab739a8f5d.",
+      "content": "pubfleet 0.16.0 is released as v0.16.0 from commit f0e08212e8f0da89f221ac92ed9416e1cb443c76.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.15.0",
+            "0.16.0",
             "pubfleet --version",
-            "pubfleet 0.15.0",
-            "v0.15.0",
-            "702b61223492550551fe7778d1bb1aab739a8f5d"
+            "pubfleet 0.16.0",
+            "v0.16.0",
+            "f0e08212e8f0da89f221ac92ed9416e1cb443c76"
           ]
         ]
       },
-      "scope": "the published release v0.15.0 of pubfleet",
+      "scope": "the published release v0.16.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "702b61223492550551fe7778d1bb1aab739a8f5d"
+          "revision": "f0e08212e8f0da89f221ac92ed9416e1cb443c76"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.15.0 was released on 2026-12-27 from commit 702b61223492550551fe7778d1bb1aab739a8f5d with these changes.",
+      "content": "pubfleet 0.16.0 was released on 2026-12-27 from commit f0e08212e8f0da89f221ac92ed9416e1cb443c76 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,28 +58,36 @@
         "rows": [
           [
             "added",
-            "`pubfleet floors --advisories --ready` leaves out an advisory while its fix is too new for pubrules to take, for floors merged without a person"
+            "`third-party.yml` reports on a pull request what each third-party version it brings can do that the one it replaces couldn't (`pubfleet third-party`). It blocks nothing, and the nightly doesn't wait for a workflow named `third-party`"
+          ],
+          [
+            "added",
+            "`pubfleet waves --scope PACKAGE` says which repository a release wave of one package has to look at: its own"
+          ],
+          [
+            "added",
+            "`pubfleet merges` says whether a green pull request merges by itself, one rule for the nightly and the console; where merging applies Terraform a person merges until the state file's new `automerge` block turns it on"
           ],
           [
             "changed",
-            "A nightly run with `passes: security` opens no pull request where only `floors.json` itself would change, so a new floor redeploys nothing it has no fix for"
+            "`pubfleet waves --only PACKAGE` releases that package with the versions its own lock names, whatever it needs is due; it used to refuse one that waits for another"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.15.0 of pubfleet",
+      "scope": "the published release v0.16.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "702b61223492550551fe7778d1bb1aab739a8f5d"
+          "revision": "f0e08212e8f0da89f221ac92ed9416e1cb443c76"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.15.0 passed these security checks before release on 2026-12-27.",
+      "content": "pubfleet 0.16.0 passed these security checks before release on 2026-12-27.",
       "data": {
         "columns": [
           {
@@ -111,39 +119,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52085999976"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52096004233"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "ea9f82a31b2bc06c9b79e21fceb90c3bc5376752eacf5a42e49c59b57e28bf99"
+            "7672a2ccb1aa31ec7c152be440ed4315e85aaa651ef3f5d46a332261f2bf05a5"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "702b61223492550551fe7778d1bb1aab739a8f5d"
+            "f0e08212e8f0da89f221ac92ed9416e1cb443c76"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "702b61223492550551fe7778d1bb1aab739a8f5d"
+            "f0e08212e8f0da89f221ac92ed9416e1cb443c76"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.15.0 of pubfleet",
+      "scope": "the published release v0.16.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "702b61223492550551fe7778d1bb1aab739a8f5d"
+          "revision": "f0e08212e8f0da89f221ac92ed9416e1cb443c76"
         }
       ]
     }
