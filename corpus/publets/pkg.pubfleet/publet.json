@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.14.1 is released as v0.14.1 from commit 2f8c1387e34d0e519060b0560ec8ed31e51e5d92.",
+      "content": "pubfleet 0.15.0 is released as v0.15.0 from commit 702b61223492550551fe7778d1bb1aab739a8f5d.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.14.1",
+            "0.15.0",
             "pubfleet --version",
-            "pubfleet 0.14.1",
-            "v0.14.1",
-            "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
+            "pubfleet 0.15.0",
+            "v0.15.0",
+            "702b61223492550551fe7778d1bb1aab739a8f5d"
           ]
         ]
       },
-      "scope": "the published release v0.14.1 of pubfleet",
+      "scope": "the published release v0.15.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
+          "revision": "702b61223492550551fe7778d1bb1aab739a8f5d"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.14.1 was released on 2026-12-27 from commit 2f8c1387e34d0e519060b0560ec8ed31e51e5d92 with these changes.",
+      "content": "pubfleet 0.15.0 was released on 2026-12-27 from commit 702b61223492550551fe7778d1bb1aab739a8f5d with these changes.",
       "data": {
         "columns": [
           {
@@ -57,29 +57,29 @@
         ],
         "rows": [
           [
-            "fixed",
-            "A nightly pass, or the wait for a deploy, that runs longer than half an hour mints a new App token, so a pull request whose CI took over an hour is still merged; the caller has to pin this release's nightly.yml, which hands the scripts the key"
+            "added",
+            "`pubfleet floors --advisories --ready` leaves out an advisory while its fix is too new for pubrules to take, for floors merged without a person"
           ],
           [
-            "added",
-            "`pubfleet waves --next --only PACKAGE` makes a wave of one package, and refuses one that is not due or waits for another; a run of fleet-runs.json may say what it `asks` the person who starts it, such as `{\"package\": \"due\"}`"
+            "changed",
+            "A nightly run with `passes: security` opens no pull request where only `floors.json` itself would change, so a new floor redeploys nothing it has no fix for"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.14.1 of pubfleet",
+      "scope": "the published release v0.15.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
+          "revision": "702b61223492550551fe7778d1bb1aab739a8f5d"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.14.1 passed these security checks before release on 2026-12-27.",
+      "content": "pubfleet 0.15.0 passed these security checks before release on 2026-12-27.",
       "data": {
         "columns": [
           {
@@ -111,39 +111,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52052737672"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52085999976"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "cb44ab20fc3900e9027cfa89581f4b34788e720b1d4d6ee8a0c710df50ae140e"
+            "ea9f82a31b2bc06c9b79e21fceb90c3bc5376752eacf5a42e49c59b57e28bf99"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
+            "702b61223492550551fe7778d1bb1aab739a8f5d"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
+            "702b61223492550551fe7778d1bb1aab739a8f5d"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.14.1 of pubfleet",
+      "scope": "the published release v0.15.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
+          "revision": "702b61223492550551fe7778d1bb1aab739a8f5d"
         }
       ]
     }
