@@ -10,6 +10,7 @@
     pubfleet pubrules-api --check
     pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
     pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
+    pubfleet third-party --locks BASE HEAD --out FILE | --read FILE --out DIR [--minutes M]
     pubfleet sla --derive|--budget [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
 
 Each reads GitHub through `gh`, with a token the command's help names, and
@@ -156,6 +157,16 @@ def parser() -> argparse.ArgumentParser:
                    help="also fail on a workflow at DIR/OWNER/REPO/PATH that can't be dispatched with its inputs")
     p.add_argument("file", nargs="?", type=Path, default=Path("fleet-runs.json"), metavar="FILE",
                    help="the fleet-runs file (default: fleet-runs.json)")
+    p = commands.add_parser("third-party", help="report what the third-party versions a pull request brings "
+                                                "can do that the ones they replace could not")
+    what = p.add_mutually_exclusive_group(required=True)
+    what.add_argument("--locks", nargs=2, type=Path, metavar=("BASE", "HEAD"),
+                      help="two checkouts: write the versions HEAD's locks have and BASE's don't to --out")
+    what.add_argument("--read", type=Path, metavar="FILE",
+                      help="what --locks wrote: fetch and read each version, and write summary.md and report.json to --out")
+    p.add_argument("--out", type=Path, required=True, help="the file --locks writes, or the directory --read does")
+    p.add_argument("--minutes", type=float, default=15, metavar="M",
+                   help="with --read: how long it may take; what it didn't reach is not read (default: 15)")
     p = commands.add_parser("freshness",
                             help="report which pinned pubrules and standard each repository meets")
     p.add_argument("--json", action="store_true", help="JSON rows instead of a Markdown table")
@@ -219,6 +230,13 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
                           args.late_after)
         return fleet_runs(confined(args.file, "the fleet-runs file"), args.owner,
                           confined(args.workflows, "the --workflows directory") if args.workflows else None)
+    if args.command == "third-party":
+        from .third_party import write_locks, write_report  # noqa: PLC0415
+        out = confined(args.out, "the --out path")
+        if args.read:
+            return write_report(confined(args.read, "the --read file"), out, args.minutes)
+        base, head = (confined(one, "a --locks directory") for one in args.locks)
+        return write_locks(base, head, out)
     if args.command == "freshness":
         from .freshness import freshness  # noqa: PLC0415
         repos_file = confined(args.repos, "the --repos file") if args.repos else None

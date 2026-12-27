@@ -84,3 +84,38 @@ def board_artifact(workflow, name):
     uses = [s["uses"].split("@")[0] for s in steps if "uses" in s]
     assert uses == ["actions/checkout", "actions/setup-python", "actions/upload-artifact"]
     assert list(workflow["data"]["jobs"]) == ["board"]
+
+
+@then(parsers.parse('its job "{name}" may only read the repository\'s contents'))
+def reads_only(workflow, name):
+    assert workflow["data"]["permissions"] == {}
+    assert workflow["data"]["jobs"][name]["permissions"] == {"contents": "read"}
+
+
+@then(parsers.parse('its job "{name}" has no permission, and checks out nothing but pubfleet'))
+def reads_nothing(workflow, name):
+    job = workflow["data"]["jobs"][name]
+    assert job["permissions"] == {}
+    checkouts = [step["with"] for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@")]
+    assert [one["repository"] for one in checkouts] == ["${{ job.workflow_repository }}"]
+
+
+@then("it takes no secret, uses no cache and runs on GitHub's own runners only")
+def bare(workflow):
+    code = "\n".join(line for line in workflow["text"].splitlines() if not line.lstrip().startswith("#"))
+    assert triggers(workflow)["workflow_call"] == {}
+    assert not re.search(r"secrets|github\.token|cache", code)
+    assert {job["runs-on"] for job in workflow["data"]["jobs"].values()} == {"ubuntu-24.04"}
+
+
+@then("no checkout keeps its token, and pubfleet is at the commit the caller names")
+def checkouts_bare(workflow):
+    checkouts = [step["with"] for job in workflow["data"]["jobs"].values() for step in job["steps"]
+                 if step.get("uses", "").startswith("actions/checkout@")]
+    assert len(checkouts) == 3 and all(one["persist-credentials"] is False for one in checkouts)
+    assert all(one["ref"] == "${{ job.workflow_sha }}" for one in checkouts if "repository" in one)
+
+
+@then("no step puts an expression in its script")
+def no_expression(workflow):
+    assert not [step for job in workflow["data"]["jobs"].values() for step in job["steps"] if "${{" in step.get("run", "")]

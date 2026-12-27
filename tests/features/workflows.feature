@@ -29,3 +29,12 @@ Feature: The reusable workflows parse as GitHub reads them
       | board.yml   |
       | nightly.yml |
       | wheel.yml   |
+      | third-party.yml |
+
+  Scenario: third-party.yml opens what it downloads where there is nothing to take
+    When I parse the workflow "third-party.yml"
+    Then its job "locks" may only read the repository's contents
+    And its job "read" has no permission, and checks out nothing but pubfleet
+    And it takes no secret, uses no cache and runs on GitHub's own runners only
+    And no checkout keeps its token, and pubfleet is at the commit the caller names
+    And no step puts an expression in its script

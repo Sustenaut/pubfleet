@@ -19,6 +19,7 @@ checkout.
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
     pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
+    pubfleet third-party --locks BASE HEAD --out FILE | --read FILE --out DIR [--minutes M]
     pubfleet --version
 
 ## Installing
@@ -439,6 +440,40 @@ when there is one. With `--repos` it reports the repositories the file marks
 to govern, each checked out at `DIR/<name>`, and says which are not checked
 out. It reads; it changes nothing. Moving a repository to a pubrules is `pubrules
 bump`'s, and the nightly's.
+
+## Third-party updates
+
+A release can do something its predecessor couldn't, such as start a program or run a
+script when it is installed. [`third-party.yml`](.github/workflows/third-party.yml) says so
+on the pull request that brings it. A repository calls it from a workflow of its own:
+
+```yaml
+name: third-party
+on: pull_request
+permissions: { contents: read }
+jobs:
+  report:
+    uses: Sustenaut/pubfleet/.github/workflows/third-party.yml@COMMIT # vX.Y.Z
+```
+
+The run's summary lists each version that no lock of the base has (npm, PyPI and
+crates.io), with what `pubdep external` finds it can do that the one it replaces couldn't,
+and where npm's record of a release differs from its package.json. What could not be
+fetched, checked or read in 15 minutes is listed as not read, with why. What the locks
+don't tell is a note: a lock it can't read, a package from another address than its
+registry's, a version that isn't new but has a hash it didn't have. The whole report is
+the artifact `third-party-report`, kept 90 days. It says nothing of GitHub Actions,
+container images, or a release's other wheels, such as those for another system or
+Python, and never that a version is safe.
+
+It is for a person to read and blocks nothing: don't make it a required check. The nightly
+doesn't wait for it either, by the name of the calling workflow, so keep `third-party`.
+
+An archive may have been written to attack what reads it. So one job compares the locks
+with `pubfleet third-party --locks`, which opens nothing else, and a second fetches and
+reads with `--read`, holding no token, no secret and no checkout of the repository. Only
+bytes with a hash the lock gives are opened, each pair in a process of its own with a limit
+on its time and memory. Our own packages are left out.
 
 ## The nightly
 
