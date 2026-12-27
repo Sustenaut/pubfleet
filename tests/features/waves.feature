@@ -130,3 +130,51 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     When I find the next wave, printed
     Then it succeeds
     And the printed wave is base 0.2.0
+
+  Rule: What a wave of one package has to look at
+
+    Scenario Outline: The repository of the package, and those it needs however far down
+      When I ask what a wave of "<package>" looks at
+      Then it succeeds
+      And it looks at "<repositories>"
+
+      Examples:
+        | package | repositories                                          |
+        | top     | example-org/base, example-org/middle, example-org/top |
+        | base    | example-org/base                                      |
+        | apart   | example-org/apart                                     |
+
+    Scenario: Two that need each other are both looked at
+      Given the repository "example-org/apart" is the package "apart", which needs "other"
+      And the repository "example-org/other" is the package "other", which needs "apart"
+      When I ask what a wave of "apart" looks at
+      Then it looks at "example-org/apart, example-org/other"
+
+    Scenario: A package that no repository releases
+      When I ask what a wave of "nothing" looks at
+      Then it fails
+      And stderr mentions "no repository here releases nothing"
+      And nothing is printed
+
+    Scenario: A package that two repositories release
+      Given the repository "example-org/twin" is the package "base"
+      When I ask what a wave of "base" looks at
+      Then it fails
+      And stderr mentions "example-org/base, example-org/twin all release base"
+      And nothing is printed
+
+    Scenario: A repository that can't be read may be one it needs
+      Given the repository "example-org/apart" can't be read
+      When I ask what a wave of "base" looks at
+      Then it fails
+      And stderr mentions "example-org/apart"
+      And nothing is printed
+
+    Scenario Outline: What does not go together
+      When I run pubfleet waves with "<options>"
+      Then it is a usage error: "<why>"
+
+      Examples:
+        | options              | why                                       |
+        | --scope base --out x | --scope takes no --ready, --only or --out |
+        | --next               | --next needs --ready DIR                  |

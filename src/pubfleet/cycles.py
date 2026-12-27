@@ -83,6 +83,7 @@ class Edge:
 class Repo:
     repo: str
     names: set[str] = field(default_factory=set)
+    releases: str = ""  # release.json's name, as it is written: the package it releases
     # (a package name, or "repo:OWNER/NAME" for one named by URL; where)
     needs: list[tuple[str, str]] = field(default_factory=list)
     locked: list[tuple[str, str]] = field(default_factory=list)
@@ -201,6 +202,7 @@ def read(gh: GitHub, repo: str) -> Repo:
                 name = json.loads(fact.value).get("name")
                 if isinstance(name, str):
                     r.names.add(normal(name))
+                    r.releases = name
             elif path.startswith("tests/requirements") and path != "tests/requirements.lock":
                 read_requirements(r, path, fact.value)
             else:

@@ -421,6 +421,12 @@ repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `
   1, since the graph is then unknown. The engine refuses an empty wave, so release-wave.yml
   posts nothing for one.
 
+`pubfleet waves --scope PACKAGE --repos FILE` prints which repositories a wave of that package has
+to look at, as a JSON array: the one that releases it and every one it needs, however far down.
+No other can change whether it goes, so `pubrel ready` needs to run in no other. It exits 1 and
+prints none when no listed repository, or more than one, releases the package, or when one can't be
+read, since that one may be a need.
+
 ## Freshness
 
     pubfleet freshness [--json] DIR...

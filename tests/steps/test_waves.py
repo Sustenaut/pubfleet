@@ -110,7 +110,8 @@ def not_json(reports):
     reports["junk"] = "not json"
 
 
-def _run(listed, reports, repo, pubtest_ctx, out, more=""):
+def _served(listed, repo):
+    """The repos file, and the listed repositories as recorded GitHub responses."""
     responses = {}
     for name, files in listed.items():
         for path in FILES:
@@ -126,6 +127,10 @@ def _run(listed, reports, repo, pubtest_ctx, out, more=""):
         {"repo": name, "protect": False, "govern": False} for name in listed]}), encoding="utf-8")
     (repo / "recorded.json").write_text(json.dumps({"recorded": "2026-12-22T00:00:00Z",
                                                     "responses": responses}), encoding="utf-8")
+
+
+def _run(listed, reports, repo, pubtest_ctx, out, more=""):
+    _served(listed, repo)
     (repo / "ready").mkdir()
     for name, report in reports.items():
         text = report if isinstance(report, str) else json.dumps(report)
@@ -148,6 +153,34 @@ def find_only(listed, reports, repo, pubtest_ctx, package):
 @when("I find the next wave, printed", target_fixture="result")
 def find_printed(listed, reports, repo, pubtest_ctx):
     return _run(listed, reports, repo, pubtest_ctx, False)
+
+
+@when(parsers.parse('I ask what a wave of "{package}" looks at'), target_fixture="result")
+def ask_scope(listed, repo, pubtest_ctx, package):
+    return with_options(listed, repo, pubtest_ctx, f"--scope {package}")
+
+
+@when(parsers.parse('I run pubfleet waves with "{options}"'), target_fixture="result")
+def with_options(listed, repo, pubtest_ctx, options):
+    _served(listed, repo)
+    run_command(pubtest_ctx, f"pubfleet waves {options} --repos repos.json --replay recorded.json", None)
+    return Current(pubtest_ctx)
+
+
+@then(parsers.parse('it looks at "{repositories}"'))
+def looks_at(result, repositories):
+    assert json.loads(result.stdout) == repositories.split(", ")
+
+
+@then(parsers.parse('it is a usage error: "{why}"'))
+def usage_error(result, why):
+    assert result.code == 2
+    assert result.stderr.splitlines()[-1] == f"pubfleet: error: {why}"
+
+
+@then("nothing is printed")
+def prints_nothing(result):
+    assert result.stdout == ""
 
 
 def _rows(text: str) -> list[tuple[str, str]]:
