@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "`third-party.yml` reports on a pull request what each third-party version it brings can do that the one it replaces couldn't (`pubfleet third-party`). It blocks nothing, and the nightly doesn't wait for a workflow named `third-party`"
+}

@@ -1,0 +1,343 @@
+"""`pubfleet third-party`: what the third-party versions a pull request brings can do
+that the ones it replaces could not. It is a report for a person and blocks nothing.
+
+    pubfleet third-party --locks BASE HEAD --out moved.json
+    pubfleet third-party --read moved.json --out DIR [--minutes M]
+
+Two commands for two jobs (third-party.yml), so that a downloaded archive is never
+opened where a token or a private repository is:
+
+- `--locks` compares the lock files of two checkouts, the pull request's and its
+  base's: Python locks with hashes (pip's and uv's), package-lock.json and
+  Cargo.lock, wherever they are. It writes each version the base has nowhere,
+  with the hashes the locks give and the version it replaces: the highest of the
+  base's below it, or the lowest there is. It opens nothing but locks. Our own
+  packages (OWN) are left out.
+- `--read` takes that file and no checkout. It fetches each new version and the
+  one it replaces from its registry (integrations' `release` and `archive`, which
+  returns only what has a hash the lock gives), and has a process of its own (third_party_one.py) read
+  the two with `pubdep external`'s reader. It writes DIR/summary.md and
+  DIR/report.json, and prints counts only: a name in an archive is its author's,
+  and a log line can be a command to GitHub.
+
+A version that could not be fetched, does not match its hash, is refused by the
+reader or ran out of time is "not read", with why: never left out, and never a
+failure. What is not reached within M minutes is not read either, so the report is
+always written.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import os
+import queue
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from integrations.calls import Caller, IntegrationError
+from integrations.clients.registries import File, Registries
+from pubrules.api import version_key
+
+FORMAT = 1
+# Our own packages: pubrules' list, which test_third_party.py holds this one to.
+OWN = {"pypi": frozenset({"pubrules", "pubdeploy", "pubsec", "pubfleet", "pubhost", "pubtestrules", "pubdocrules",
+                          "pubint", "pubbase", "pubdep", "pubcli"})}
+REGISTRY = {"npm": "https://registry.npmjs.org/", "crates": "registry+https://github.com/rust-lang/crates.io-index",
+            "pypi": "https://pypi.org/simple"}
+UNREAD_LOCKS = {"pnpm-lock.yaml", "yarn.lock", "bun.lock", "Pipfile.lock"}
+MOST_BYTES = 150_000_000  # one archive; the largest compiled wheels are not worth a job's memory
+READER = Path(__file__).with_name("third_party_one.py")
+SECONDS = 120  # for reading one pair of archives
+WORKERS = 4
+SHOWN = 100  # versions in a part of the summary; report.json has all
+ROOM = 200_000  # bytes for each of its four parts: GitHub takes 1 MiB in all, or none of it
+LINES, WIDTH = 40, 400  # of one version's report in the summary
+_PINNED = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)(.*?)(?=^\S|\Z)", re.M | re.S)
+NOT_COVERED = "Not covered: GitHub Actions, container images, and a release's wheels for other systems."
+
+Versions = dict[tuple[str, str], dict[str, set[str]]]  # (ecosystem, package): version: the hashes its locks give
+
+
+# The locks
+
+
+def _name(ecosystem: str, name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower() if ecosystem == "pypi" else name
+
+
+def _pip(text: str) -> Iterator[tuple[str, str, str, set[str]]]:
+    for name, version, rest in _PINNED.findall(text):
+        yield "pypi", name, version, set(re.findall(r"--hash=(sha\d+:[0-9a-f]+)", rest))
+
+
+def _packages(text: str, notes: list[str]) -> Iterator[tuple[str, str, str, set[str]]]:
+    """A lock with [[package]] tables: cargo's, uv's or poetry's."""
+    for one in tomllib.loads(text).get("package", []):
+        source, name, version = one.get("source"), one["name"], one.get("version")
+        if isinstance(source, str):
+            if source == REGISTRY["crates"]:
+                yield "crates", name, version, {f"sha256:{one['checksum']}"} if "checksum" in one else set()
+            else:
+                notes.append(f"{name} comes from {source}, not from crates.io")
+        elif isinstance(source, dict) and "registry" in source or "files" in one:
+            files = [*one.get("wheels", []), *one.get("files", []), *([one["sdist"]] if one.get("sdist") else [])]
+            yield "pypi", name, version, {file["hash"] for file in files if "hash" in file}
+        elif isinstance(source, dict) and ("git" in source or "url" in source):
+            notes.append(f"{name} comes from {source.get('git') or source.get('url')}, not from PyPI")
+
+
+def _npm(text: str, notes: list[str]) -> Iterator[tuple[str, str, str, set[str]]]:
+    for where, one in json.loads(text).get("packages", {}).items():
+        if "node_modules/" not in where or one.get("link") or "version" not in one or one.get("inBundle"):
+            continue
+        name, resolved = one.get("name") or where.rsplit("node_modules/", 1)[1], str(one.get("resolved", ""))
+        if resolved and not resolved.startswith(REGISTRY["npm"]):
+            notes.append(f"{name} comes from {resolved}, not from npm")
+            continue
+        yield "npm", name, one["version"], set(str(one.get("integrity", "")).split())
+
+
+def locked(root: Path) -> tuple[Versions, list[str]]:
+    """Each third-party version a checkout locks, and what could not be told."""
+    found: Versions = {}
+    notes: list[str] = []
+    for here, folders, files in os.walk(root):
+        folders[:] = sorted(one for one in folders if one != "node_modules" and not one.startswith("."))
+        for file in sorted(files):
+            path = Path(here) / file
+            if path.is_symlink() or not (file.endswith((".lock", "-lock.json", "-lock.yaml"))
+                                         or re.fullmatch(r"(.*[-.])?requirements.*\.txt", file)):
+                continue
+            where = path.relative_to(root).as_posix()
+            if file in UNREAD_LOCKS:
+                notes.append(f"{where} is a kind of lock this report can't read")
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+                if file == "package-lock.json":
+                    ones = list(_npm(text, notes))
+                elif re.search(r"^\[\[package\]\]", text, re.M):
+                    ones = list(_packages(text, notes))
+                else:
+                    ones = list(_pip(text)) if "--hash=" in text else []
+            except (ValueError, KeyError, TypeError, AttributeError, OSError) as failed:
+                notes.append(f"{where} can't be read: {type(failed).__name__}")
+                continue
+            for ecosystem, name, version, hashes in ones:
+                name = _name(ecosystem, name)
+                if name not in OWN.get(ecosystem, ()):
+                    found.setdefault((ecosystem, name), {}).setdefault(str(version), set()).update(hashes)
+    return found, notes
+
+
+def moved(base: Path, head: Path) -> dict[str, Any]:
+    """What `head` locks and `base` doesn't."""
+    (old, had_notes), (new, notes) = locked(base), locked(head)
+    ones = []
+    for (ecosystem, name), versions in sorted(new.items()):
+        had = old.get((ecosystem, name), {})
+        for version, hashes in sorted(versions.items(), key=lambda one: version_key(one[0])):
+            if version in had:
+                if hashes and had[version] and not hashes & had[version]:
+                    notes.append(f"{name} {version} has other hashes than it had")
+                continue
+            below = [one for one in had if version_key(one) < version_key(version)]
+            have = max(below, key=version_key) if below else min(had, key=version_key, default=None)
+            ones.append({"ecosystem": ecosystem, "name": name, "version": version, "hashes": sorted(hashes),
+                         "have": {"version": have, "hashes": sorted(had[have])} if have else None})
+    return {"format": FORMAT, "moved": ones, "notes": [one for one in dict.fromkeys(notes) if one not in had_notes]}
+
+
+# The archives
+
+
+class NotRead(Exception):
+    """Why a version has no report."""
+
+
+def pick(ecosystem: str, files: tuple[File, ...], hashes: set[str]) -> File:
+    """The file of a release that is installed on Linux, among those its lock has a hash of."""
+    if not hashes:
+        raise NotRead("its lock gives no hash")
+    known = [file for file in files if file.hashes & hashes] if ecosystem == "pypi" else list(files)
+    ranked = sorted((rank, file.name, file) for file in known for rank in [_rank(file.name)] if rank is not None)
+    if not ranked:
+        raise NotRead("its registry has no file for Linux with a hash the lock knows")
+    return ranked[0][2]
+
+
+def _rank(name: str) -> tuple[int, int] | None:
+    """How well a file suits Linux and a new Python, the best the lowest; None for one that doesn't."""
+    if not name.endswith(".whl"):
+        return (0, 0) if name.endswith((".tgz", ".crate")) else (2, 0)
+    if name.endswith("-none-any.whl"):
+        return (0, 0)
+    python = re.search(r"-cp3(\d+)-(?:cp3\d+|abi3)-", name)
+    return (1, -int(python[1]) if python else 0) if "manylinux" in name and "x86_64" in name else None
+
+
+def _fetched(registries: Any, one: dict[str, Any], version: str, hashes: set[str], folder: Path) -> tuple[Path, dict]:
+    ecosystem, name = one["ecosystem"], one["name"]
+    try:
+        release = registries.release(ecosystem, name, version)
+        if release is None:
+            raise NotRead(f"its registry has no {version}")
+        file = pick(ecosystem, release.files, hashes)
+        if (file.size or 0) > MOST_BYTES:
+            raise NotRead(f"{file.name} is larger than {MOST_BYTES // 1_000_000} MB")
+        data = registries.archive(ecosystem, file.url, hashes, MOST_BYTES)
+    except (IntegrationError, ValueError) as failed:
+        raise NotRead(f"{version} could not be fetched: {failed}") from failed
+    ends = (".whl", ".zip", ".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".crate")
+    path = folder / f"archive{next((end for end in ends if file.name.endswith(end)), '')}"
+    folder.mkdir()
+    path.write_bytes(data)
+    return path, release.record
+
+
+def one_read(registries: Any, one: dict[str, Any], deadline: float) -> dict[str, Any]:
+    """One new version's report, by a process of its own with nothing in its environment."""
+    with tempfile.TemporaryDirectory() as scratch:
+        new, record = _fetched(registries, one, one["version"], set(one["hashes"]), Path(scratch) / "new")
+        given = {"new": str(new), "record": record if one["ecosystem"] == "npm" else None}
+        if one["have"]:
+            given["have"] = str(_fetched(registries, one, one["have"]["version"], set(one["have"]["hashes"]),
+                                         Path(scratch) / "have")[0])
+        left = min(SECONDS, deadline - time.monotonic())
+        try:
+            done = subprocess.run([sys.executable, "-I", str(READER)], input=json.dumps(given).encode(),
+                                  capture_output=True, timeout=max(left, 0.1), check=False, cwd=scratch,
+                                  env={"PATH": os.defpath, "TMPDIR": scratch})
+        except subprocess.TimeoutExpired as late:
+            raise NotRead(f"reading it took longer than {int(left)} seconds") from late
+    try:
+        said = json.loads(done.stdout)
+    except ValueError as none:
+        raise NotRead(f"the reader stopped with exit {done.returncode}") from none
+    if "refused" in said:
+        raise NotRead(said["refused"])
+    return said
+
+
+def read(given: dict[str, Any], minutes: float, registries: Any = None) -> dict[str, Any]:
+    """Every new version's report, or why it has none, within the time given."""
+    deadline = time.monotonic() + minutes * 60
+    registries = registries or Registries(Caller("pubfleet"))
+    waiting: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
+    done: queue.SimpleQueue[tuple[str, dict[str, Any]]] = queue.SimpleQueue()
+
+    def work() -> None:
+        while time.monotonic() < deadline:
+            try:
+                one = waiting.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                done.put((_key(one), one_read(registries, one, deadline)))
+            except NotRead as why:
+                done.put((_key(one), {"not_read": str(why)}))
+            except Exception as failed:  # noqa: BLE001 - one version's failure is not the report's
+                done.put((_key(one), {"not_read": f"it failed: {type(failed).__name__}"}))
+
+    for one in given["moved"]:
+        waiting.put(one)
+    for _ in range(WORKERS):  # daemons: one still fetching at the end holds up no report
+        threading.Thread(target=work, daemon=True).start()
+    found: dict[str, dict[str, Any]] = {}
+    while len(found) < len(given["moved"]) and (left := deadline - time.monotonic()) > 0:
+        try:
+            key, said = done.get(timeout=left)
+        except queue.Empty:
+            break
+        found[key] = said
+    return {"format": FORMAT, "notes": given["notes"],
+            "versions": [one | found.get(_key(one), {"not_read": "the time was over before it was read"}) for one in given["moved"]]}
+
+
+def _key(one: dict[str, Any]) -> str:
+    return f"{one['ecosystem']} {one['name']} {one['version']}"
+
+
+# The report
+
+
+def to_look_at(one: dict[str, Any]) -> bool:
+    return bool(one.get("report", {}).get("loud") or one.get("record"))
+
+
+def _plain(text: str) -> str:
+    """One line of text for HTML: nothing in it is markup, or anything a terminal would obey."""
+    said = "".join(sign if sign.isprintable() else json.dumps(sign)[1:-1] for sign in text)
+    return html.escape(said if len(said) <= WIDTH else f"{said[:WIDTH]}…")
+
+
+def _shown(one: dict[str, Any]) -> str:
+    lines = [*one["text"].split("\n"), *(f"  npm's record differs: {line}" for line in one["record"])]
+    more = [f"  and {len(lines) - LINES} more lines, in report.json"] if len(lines) > LINES else []
+    return "\n".join(_plain(line) for line in lines[:LINES] + more)
+
+
+def _block(shown: list[str], what: str) -> str:
+    """As many as there is room for, and how many more there are."""
+    kept, room = 0, ROOM
+    for one in shown[:SHOWN]:
+        room -= len(one.encode()) + 1
+        if room < 0:
+            break
+        kept += 1
+    more = f"\nAnd {len(shown) - kept} more {what}, in report.json.\n" if len(shown) > kept else ""
+    return "<pre>\n" + "\n".join(shown[:kept]) + f"\n</pre>\n{more}"
+
+
+def counts(report: dict[str, Any]) -> tuple[int, int, int]:
+    """How many new versions there are, how many to look at, and how many were not read."""
+    ones = report["versions"]
+    return len(ones), sum(map(to_look_at, ones)), sum("not_read" in one for one in ones)
+
+
+def summary(report: dict[str, Any]) -> str:
+    total, look, unread = counts(report)
+    out = ["# Third-party updates\n", f"{total} new, {look} to look at, {unread} not read. This report blocks nothing, and "
+           f"nothing in it says that a version is safe. {NOT_COVERED}\n"]
+    unreadable = [_plain(f"{_key(one)}: {one['not_read']}") for one in report["versions"] if "not_read" in one]
+    looked = [one for one in report["versions"] if "not_read" not in one]
+    loud, quiet = ([_shown(one) for one in looked if to_look_at(one) == look_] for look_ in (True, False))
+    if loud:
+        out += ["## To look at\n", _block(loud, "to look at")]
+    if unreadable:
+        out += ["## Not read\n", _block(unreadable, "not read")]
+    if report["notes"]:
+        out += ["## Not told from the locks\n", _block([_plain(one) for one in report["notes"]], "notes")]
+    if quiet:
+        out += [f"<details><summary>{len(quiet)} with nothing to look at</summary>\n", _block(quiet, "versions"), "</details>\n"]
+    return "\n".join(out)
+
+
+def write_locks(base: Path, head: Path, out: Path) -> int:
+    found = moved(base, head)
+    out.write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(found['moved'])} new third-party versions")
+    return 0
+
+
+def write_report(given: Path, out: Path, minutes: float, registries: Any = None) -> int:
+    said = json.loads(given.read_text(encoding="utf-8"))
+    report = read(said, minutes, registries)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    (out / "summary.md").write_text(summary(report), encoding="utf-8")
+    total, look, unread = counts(report)
+    print(f"{total} new third-party versions, {look} to look at, {unread} not read")
+    if look or unread:
+        print(f"::warning title=Third-party updates::{look} of {total} new versions can do something they could not, or brought "
+              f"something that runs by itself; {unread} could not be read. This run's summary names them.")
+    return 0

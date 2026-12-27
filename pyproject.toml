@@ -19,6 +19,11 @@ authors = [{ name = "David Schryer", email = "schryer@gmail.com" }]
 # it is tested with, and nightly.yml installs that one.
 dependencies = ["pubrules>=0.78.0", "pubint>=0.27.8"]
 
+[project.optional-dependencies]
+# What `pubfleet third-party --read` opens archives with; third-party.yml takes it from
+# tests/requirements.lock.
+third-party = ["pubdep[external]"]
+
 [project.urls]
 Repository = "https://github.com/Sustenaut/pubfleet"
 

@@ -1,0 +1,81 @@
+# Third-party updates: what each third-party version a pull request brings can do that
+# the one it replaces could not (README, "Third-party updates"). For a person to read; it
+# blocks nothing, and must not be a required check.
+#
+# Reusable. A repository calls it from a workflow named third-party, the name by which the
+# nightly's merges don't wait for it (ci_runs in .github/nightly/lib.sh):
+#
+#     name: third-party
+#     on: pull_request
+#     permissions: { contents: read }
+#     jobs:
+#       report:
+#         uses: Sustenaut/pubfleet/.github/workflows/third-party.yml@COMMIT # vX.Y.Z
+#
+# Two jobs, because what the second opens may have been written to attack it. `locks`
+# reads the pull request's lock files, may read the repository, and opens nothing it
+# downloads. `read` gets the list of versions and nothing else: it fetches and reads the
+# archives with no permission, no secret and no checkout of the repository. Both run on
+# GitHub's own runners, whatever the repository's CI runs on, with no cache, and with
+# pubfleet at the commit the caller names.
+name: third-party (reusable)
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  locks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read }
+    outputs:
+      count: '${{ steps.locks.outputs.count }}'
+    steps:
+      # The merge of the pull request into its base: what would be on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: head, fetch-depth: 2, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: '${{ job.workflow_repository }}'
+          ref: '${{ job.workflow_sha }}'
+          path: pubfleet
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: pubfleet/.github/third-party/install.sh
+      - id: locks
+        run: |
+          git -C head worktree add --quiet --detach ../base HEAD^1
+          python -I -m pubfleet.cli third-party --locks base head --out moved.json
+          echo "count=$(jq '(.moved | length) + (.notes | length)' moved.json)" >> "$GITHUB_OUTPUT"
+      - if: steps.locks.outputs.count != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: third-party-moved, path: moved.json, retention-days: 7, if-no-files-found: error }
+
+  read:
+    needs: locks
+    if: needs.locks.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      # A public repository, which takes no permission to read.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: '${{ job.workflow_repository }}'
+          ref: '${{ job.workflow_sha }}'
+          path: pubfleet
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: pubfleet/.github/third-party/install.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: third-party-moved, path: work }
+      - working-directory: work
+        run: |
+          python -I -m pubfleet.cli third-party --read moved.json --out report --minutes 15
+          cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: third-party-report, path: work/report/, retention-days: 90, if-no-files-found: error }

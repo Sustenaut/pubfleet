@@ -11,7 +11,8 @@
     {
       "plugin": "crates-io.publish",
       "paths": [
-        ".github/nightly/pubrel-version.sh"
+        ".github/nightly/pubrel-version.sh",
+        "src/pubfleet/third_party.py"
       ],
       "mode": "required"
     },
@@ -54,6 +55,13 @@
       "mode": "required"
     },
     {
+      "plugin": "npm.publish",
+      "paths": [
+        "src/pubfleet/third_party.py"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "openssf.scorecard",
       "paths": [
         "src/pubfleet/board/connectors/base.py",
@@ -65,6 +73,13 @@
       "plugin": "osv.audit",
       "paths": [
         "src/pubfleet/floors.py"
+      ],
+      "mode": "required"
+    },
+    {
+      "plugin": "pypi.publish",
+      "paths": [
+        "src/pubfleet/third_party.py"
       ],
       "mode": "required"
     },
