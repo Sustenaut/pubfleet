@@ -44,6 +44,7 @@ import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from integrations.calls import Caller, IntegrationError
 from integrations.clients.registries import File, Registries
@@ -66,7 +67,7 @@ WORKERS = 4
 SHOWN = 100  # versions in a part of the summary; report.json has all
 ROOM = 200_000  # bytes for each of its four parts: GitHub takes 1 MiB in all, or none of it
 LINES, WIDTH = 40, 400  # of one version's report in the summary
-_PINNED = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*={2,3}\s*([^\s;\\]+)(.*?)(?=^\S|\Z)", re.M | re.S)
+_PINNED = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*={2,3}\s*([^\s;\\]+)(.*?)(?=(?:^\S)|\Z)", re.M | re.S)
 # A pip requirement from an address, and an option that names another place to take packages from.
 _ADDRESSED = re.compile(r"^(?![\s#]).*?://\S*", re.M)
 NOT_COVERED = "Not covered: GitHub Actions, container images, and a release's other wheels, such as those for another system or Python."
@@ -82,7 +83,7 @@ def _name(ecosystem: str, name: str) -> str:
 
 
 def _from(notes: list[str], name: str, address: str, registry: str) -> None:
-    if not OURS.match(address):
+    if not OURS.match(unquote(address)):  # pip reads %2e%2e as ..
         notes.append(f"{name} comes from {address}, not from {registry}")
 
 
@@ -134,7 +135,7 @@ def locked(root: Path) -> tuple[Versions, list[str]]:
         for file in sorted(files):
             path = Path(here) / file
             if path.is_symlink() or not (file.endswith((".lock", "-lock.json", "-lock.yaml", "npm-shrinkwrap.json"))
-                                         or re.fullmatch(r"(.*[-.])?requirements.*\.txt", file)):
+                                         or (file.endswith(".txt") and re.search(r"(?:^|[-.])requirements", file))):
                 continue
             where = path.relative_to(root).as_posix()
             if file in UNREAD_LOCKS:

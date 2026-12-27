@@ -43,7 +43,7 @@ def differs(new: Any, record: dict[str, Any]) -> list[str]:
     return found
 
 
-def main() -> int:
+def main() -> None:
     given = json.load(sys.stdin)
     try:
         had = release.read(Path(given["have"])) if given.get("have") else None
@@ -51,12 +51,11 @@ def main() -> int:
         report = external.compared(new, had)
     except (release.Refused, ValueError, MemoryError) as refused:
         print(json.dumps({"refused": str(refused) or type(refused).__name__}))
-        return 0
+        return
     print(json.dumps({"report": external.as_json(report), "text": external.as_text(report),
                       "record": differs(new, given["record"]) if given.get("record") else []}))
-    return 0
 
 
 if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
-    sys.exit(main())
+    main()

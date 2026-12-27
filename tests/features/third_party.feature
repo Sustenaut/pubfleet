@@ -181,6 +181,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         git+https://github.com/a/unnamed@v1
         pubdeploy @ git+https://github.com/Sustenaut/pubdeploy@v1
         away @ https://github.com/Sustenaut/../a/away.whl
+        hidden @ https://github.com/Sustenaut/%2e%2e/a/hidden.whl
         pubrules @ git+https://github.com/sustenaut-too/pubrules@v1
         six==1.16.0 --hash=sha256:aa --hash=sha256:bb
         odd===first --hash=sha256:aa
@@ -197,6 +198,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         | evil comes from https://example.org/evil-1.whl, not from PyPI                                |
         | a package comes from git+https://github.com/a/unnamed@v1, not from PyPI                      |
         | away comes from https://github.com/Sustenaut/../a/away.whl, not from PyPI                    |
+        | hidden comes from https://github.com/Sustenaut/%2e%2e/a/hidden.whl, not from PyPI            |
         | pubrules comes from git+https://github.com/sustenaut-too/pubrules@v1, not from PyPI          |
         | odd first in requirements.lock is no version this report can order                           |
         | six 1.16.0 is not new, and has a hash it didn't have: sha256:bb                              |
