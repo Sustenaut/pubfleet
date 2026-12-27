@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubfleet merges` says whether a green pull request merges by itself, one rule for the nightly and the console; where merging applies Terraform a person merges until the state file's new `automerge` block turns it on"
-}
