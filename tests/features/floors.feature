@@ -301,6 +301,31 @@ Feature: pubfleet floors keeps the fleet's advisory floors file
     And it prints "added: pypi urllib3 from 2.6.0 (PYSEC-2026-9)"
     And the floor of "urllib3" in "floors.json" came from "pysec"
 
+  Scenario Outline: With --ready, an advisory waits until its fix is 6 hours old
+    Given a file "one/tests/requirements.lock" holding "urllib3==2.5.0"
+    And OSV answers the batch with:
+      """
+      {"results": [{"vulns": [{"id": "PYSEC-2026-9"}]}]}
+      """
+    And OSV's record for "PYSEC-2026-9" is:
+      """
+      {"id": "PYSEC-2026-9", "affected": [{"package": {"ecosystem": "PyPI", "name": "urllib3"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.6.0"}]}]}]}
+      """
+    And OSV's record for "GHSA-minimatch" is:
+      """
+      {"id": "GHSA-minimatch", "affected": []}
+      """
+    And PyPI published "urllib3" 2.6.0 at "2026-12-27T08:00:00Z"
+    And it is "<now>"
+    When I run "pubfleet floors --advisories found.json --ready --repos one -- floors.json"
+    Then it succeeds
+    And it prints "<says>"
+
+    Examples:
+      | now                  | says                                                                                                                        |
+      | 2026-12-27T13:59:00Z | waits: PYSEC-2026-9 (pypi urllib3, pysec): its fix is too new to take: urllib3 2.6.0, until 2026-12-27 14:00 UTC |
+      | 2026-12-27T14:01:00Z | proposing: 1 advisories in found.json                                                                                       |
+
   Scenario: An advisory a floor names that OSV withdrew is told, to take out by hand
     Given a file "one/tests/requirements.lock" holding "urllib3==2.6.0"
     And OSV answers the batch with:

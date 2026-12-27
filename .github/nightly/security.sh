@@ -13,7 +13,10 @@
 # that the bumps are waiting on it. Each package pubrel releases gets a `security` change
 # row in the same commit (`pubrules record --category security`).
 #
-# Env: REPO (owner/name), FLOORS (the fleet's floors file; none: no pass),
+# A run of this pass alone (PASSES=security), which a new floor starts at any hour, leaves out
+# a repository where only floors.json itself would change.
+#
+# Env: REPO (owner/name), PASSES (the run's `passes` input), FLOORS (the fleet's floors file; none: no pass),
 # GH_TOKEN (may push and open pull requests there), and optionally TOLD (lib.sh, tell)
 # and MERGED_FILE (lib.sh, hand_on), CLIENT_ID and APP_KEY (lib.sh, fresh_token). NOW (seconds since the epoch) stands in for the clock in tests.
 set -euo pipefail
@@ -41,7 +44,15 @@ open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number,cre
   --jq '.[0] // empty | "\(.number) \(.createdAt)"')
 pr=${open%% *}
 
-if [[ -z "$(git status --porcelain)" ]]; then
+changed=$(git status --porcelain)
+# floors.json alone fixes nothing here, and merging it would redeploy a service at whatever
+# hour a security pass runs by itself: the nightly's own run carries the file in.
+if [[ "${PASSES:-all}" == security && "${changed:3}" == floors.json ]]; then
+  git checkout -q -f "$branch" && git clean -qfd
+  changed=""
+fi
+
+if [[ -z "$changed" ]]; then
   if [[ -n "$left" ]]; then
     printf '%s: no locked copy moved; left:\n%s\n' "$REPO" "$left" >> "$summary"
     tell person "advisory floors left without a pull request: ${left//$'\n'/; }"

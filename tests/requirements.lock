@@ -546,8 +546,8 @@ pubbase==0.3.0 \
     --hash=sha256:c02e38cbd63b93464e8520414e72b82eeae604a3769d4140c87a0db1c30490c6
 pubint==0.27.8 \
     --hash=sha256:e017a0c3d358e9dc702fd3d392be74dbe0bd1068f54ebc1bdb4490f7d06e6f1d
-pubrules==0.77.0 \
-    --hash=sha256:b85bf66cbcee481031398cfb4ddfb054b95894ba5da12ca3ccacb95efa73efba
+pubrules==0.78.0 \
+    --hash=sha256:a138f88b4d564fef54e38d0ebe213c0aa435333d12c3c39f66e81d7b4ed21b59
 pubtestrules==0.8.13 \
     --hash=sha256:f7b7a675ff4a367c7daa3768e2f9b2a424d658db2219ea9730be6dd6d353042d
 pycparser==3.12 \
