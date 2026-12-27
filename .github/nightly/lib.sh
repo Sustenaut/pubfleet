@@ -59,7 +59,15 @@ mint_token() {
     | gh api -X POST "app/installations/$id/access_tokens" -H "Authorization: Bearer $jwt" --input - --jq '.token // error("no token")'
 }
 
-# Every workflow run on commit $1 finished, and each succeeded or was
+# The workflow runs on commit $1 that a merge waits for: all but the reports, which
+# are for a person to read and block nothing, however slow or red: on third-party updates
+# (third-party.yml), and publet's on its change notes.
+ci_runs() {
+  gh run list --repo "$REPO" --commit "$1" --limit 100 --json workflowName,status,conclusion,url \
+    | jq '[.[] | select(.workflowName | IN("third-party", "change-notes") | not)]'
+}
+
+# Every one of those runs on commit $1 finished, and each succeeded or was
 # skipped. Sets $failed to the failing runs' links.
 wait_ci() {
   local runs i
@@ -67,7 +75,7 @@ wait_ci() {
   sleep 60
   for i in $(seq 330); do
     fresh_token
-    runs=$(gh run list --repo "$REPO" --commit "$1" --json status,conclusion,url)
+    runs=$(ci_runs "$1")
     if [[ "$(jq length <<<"$runs")" -gt 0 ]] \
         && [[ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" = 0 ]]; then
       failed=$(jq -r '[.[] | select(.conclusion | IN("success", "skipped", "neutral") | not) | .url] | join(" ")' <<<"$runs")
@@ -109,10 +117,10 @@ floors_commit() {
   fi
 }
 
-# Whether every workflow run on commit $1 has finished and passed, asked once.
+# Whether every such run on commit $1 has finished and passed, asked once.
 ci_passed() {
   local runs
-  runs=$(gh run list --repo "$REPO" --commit "$1" --json status,conclusion,url) || return 1
+  runs=$(ci_runs "$1") || return 1
   jq -e 'length > 0 and all(.[]; .status == "completed"
     and (.conclusion | IN("success", "skipped", "neutral")))' <<<"$runs" > /dev/null
 }

@@ -640,6 +640,22 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
     And the message says "updates were open and green, merged"
 
+  Scenario Outline: No merge waits for the report <name>, which is <report>
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
+    And <open>
+    And the report "<name>" on every commit is <report>
+    When the update script runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+
+    Examples:
+      | name         | report                 | open                                                     |
+      | third-party  | in_progress            | the state marks the repository to queue                  |
+      | third-party  | completed with failure | the state marks the repository to queue                  |
+      | third-party  | in_progress            | last night's update left #7 open with the same updates   |
+      | third-party  | completed with failure | last night's update left #7 open with the same updates   |
+      | change-notes | completed with failure | the state marks the repository to queue                  |
+
   Scenario: One that is not green is left alone
     Given pubrules nightly makes the commits "pins"
     And the repository releases a package

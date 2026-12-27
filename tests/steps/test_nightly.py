@@ -289,18 +289,19 @@ case "$1 $2" in
   # and the commit's Cargo.lock is below the floor (audit would fail).
   "run list")
     sha=$(sed -n 's/.*--commit \\([^ ]*\\).*/\\1/p' <<<"$*")
-    if [[ "$*" == *workflowName* ]]; then
+    if [[ "$*" == *url,workflowName* ]]; then  # deploys.sh's look at main
       echo "[{\\"status\\": \\"completed\\", \\"conclusion\\": \\"success\\", \\"url\\": \\"u-ci\\", \\"workflowName\\": \\"ci\\"},
         {\\"status\\": \\"${DEPLOY_STATUS:-completed}\\", \\"conclusion\\": \\"${DEPLOY:-success}\\", \\"url\\": \\"u-deploy\\", \\"workflowName\\": \\"deploy\\"}]"
       exit 0
     fi
     if [ -n "${CI_MINUTES:-}" ] && [ "$(awk '{s += $1} END {print s}' "$SLEPT")" -lt $((CI_MINUTES * 60)) ]; then
-      echo '[{"status": "in_progress", "conclusion": "", "url": "u-ci"}]'; exit 0
+      echo '[{"status": "in_progress", "conclusion": "", "url": "u-ci", "workflowName": "ci"}]'; exit 0
     fi
     conclusion=${CI_RESULT:-success}
     if [ -n "${DEPS_FAIL:-}" ] && git cat-file -e "$sha:deps.txt" 2>/dev/null; then conclusion=failure; fi
     if [ -n "${FLOOR_NEEDED:-}" ] && ! git show "$sha:Cargo.lock" | grep -q serde_json; then conclusion=failure; fi
-    echo "[{\\"status\\": \\"completed\\", \\"conclusion\\": \\"$conclusion\\", \\"url\\": \\"u-$conclusion\\"}]" ;;
+    echo "[{\\"status\\": \\"completed\\", \\"conclusion\\": \\"$conclusion\\", \\"url\\": \\"u-$conclusion\\", \\"workflowName\\": \\"ci\\"}
+      ${REPORT_RUN:+, $REPORT_RUN}]" ;;
 esac
 """
 
@@ -845,6 +846,11 @@ def queue_answers(night, look):
 @given("CI fails on every commit")
 def ci_fails(night):
     night["env"]["CI_RESULT"] = "failure"
+
+
+@given(parsers.re(r'the report "(?P<name>[^"]+)" on every commit is (?P<status>in_progress|completed)(?: with (?P<conclusion>\w+))?$'))
+def report_run(night, name, status, conclusion):
+    night["env"]["REPORT_RUN"] = json.dumps({"workflowName": name, "status": status, "conclusion": conclusion or "", "url": "u-report"})
 
 
 @given("main moved after the clone")
