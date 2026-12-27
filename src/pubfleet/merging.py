@@ -14,7 +14,9 @@ directory it runs in, and asks GitHub nothing.
 - **no**: any other. A person merges there.
 
 A merge applies Terraform where a workflow calls pubhost's reusable terraform.yml. The name of a
-workflow says nothing: pubhost has a terraform.yml of its own, which applies nothing there.
+workflow says nothing: pubhost has a terraform.yml of its own, which applies nothing there. The
+call is looked for as its name on any line that isn't a comment, however the YAML around it is
+written: one too many is left to a person, one missed would be applied without one.
 
 It exits 0 for yes. For the others it prints the reason and exits 1.
 """
@@ -29,7 +31,8 @@ from typing import Any, NamedTuple
 
 BLOCK = "automerge"
 TERRAFORM = "terraform"
-APPLIES = re.compile(r"""^\s*(?:-\s+)?uses:\s*['"]?[\w.-]+/pubhost/\.github/workflows/terraform\.yml@""", re.M)
+# The name on any line that isn't a comment: YAML lets `uses:` be written in many ways.
+APPLIES = re.compile(r"^[^#\n]*/pubhost/\.github/workflows/terraform\.yml@", re.M | re.I)
 WORKFLOWS = ".github/workflows"
 
 

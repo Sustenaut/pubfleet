@@ -36,9 +36,26 @@ Feature: pubfleet merges says whether a green pull request merges by itself
     And it prints "merging here applies Terraform, which is left to a person for now"
 
     Examples:
-      | line                                                         |
-      | uses: example-org/pubhost/.github/workflows/terraform.yml@v1 |
-      | uses: 'example-org/pubhost/.github/workflows/terraform.yml@v1' |
+      | line                                                                      |
+      | uses: example-org/pubhost/.github/workflows/terraform.yml@v1              |
+      | uses: 'example-org/pubhost/.github/workflows/terraform.yml@v1'            |
+      | apply: { uses: example-org/pubhost/.github/workflows/terraform.yml@v1 }   |
+      | "uses": "example-org/pubhost/.github/workflows/terraform.yml@v1"          |
+      | uses : Example-Org/PubHost/.github/workflows/terraform.yml@v1             |
+      | uses: !!str example-org/pubhost/.github/workflows/terraform.yml@v1        |
+
+  Scenario: Also where the name is on the line after
+    Given a file "release.json" holding "{"name": "demo"}"
+    And a file ".github/workflows/any.yml" holding:
+      """
+      jobs:
+        apply:
+          uses: >-
+            example-org/pubhost/.github/workflows/terraform.yml@v1
+      """
+    When I run "pubfleet merges"
+    Then it fails
+    And it prints "merging here applies Terraform"
 
   Scenario Outline: What only names it applies nothing
     Given a file "release.json" holding "{"name": "demo"}"
