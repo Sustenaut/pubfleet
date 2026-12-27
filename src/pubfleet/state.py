@@ -20,7 +20,8 @@ which `pubfleet variables` keeps them to: each a string or JSON, and each one it
 pubrules.json declares in its variables block. Its `SLA` block (optional; pubfleet.sla)
 must be sound as pubrules reads it, name only repositories the file lists, take numbers
 Cloud Monitoring takes, stay within its free tiers, and not be set beside a variable it
-derives. Its `access` block (optional) is pubdeploy's, which `pubdeploy access-check`
+derives. Its `automerge` block (optional) turns on merging by itself where a merge applies
+Terraform (pubfleet.merging). Its `access` block (optional) is pubdeploy's, which `pubdeploy access-check`
 checks; pubfleet leaves it alone. The protect check is the best it can be: it looks at the default branch's newest
 commit, then a few recent pull requests until it has seen every required check, and says
 nothing when it can't read them. Each repository's pubrules.json is read once a command. It is the state repository's one required
@@ -61,10 +62,10 @@ def shape(state: Any) -> list[str]:
     if not isinstance(state, dict):
         return [f"it is {json.dumps(state)}, not an object"]
     # sla imports pubrules' block, as this does variables; runners reads its own block.
-    from . import runners, sla  # noqa: PLC0415
+    from . import merging, runners, sla  # noqa: PLC0415
 
-    out = [f"{key} is not a setting; it takes owner, repos, {sla.BLOCK}, {runners.BLOCK} and {', '.join(ELSEWHERE)}"
-           for key in sorted(state.keys() - {"owner", "repos", sla.BLOCK, runners.BLOCK, *ELSEWHERE})]
+    out = [f"{key} is not a setting; it takes owner, repos, {merging.BLOCK}, {sla.BLOCK}, {runners.BLOCK} and {', '.join(ELSEWHERE)}"
+           for key in sorted(state.keys() - {"owner", "repos", merging.BLOCK, sla.BLOCK, runners.BLOCK, *ELSEWHERE})]
     if not OWNER.fullmatch(str(state.get("owner", ""))) or not isinstance(state.get("owner"), str):
         out.append('"owner" must be a GitHub owner')
     repos = state.get("repos")
@@ -89,6 +90,7 @@ def shape(state: Any) -> list[str]:
                 out.append(f"{name}: \"{role}\" must be true or false")
         if not isinstance(roles.get("project", ""), str) or roles.get("project") == "":
             out.append(f"{name}: \"project\" must be a name")
+    out += merging.problems(state)
     out += sla.problems(state)
     out += runners.problems(state)
     if sla.BLOCK in state and not any(p.startswith(f"its {sla.BLOCK} block") for p in out):
@@ -191,7 +193,8 @@ def repos_file(state: dict, role: str) -> dict:
             if roles.get("queue"):
                 entry["queue"] = True
             entries.append(entry)
-    return {"repositories": entries}
+    # The switches of what merges by itself, for the nightly (merging.py).
+    return {"repositories": entries, **({"automerge": state["automerge"]} if "automerge" in state else {})}
 
 
 def repos_for(path: Path, role: str) -> int:

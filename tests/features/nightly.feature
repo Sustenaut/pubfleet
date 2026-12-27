@@ -494,6 +494,35 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
     And the message says "updates are green (pins), merged"
 
+  Scenario Outline: Where a merge applies Terraform, a person merges it until the state turns that on
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
+    And the state marks the repository to queue
+    And merging in the repository applies Terraform, with the state's automerge block "<block>"
+    When the update script runs
+    Then no pull request is queued
+    And the message says "merging here applies Terraform, which is left to a person for now: merge it when you are ready"
+
+    Examples:
+      | block                |
+      | {}                   |
+      | {"terraform": false} |
+
+  Scenario: Once the state turns it on, a pull request whose merge applies Terraform is queued as any other
+    Given pubrules nightly makes the commits "pins"
+    And the state marks the repository to queue
+    And merging in the repository applies Terraform, with the state's automerge block "{"terraform": true}"
+    When the update script runs
+    Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
+
+  Scenario: Where it can't be told, a person merges
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
+    And pubfleet can't say what merges by itself
+    When the update script runs
+    Then no pull request is queued
+    And the message says "whether it merges by itself could not be told: merge it when you are ready"
+
   Scenario: Where main has no merge queue, the pull request is left for a person
     Given pubrules nightly makes the commits "pins"
     And the repository releases a package

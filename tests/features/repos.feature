@@ -239,6 +239,9 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       | {"owner": 1, "repos": {}}                                                                      | "owner" must be a GitHub owner   |
       | {"owner": "o"}                                                                                 | "repos" must be an object        |
       | {"owner": "o", "repos": {}, "extra": 1}                                                        | extra is not a setting           |
+      | {"owner": "o", "repos": {}, "automerge": true}                                                 | automerge block must be an object |
+      | {"owner": "o", "repos": {}, "automerge": {"pulumi": true}}                                     | automerge block: pulumi is not a setting |
+      | {"owner": "o", "repos": {}, "automerge": {"terraform": 1}}                                     | automerge block: terraform must be true or false |
       | {"owner": "o", "repos": {"a/b": {"board": true, "protect": true, "govern": true}}}             | a/b is not a repository's name   |
       | {"owner": "o", "repos": {"a": 1}}                                                              | its roles must be an object      |
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true}}}                               | "govern" must be true or false   |
@@ -247,6 +250,12 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "project": 1}}} | "project" must be a name         |
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "deploy": 1}}}  | "deploy" must be true or false   |
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "queue": 1}}}   | "queue" must be true or false    |
+
+  Scenario: The repos file carries the state's switches of what merges by itself
+    Given a file "state.json" holding "{"owner": "o", "repos": {}, "automerge": {"terraform": true}}"
+    When I run "pubfleet state --repos-for govern"
+    Then it succeeds
+    And it prints "{"repositories":[],"automerge":{"terraform":true}}"
 
   Scenario: A state file that can't be read says so
     Given a file "state.json" holding "nonsense"

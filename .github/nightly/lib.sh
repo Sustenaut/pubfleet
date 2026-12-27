@@ -130,20 +130,17 @@ deploys_on_merge() {
   [[ -f pubrules.json ]] && jq -e 'has("deploy") or .kind == "service"' pubrules.json > /dev/null 2>&1
 }
 
-# Whether the nightly merges this repository's green pull requests: one the state
-# repository marks `"queue": true` ($QUEUE_MARKED, from the repos input), or one that
-# releases a package (pubrel's release.json) and deploys nothing. Sets $kept to why not.
+# Whether the nightly merges this repository's green pull requests: `pubfleet merges` says,
+# from the repository's files, what the state repository says of it ($QUEUE_MARKED) and the
+# state's automerge block ($AUTOMERGE), both from the repos input. Sets $kept to why not. An
+# answer it can't get is a no.
 merges_here() {
-  kept=""
-  [[ "${QUEUE_MARKED:-}" != true ]] || return 0
-  if [[ ! -f release.json ]]; then
-    kept="this repository releases no package: merge it when you are ready"
-    return 1
-  fi
-  if deploys_on_merge; then
-    kept="this repository deploys on merge: merge it when you are ready"
-    return 1
-  fi
+  local code=0
+  kept=$(pubfleet merges --queue "${QUEUE_MARKED:-false}" --automerge "${AUTOMERGE:-}") || code=$?
+  (( code != 0 )) || return 0
+  (( code == 1 )) && [[ -n "$kept" ]] || kept="whether it merges by itself could not be told"
+  kept+=": merge it when you are ready"
+  return 1
 }
 
 # Waits, up to an hour, for main's merge queue to be done with pull request #$1. Sets

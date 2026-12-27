@@ -61,6 +61,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--body", type=Path, metavar="PATH",
                    help="with --discover: write a pull request's description there")
     p.add_argument("file", nargs="?", type=Path, default=Path("state.json"), metavar="FILE")
+    p = commands.add_parser("merges", help="does a green pull request in the repository this runs in merge by "
+                                           "itself? Exits 1, printing why, when a person merges it")
+    p.add_argument("--queue", choices=("true", "false"), default="false",
+                   help="the repository's queue in the state file")
+    p.add_argument("--automerge", metavar="JSON", default="{}", help="the state file's automerge block")
     p = commands.add_parser("variables", help="keep repositories' GitHub variables to the values "
                                               "a state file gives them")
     what = p.add_mutually_exclusive_group(required=True)
@@ -251,6 +256,13 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
             sys.exit("pubfleet variables: --repos takes the place of naming them")
         repos_file = confined(args.repos_file, "the --repos file") if args.repos_file else None
         return variables(confined(args.state, "the state file"), args.repos, args.apply, repos_file)
+    if args.command == "merges":
+        from .merging import run as merges  # noqa: PLC0415
+        try:
+            return merges(args.queue == "true", args.automerge)
+        except (OSError, ValueError) as e:
+            print(f"pubfleet merges: {e}", file=sys.stderr)
+            return 2
     if args.command == "state":
         from .state import check, repos_for  # noqa: PLC0415
         if args.repos_for:
