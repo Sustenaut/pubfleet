@@ -18,15 +18,14 @@ wave with plans that name the new versions. A due repository in a cycle with ano
 waits: neither can go first. A wave holds at most 32 packages (the engine's limit); the rest
 wait for the next.
 
-With `--only PACKAGE` the wave is that package alone, when the next wave could hold it. One that is
-not due, or waits for another, is refused: it writes an empty wave, says why and exits 1. What it
-waits for is not added, since a package's pin can only move to a tag that exists.
+With `--only PACKAGE` the wave is that package alone, whatever else is due: its code is released with the
+versions its own lock names, which are released already and which its checks ran with. Order matters
+only for bringing everything up to date. One that is not due is refused: it writes an empty wave,
+says why and exits 1.
 
-`--scope PACKAGE` says which repositories a wave of that package has to look at, before any of them
-is: the one that releases it and every one it needs, however far down, printed as a JSON array.
-Nothing else decides whether it can go, so the workflow runs `pubrel ready` in no other. It exits 1,
-printing none, when no listed repository releases the package, or one can't be read: a name that
-nobody is known to own may be a need.
+`--scope PACKAGE` says which repository a wave of that package has to look at, as a JSON array: the one
+that releases it. Nothing else decides whether it can go, so the workflow runs `pubrel ready` in no
+other. It exits 1, printing none, when no listed repository, or more than one, is known to release it.
 
 It writes `{"packages": [{"repository", "package", "version", "sha", "plan_sha256"}]}`, the
 body the engine's POST /waves takes, to --out (or prints it), and says on stderr why each
@@ -90,8 +89,11 @@ def below(g: Graph, start: str) -> set[str]:
 
 def next_wave(g: Graph, rows: dict[str, dict[str, str]], only: str = "") \
         -> tuple[list[dict[str, str]], dict[str, str]]:
-    """The rows of the next wave, and why each other due repository waits. `only` is the package
-    that the wave is cut down to; empty for all of them."""
+    """The rows of the next wave, and why each other due repository waits. `only` is the one package
+    to release, which waits for no other; empty for all that can go."""
+    if only:
+        return ([row for row in rows.values() if row["package"] == only],
+                {r: f"this wave is of {only} only" for r, row in rows.items() if row["package"] != only})
     waiting: dict[str, str] = {}
     wave = []
     for repository in sorted(rows):
@@ -104,21 +106,9 @@ def next_wave(g: Graph, rows: dict[str, dict[str, str]], only: str = "") \
             waiting[repository] = f"waits for {', '.join(first)}"
             continue
         wave.append(rows[repository])
-    if only:
-        for row in (r for r in wave if r["package"] != only):
-            waiting[row["repository"]] = f"this wave is of {only} only"
-        wave = [r for r in wave if r["package"] == only]
     for row in wave[MAX_ROWS:]:
         waiting[row["repository"]] = f"over the wave's {MAX_ROWS} packages"
     return wave[:MAX_ROWS], waiting
-
-
-def refusal(only: str, rows: dict[str, dict[str, str]], waiting: dict[str, str], undue: dict[str, str]) -> str:
-    """Why the package asked for can't be in the next wave."""
-    for repository, row in rows.items():
-        if row["package"] == only:
-            return f"{only} {waiting[repository]}"
-    return f"{only} is not due: {undue.get(only, 'no repository here reports it')}"
 
 
 def _graph(repos_file: Path, replay: Path | None, record: Path | None) -> tuple[Graph, list[str]]:
@@ -136,15 +126,15 @@ def _graph(repos_file: Path, replay: Path | None, record: Path | None) -> tuple[
 
 
 def scope(repos_file: Path, package: str, replay: Path | None, record: Path | None) -> int:
-    """Prints the repositories that decide whether `package` can be released."""
+    """Prints the repository that decides whether `package` can be released."""
     g, problems = _graph(repos_file, replay, record)
     found = [name for name, repo in g.repos.items() if repo.releases == package]
-    if problems or len(found) != 1:
-        if not problems:
+    if len(found) != 1:
+        if found or not problems:  # one that could not be read may release it: that is said already
             said = f"{', '.join(sorted(found))} all release" if found else "no repository here releases"
             print(f"pubfleet waves: {said} {package}", file=sys.stderr)
         return 1
-    print(json.dumps(sorted({found[0], *below(g, found[0])})))
+    print(json.dumps(found))
     return 0
 
 
@@ -183,7 +173,7 @@ def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None
         print("pubfleet waves: no wave, since the above could not be read", file=sys.stderr)
     elif only and not wave:
         failed = True
-        print(f"pubfleet waves: no wave: {refusal(only, rows, waiting, undue)}", file=sys.stderr)
+        print(f"pubfleet waves: no wave: {only} is not due: {undue.get(only, 'no repository here reports it')}", file=sys.stderr)
     text = json.dumps({"packages": wave}, indent=2) + "\n"
     if out:
         out.write_text(text, encoding="utf-8")
