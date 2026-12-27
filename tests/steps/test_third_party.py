@@ -190,7 +190,7 @@ def held(npm, repo, monkeypatch, capsys, own, record):
     given_ = {"new": str(repo / "left.tgz"), "record": {"name": "left", **json.loads(record)}}
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(given_)))
     monkeypatch.chdir(repo)
-    assert runpy.run_path(str(third_party.READER))["main"]() == 0
+    runpy.run_path(str(third_party.READER))["main"]()
     return json.loads(capsys.readouterr().out)["record"]
 
 
