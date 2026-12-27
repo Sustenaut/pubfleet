@@ -106,6 +106,19 @@ def osv_no_record(repo, monkeypatch, vid):
     _osv(repo, monkeypatch, f"GET {OSV}/vulns/{vid}", {"status": 404, "json": {"code": 5, "message": "Bug not found."}})
 
 
+@given(parsers.parse('PyPI published "{name}" {version} at "{when}"'))
+def pypi_published(repo, monkeypatch, name, version, when):
+    page = repo / "pypi" / name / "json"
+    page.parent.mkdir(parents=True)
+    page.write_text(json.dumps({"releases": {version: [{"upload_time_iso_8601": when}]}}))
+    monkeypatch.setenv("PUBRULES_INDEX_JSON", (repo / "pypi").as_uri())
+
+
+@given(parsers.parse('it is "{now}"'))
+def it_is(monkeypatch, now):
+    monkeypatch.setenv("PUBRULES_AGE_NOW", now)
+
+
 @then(parsers.parse('"{path}" proposes "{ids}"'))
 def proposes(repo, path, ids):
     found = json.loads((repo / path).read_text())

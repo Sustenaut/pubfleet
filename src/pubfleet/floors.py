@@ -5,7 +5,7 @@ in every governed repository.
     pubfleet floors --check [--base FILE] [FILE]
     pubfleet floors --propose ADVISORIES [--today YYYY-MM-DD] [FILE]
     pubfleet floors --expired [--write] [FILE] --repos DIR...
-    pubfleet floors --advisories OUT [FILE] --repos DIR...
+    pubfleet floors --advisories OUT [--ready] [FILE] --repos DIR...
 
 pubfleet owns the file; its shape is pubrules' (`pubrules.api.floors_problems`),
 since pubrules reads it in each repository. Each but `--advisories` takes files and
@@ -48,7 +48,10 @@ reads no network:
   range expires it) and `unchecked:` for one OSV would not answer for. Lines
   name ids, ecosystems, packages, versions, sources and timestamps only,
   never an advisory's own text. A repository handed in with no locked copy
-  fails it, as it does `--expired`.
+  fails it, as it does `--expired`. With `--ready` it also leaves out an advisory
+  while a fix it names for a locked version is too new for pubrules to take
+  (`pubrules.api.fixes_waiting`), and prints `waits:` with until when: for a
+  floor merged at once, whose fix would otherwise be passed over.
 """
 
 from __future__ import annotations
@@ -59,7 +62,7 @@ import re
 import sys
 from pathlib import Path
 
-from pubrules.api import floors_problems, in_affected_range, locked_copies, version_key
+from pubrules.api import fixes_waiting, floors_problems, in_affected_range, locked_copies, version_key
 
 NAME = "pubfleet floors"
 
@@ -268,8 +271,9 @@ def when(text: str) -> str:
     return text if TIME.fullmatch(text) else "an unreadable time"
 
 
-def consider(found: list, out: Path) -> None:
-    """Writes the advisories that may propose a floor to `out`; a line for each other."""
+def consider(found: list, out: Path, locked: list[tuple[str, str, str]] | None = None) -> None:
+    """Writes the advisories that may propose a floor to `out`; a line for each other.
+    Given the `locked` versions, one whose fix for them is too new to take is left out."""
     keep, seen = [], set()
     for a in sorted(found, key=lambda a: (a.ecosystem, a.package, a.id)):
         what = f"{a.id} ({a.ecosystem} {a.package}, {a.source})"
@@ -282,10 +286,19 @@ def consider(found: list, out: Path) -> None:
             print(f"alert: {what}: its source may not propose a floor")
         elif not fixes(list(a.affected)):
             print(f"alert: {what} names no fixed version, so it proposes no floor")
+        elif late := too_new(a, locked):
+            print(f"waits: {what}: its fix is too new to take: {'; '.join(late)}")
         else:
             keep.append(a.entry())
     out.write_text(json.dumps({"advisories": keep}, indent=2) + "\n", encoding="utf-8")
     print(f"proposing: {len(keep)} advisories in {out.name}")
+
+
+def too_new(a, locked: list[tuple[str, str, str]] | None) -> list[str]:  # noqa: ANN001 - integrations' Advisory
+    """The fixes `a` names for the locked versions that pubrules would not take yet."""
+    versions = [v for e, name, v in locked or []
+                if e == a.ecosystem and normal(e, name) == normal(e, a.package)]
+    return fixes_waiting(a.ecosystem, a.package, list(a.affected), versions) if versions else []
 
 
 def check_floors(block: dict, osv) -> None:  # noqa: ANN001 - an Osv or a FakeOsv
@@ -312,7 +325,7 @@ def check_floors(block: dict, osv) -> None:  # noqa: ANN001 - an Osv or a FakeOs
                   f"take it out of the floor by hand")
 
 
-def ask(path: Path, out: Path, repos: list[Path], osv=None) -> int:  # noqa: ANN001 - an Osv or a FakeOsv
+def ask(path: Path, out: Path, repos: list[Path], osv=None, ready: bool = False) -> int:  # noqa: ANN001 - an Osv
     """`--advisories`: `osv` is an Osv on a Caller of pubfleet's own, unless given."""
     from integrations.calls import IntegrationError  # noqa: PLC0415
 
@@ -327,7 +340,7 @@ def ask(path: Path, out: Path, repos: list[Path], osv=None) -> int:  # noqa: ANN
     except IntegrationError as e:
         print(f"{NAME}: OSV could not be asked about {len(asked)} locked versions: {e}", file=sys.stderr)
         return 1
-    consider(found, out)
+    consider(found, out, asked if ready else None)
     check_floors(block, osv)
     return 0
 

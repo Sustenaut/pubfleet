@@ -8,7 +8,7 @@
     pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
-    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT --repos DIR... [FILE]
+    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
     pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
     pubfleet sla --derive|--budget [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
 
@@ -133,6 +133,8 @@ def parser() -> argparse.ArgumentParser:
                    help="with --check: the file on the base branch, which no floor may go below")
     p.add_argument("--today", metavar="YYYY-MM-DD", help="with --propose: the added date (default: today)")
     p.add_argument("--write", action="store_true", help="with --expired: also remove them from the file")
+    p.add_argument("--ready", action="store_true",
+                   help="with --advisories: leave out one whose fix is too new for pubrules to take yet")
     p.add_argument("--repos", nargs="+", type=Path, default=[], metavar="DIR",
                    help="with --expired or --advisories: every governed repository with lock files, checked out")
     p.add_argument("file", nargs="?", type=Path, default=Path("floors.json"), metavar="FILE",
@@ -172,7 +174,7 @@ def floors(args: argparse.Namespace) -> int:
         sys.exit(f"pubfleet floors: {which} takes --repos, every governed repository checked out")
     repos = [confined(r, "a --repos directory") for r in args.repos]
     if args.advisories:
-        return f.ask(path, confined(args.advisories, "the --advisories file"), repos)
+        return f.ask(path, confined(args.advisories, "the --advisories file"), repos, ready=args.ready)
     return f.expired(path, repos, args.write)
 
 

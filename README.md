@@ -18,7 +18,7 @@ checkout.
     pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
-    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT --repos DIR... [FILE]
+    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
     pubfleet --version
 
 ## Installing
@@ -63,7 +63,8 @@ holds it to, and which the installed pubrules.api must export:
 - the standard freshness judges by: `pubrules.api.conform`, `pubrules.api.version`;
 - the advisory floors: `pubrules.api.floors_problems` (the floors file's shape, which
   pubrules reads in every repository), `pubrules.api.locked_copies`,
-  `pubrules.api.in_affected_range` and `pubrules.api.version_key`, for `pubfleet floors`;
+  `pubrules.api.in_affected_range`, `pubrules.api.version_key` and
+  `pubrules.api.fixes_waiting`, for `pubfleet floors`;
 - `pubrules.api.confined`, for the files a command is given.
 
 A name pubfleet wants beyond these is a sign the code belongs on one side or
@@ -502,7 +503,9 @@ sources, never an advisory's text. `--advisories` and `--expired` fail, removing
 nothing, when a repository handed in has no locked copy ("check its checkout"):
 the caller hands in every governed repository expected to hold locks, decided
 from something other than the checkout, since one left out counts as past every
-floor.
+floor. With `--ready`, an advisory whose fix is too new for pubrules to take yet
+(less than 6 hours old) is left out too, as a `waits:` line: for floors that are
+merged without a person, since the next look finds it again.
 
 **Passes.** The `passes` input picks what one run does, so a control plane can
 start each on its own schedule (see "Fleet runs"): `all` (the default) runs the
