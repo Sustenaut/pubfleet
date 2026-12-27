@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -43,7 +44,7 @@ def scheduled(workflow):
 def merges_as_tested(workflow):
     lib = (GITHUB / "nightly" / "lib.sh").read_text()
     for text in (workflow["text"], workflow["script"], workflow["security"], lib):
-        assert not re.search(r"gh pr merge|--auto\b|automerge|enablePullRequestAutoMerge|mergePullRequest", text)
+        assert not re.search(r"gh pr merge|--auto\b|uses: \S*automerge|enablePullRequestAutoMerge|mergePullRequest", text)
     assert lib.count("/merge") == 1 and '/pulls/$pr/merge" -f merge_method=merge -f sha="$head"' in lib
 
 
@@ -345,7 +346,8 @@ def night(tmp_path):
     subprocess.run([*git, "-C", str(clone), "add", "-A"], check=True)
     subprocess.run([*git, "-C", str(clone), "commit", "-q", "-m", "first"], check=True)
     subprocess.run([*git, "-C", str(clone), "push", "-q", "origin", "main"], check=True)
-    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "REPO": "o/r", "GH_TOKEN": "t",
+    env = {**os.environ, "PATH": f"{bin_}:{Path(sys.executable).parent}:{os.environ['PATH']}",  # with this pubfleet
+           "REPO": "o/r", "GH_TOKEN": "t",
            "GH_LOG": str(tmp_path / "gh.log"), "SLEPT": str(tmp_path / "slept"), "FLOORS": str(tmp_path / "floors.json"),
            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"), "TOLD": str(tmp_path / "told.jsonl"),
            "MERGED_FILE": str(tmp_path / "merged"), "MOVE": "", "REPORT": ""}
@@ -746,6 +748,21 @@ def releases_by_label(night, name):
 @given("the state marks the repository to queue")
 def marked_to_queue(night):
     night["env"]["QUEUE_MARKED"] = "true"
+
+
+@given(parsers.parse('merging in the repository applies Terraform, with the state\'s automerge block "{block}"'))
+def applies_terraform(night, block):
+    workflows = night["clone"] / ".github" / "workflows"
+    workflows.mkdir(parents=True, exist_ok=True)
+    (workflows / "infra.yml").write_text(
+        "jobs:\n  apply:\n    uses: example-org/pubhost/.github/workflows/terraform.yml@v0.5.1\n")
+    _commit(night["clone"], "terraform")
+    night["env"]["AUTOMERGE"] = block
+
+
+@given("pubfleet can't say what merges by itself")
+def cannot_say(night):
+    night["env"]["AUTOMERGE"] = "nonsense"
 
 
 @given("main has no merge queue")

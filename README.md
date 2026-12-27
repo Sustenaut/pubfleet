@@ -221,6 +221,10 @@ token that can read every repository named, which a workflow's own
 `GITHUB_TOKEN` can't. It builds nothing, so it suits being a state repository's
 one required check.
 
+`automerge`, a block of the state file beside `repos`, optional: `{"terraform": true}` lets a
+pull request merge by itself where merging applies Terraform. Left out or false, a person merges
+in those repositories, whatever `queue` says (`pubfleet merges`, The nightly).
+
 ### Variables from a state file
 
     pubfleet variables --check|--apply [--state FILE] [--repos FILE | REPO...]
@@ -467,12 +471,18 @@ and the pull request carries a change row, it is labelled `release-<name>`, whos
 asks the convergence engine for that release. Then it is merged, and only as it was
 tested: through main's merge queue, pinned to the commit CI passed (`enqueuePullRequest`
 with `expectedHeadOid`), or, where main has no queue (a private repository's), at that
-commit. The nightly merges in two kinds of repository:
+commit. The nightly merges in two kinds of repository
+(`pubfleet merges [--queue true|false] [--automerge JSON]`, run in the repository, says which it
+is: it exits 0, or prints why a person merges there and exits 1; `pubfleet.merging.answer` is the
+same rule for a program):
 
 - one that releases a package (it has a `release.json`), deploys nothing on merge (no
   `deploy` block, not `kind` service) and has a merge queue;
 - any whose entry in the state file says `"queue": true`. Its merge may deploy: the
   entry is the standing approval of that.
+
+Where a workflow calls pubhost's reusable `terraform.yml`, merging applies Terraform, and a person
+merges in either kind until the state file's `automerge` block turns that on.
 
 Any other is left for a person, as is one GitHub refuses or the queue drops. A pull
 request an earlier night left open, green and with tonight's very change is merged too.

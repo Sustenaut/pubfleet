@@ -153,6 +153,7 @@ jobs:
     outputs:
       repos: ${{ steps.report.outputs.repos }}
       queue: ${{ steps.report.outputs.queue }}
+      automerge: ${{ steps.report.outputs.automerge }}
       tag: ${{ steps.wheel.outputs.tag }}
     steps:
       # A passes value it doesn't know, or a security pass with no floors to apply, stops
@@ -193,6 +194,8 @@ jobs:
           # The governed repositories whose green pull request is merged whatever merging
           # does there, a deploy included: the state repository's `"queue": true`.
           echo "queue=$(jq -c '[.repositories[] | select(.govern and .queue == true) | .repo]' <<< "$REPOS")" >> "$GITHUB_OUTPUT"
+          # The state's switches of what merges by itself (`pubfleet merges`).
+          echo "automerge=$(jq -c '.automerge // {}' <<< "$REPOS")" >> "$GITHUB_OUTPUT"
         env: { REPOS: '${{ inputs.repos }}' }
 
   # The dependency graph of every repository the repos input names, test time
@@ -250,6 +253,7 @@ jobs:
       TOLD: '${{ github.workspace }}/told.jsonl'
       MERGED_FILE: '${{ github.workspace }}/merged'
       QUEUE_MARKED: '${{ contains(fromJSON(needs.report.outputs.queue), matrix.repo) }}'
+      AUTOMERGE: '${{ needs.report.outputs.automerge }}'
       CLIENT_ID: '${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}'
     steps:
       # The app's token covers this repository alone: its owner and name.
