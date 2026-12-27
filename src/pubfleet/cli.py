@@ -105,10 +105,13 @@ def parser() -> argparse.ArgumentParser:
                    help="also keep every response in this file, for --replay")
     p = commands.add_parser("waves", help="the next wave of the night's releases: every due repository "
                                           "whose dependencies are none of them due")
-    p.add_argument("--next", action="store_true", required=True, help="the next wave (the only one there is)")
+    what = p.add_mutually_exclusive_group(required=True)
+    what.add_argument("--next", action="store_true", help="the next wave (the only one there is)")
+    what.add_argument("--scope", metavar="PACKAGE", help="print the repositories a wave of this package has to look "
+                                                         "at: its own, and those it needs")
     p.add_argument("--repos", type=Path, metavar="FILE", required=True, help="the repos file")
-    p.add_argument("--ready", type=Path, metavar="DIR", required=True,
-                   help="the reports of `pubrel ready`, one JSON file per repository")
+    p.add_argument("--ready", type=Path, metavar="DIR",
+                   help="with --next: the reports of `pubrel ready`, one JSON file per repository")
     p.add_argument("--only", metavar="PACKAGE", default="", help="a wave of this package alone; exits 1, saying why, "
                                                                  "when the next wave could not hold it")
     p.add_argument("--out", type=Path, metavar="FILE", help="write the wave here (default: print it)")
@@ -179,17 +182,25 @@ def floors(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch per command
-    args = parser().parse_args(argv)
+    p = parser()
+    args = p.parse_args(argv)
     if args.command == "sla":
         from .sla import run as sla  # noqa: PLC0415
         return sla(confined(args.state, "the state file"), "budget" if args.budget else "derive",
                    args.replicas, args.offline)
     if args.command == "waves":
-        from .waves import run as waves  # noqa: PLC0415
-        return waves(confined(args.repos, "the --repos file"), confined(args.ready, "the --ready directory"),
-                     confined(args.out, "the --out file") if args.out else None,
-                     confined(args.replay, "the --replay file") if args.replay else None,
-                     confined(args.record, "the --record file") if args.record else None, args.only)
+        from .waves import run as waves, scope  # noqa: PLC0415
+        repos = confined(args.repos, "the --repos file")
+        replay = confined(args.replay, "the --replay file") if args.replay else None
+        record = confined(args.record, "the --record file") if args.record else None
+        if args.scope is not None:
+            if args.ready or args.out or args.only:
+                p.error("--scope takes no --ready, --only or --out")
+            return scope(repos, args.scope, replay, record)
+        if args.ready is None:
+            p.error("--next needs --ready DIR")
+        return waves(repos, confined(args.ready, "the --ready directory"),
+                     confined(args.out, "the --out file") if args.out else None, replay, record, args.only)
     if args.command == "cycles":
         from .cycles import run as cycles  # noqa: PLC0415
         return cycles(confined(args.repos, "the --repos file"),

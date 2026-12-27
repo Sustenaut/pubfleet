@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "`pubfleet waves --scope PACKAGE` says which repositories a release wave of one package has to look at: its own and those it needs"
+}

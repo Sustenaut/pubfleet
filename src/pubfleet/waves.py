@@ -1,6 +1,7 @@
 """`pubfleet waves --next`: the next wave of the night's releases, in dependency order.
 
     pubfleet waves --next --repos FILE --ready DIR [--only PACKAGE] [--out FILE] [--replay FILE] [--record FILE]
+    pubfleet waves --scope PACKAGE --repos FILE [--replay FILE] [--record FILE]
 
 pubrules' release-wave workflow runs `pubrel ready --json` in every repository that
 releases, one job each, and keeps each report in DIR as a JSON file:
@@ -20,6 +21,12 @@ wait for the next.
 With `--only PACKAGE` the wave is that package alone, when the next wave could hold it. One that is
 not due, or waits for another, is refused: it writes an empty wave, says why and exits 1. What it
 waits for is not added, since a package's pin can only move to a tag that exists.
+
+`--scope PACKAGE` says which repositories a wave of that package has to look at, before any of them
+is: the one that releases it and every one it needs, however far down, printed as a JSON array.
+Nothing else decides whether it can go, so the workflow runs `pubrel ready` in no other. It exits 1,
+printing none, when no listed repository releases the package, or one can't be read: a name that
+nobody is known to own may be a need.
 
 It writes `{"packages": [{"repository", "package", "version", "sha", "plan_sha256"}]}`, the
 body the engine's POST /waves takes, to --out (or prints it), and says on stderr why each
@@ -114,6 +121,33 @@ def refusal(only: str, rows: dict[str, dict[str, str]], waiting: dict[str, str],
     return f"{only} is not due: {undue.get(only, 'no repository here reports it')}"
 
 
+def _graph(repos_file: Path, replay: Path | None, record: Path | None) -> tuple[Graph, list[str]]:
+    """The dependency graph, and what could not be read, which is also said."""
+    if replay:
+        transport: Transport = Replay(replay)
+    else:
+        transport = Recording(Network()) if record else Network()
+    g, problems = build(repos_file, transport)
+    if record and isinstance(transport, Recording):
+        transport.save(record, now())
+    for line in problems:
+        print(f"pubfleet waves: {line}", file=sys.stderr)
+    return g, problems
+
+
+def scope(repos_file: Path, package: str, replay: Path | None, record: Path | None) -> int:
+    """Prints the repositories that decide whether `package` can be released."""
+    g, problems = _graph(repos_file, replay, record)
+    found = [name for name, repo in g.repos.items() if repo.releases == package]
+    if problems or len(found) != 1:
+        if not problems:
+            said = f"{', '.join(sorted(found))} all release" if found else "no repository here releases"
+            print(f"pubfleet waves: {said} {package}", file=sys.stderr)
+        return 1
+    print(json.dumps(sorted({found[0], *below(g, found[0])})))
+    return 0
+
+
 def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None, record: Path | None,
         only: str = "") -> int:
     rows: dict[str, dict[str, str]] = {}
@@ -133,15 +167,7 @@ def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None
         else:
             print(f"not due: {report['repository']}: {why}", file=sys.stderr)
             undue[str(report.get("package"))] = why
-    if replay:
-        transport: Transport = Replay(replay)
-    else:
-        transport = Recording(Network()) if record else Network()
-    g, problems = build(repos_file, transport)
-    if record and isinstance(transport, Recording):
-        transport.save(record, now())
-    for line in problems:
-        print(f"pubfleet waves: {line}", file=sys.stderr)
+    g, problems = _graph(repos_file, replay, record)
     unlisted = sorted(set(rows) - set(g.repos))
     for repository in unlisted:
         print(f"pubfleet waves: {repository} is not in the repos file", file=sys.stderr)
