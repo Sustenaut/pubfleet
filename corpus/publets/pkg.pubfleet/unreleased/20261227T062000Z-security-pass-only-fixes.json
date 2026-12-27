@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "A nightly run with `passes: security` opens no pull request where only `floors.json` itself would change, so a new floor redeploys nothing it has no fix for"
+}

@@ -243,6 +243,7 @@ if [ "$1" = "nightly" ]; then
 fi
 [ "$1 $2" = "floors apply" ] || exit 2
 if [ -n "${MOVE:-}" ]; then printf '%s\\n' "$MOVE" >> Cargo.lock; fi
+if [ -n "${COPIES:-}" ]; then echo '{"floors": ["new"]}' > floors.json; fi
 printf '%s' "${REPORT:-}"
 """
 
@@ -354,6 +355,27 @@ def night(tmp_path):
 @given(parsers.parse('pubrules floors apply raises a copy, reporting "{line}"'))
 def raises(night, line):
     night["env"].update(MOVE='[[package]] name = "serde_json" version = "1.0.157"', REPORT=line + "\n")
+
+
+@given(parsers.re(r"pubrules floors apply (only|also) copies (?P<which>the|a newer) floors file"))
+def copies(night, which):
+    night["env"]["COPIES"] = "1"
+    if which == "a newer":
+        (night["clone"] / "floors.json").write_text('{"floors": []}\n')
+        git = ["git", "-C", str(night["clone"]), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+        for command in (["add", "-A"], ["commit", "-q", "-m", "floors"], ["push", "-q", "origin", "main"]):
+            subprocess.run([*git, *command], check=True)
+
+
+@given(parsers.parse('the run\'s passes are "{passes}"'))
+def passes_are(night, passes):
+    night["env"]["PASSES"] = passes
+
+
+@then(parsers.parse('it opens no pull request, and says "{text}"'))
+def opens_none(ran, text):
+    assert ran["code"] == 0, ran["out"]
+    assert "gh pr create" not in ran["gh"] and text in ran["summary"], (ran["gh"], ran["summary"])
 
 
 @given(parsers.parse('pubrules floors apply leaves a copy, reporting "{line}"'))

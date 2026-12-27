@@ -510,7 +510,8 @@ merged without a person, since the next look finds it again.
 **Passes.** The `passes` input picks what one run does, so a control plane can
 start each on its own schedule (see "Fleet runs"): `all` (the default) runs the
 security pass then the bumps, as above; `security` the security pass alone, and
-needs `floors`; `updates` the bumps alone, which still wait while a repository's
+needs `floors`, leaving out a repository where only `floors.json` itself would
+change, so a new floor redeploys nothing it has no fix for; `updates` the bumps alone, which still wait while a repository's
 security pull request is open. The `cycles` job runs with `all` and `updates`.
 
 **Which pubrules.** The nightly installs pubrules' latest release, its wheel

@@ -341,6 +341,33 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the security pass runs
     Then it closes #5, saying main is at or above every floor
 
+  Scenario Outline: A repository that only gets the new floors file <gets> when the run's passes are "<passes>"
+    Given pubrules floors apply only copies <copies>
+    And the run's passes are "<passes>"
+    When the security pass runs
+    Then <then>
+
+    Examples: The nightly carries the file in; a run a new floor started redeploys nothing for it
+      | gets                    | passes   | copies                 | then                                                                                         |
+      | has no pull request     | security | the floors file        | it opens no pull request, and says "no locked copy is below a floor"                         |
+      | has no pull request too | security | a newer floors file    | it opens no pull request, and says "no locked copy is below a floor"                         |
+      | gets a pull request     | all      | the floors file        | it opens the pull request "Security: advisory floors" from the branch "pubrules-security"    |
+
+  Scenario: A copy left for a person is told, with no pull request for the floors file alone
+    Given pubrules floors apply only copies the floors file
+    And pubrules floors apply leaves a copy, reporting "left: serde_json 1.0.140: needs a requirement change"
+    And the run's passes are "security"
+    When the security pass runs
+    Then it opens no pull request, and says "no locked copy moved; left:"
+    And the message says "serde_json 1.0.140: needs a requirement change"
+
+  Scenario: A raised copy gets its pull request when a new floor started the run
+    Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    And pubrules floors apply also copies the floors file
+    And the run's passes are "security"
+    When the security pass runs
+    Then it opens the pull request "Security: advisory floors" from the branch "pubrules-security"
+
   Scenario: Without a floors file there is no security pass
     Given no floors file is handed in
     When the security pass runs
