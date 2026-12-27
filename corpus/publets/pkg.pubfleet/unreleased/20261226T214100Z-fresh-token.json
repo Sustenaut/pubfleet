@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "A nightly pass, or the wait for a deploy, that runs longer than half an hour mints a new App token, so a pull request whose CI took over an hour is still merged; the caller has to pin this release's nightly.yml, which hands the scripts the key"
-}
