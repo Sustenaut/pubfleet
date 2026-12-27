@@ -83,7 +83,8 @@ def _name(ecosystem: str, name: str) -> str:
 
 
 def _from(notes: list[str], name: str, address: str, registry: str) -> None:
-    if not OURS.match(unquote(address)):  # pip reads %2e%2e as ..
+    # As written, for its host; and decoded, since pip reads %2e%2e as ..
+    if not (OURS.match(address) and OURS.match(unquote(address))):
         notes.append(f"{name} comes from {address}, not from {registry}")
 
 
