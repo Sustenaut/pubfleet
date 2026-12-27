@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubfleet waves --next --only PACKAGE` makes a wave of one package, and refuses one that is not due or waits for another; a run of fleet-runs.json may say what it `asks` the person who starts it, such as `{\"package\": \"due\"}`"
-}

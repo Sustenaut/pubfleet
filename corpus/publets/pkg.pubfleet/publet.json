@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.14.0 is released as v0.14.0 from commit 45c7238e1954acd6c78f8c751d88b501334780a9.",
+      "content": "pubfleet 0.14.1 is released as v0.14.1 from commit 2f8c1387e34d0e519060b0560ec8ed31e51e5d92.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.14.0",
+            "0.14.1",
             "pubfleet --version",
-            "pubfleet 0.14.0",
-            "v0.14.0",
-            "45c7238e1954acd6c78f8c751d88b501334780a9"
+            "pubfleet 0.14.1",
+            "v0.14.1",
+            "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
           ]
         ]
       },
-      "scope": "the published release v0.14.0 of pubfleet",
+      "scope": "the published release v0.14.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "45c7238e1954acd6c78f8c751d88b501334780a9"
+          "revision": "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.14.0 was released on 2026-12-26 from commit 45c7238e1954acd6c78f8c751d88b501334780a9 with these changes.",
+      "content": "pubfleet 0.14.1 was released on 2026-12-27 from commit 2f8c1387e34d0e519060b0560ec8ed31e51e5d92 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,29 +57,29 @@
         ],
         "rows": [
           [
-            "changed",
-            "The nightly merges every green pull request in a repository whose entry in the state file says `\"queue\": true`, a service or a private repository without a merge queue included, one left open by an earlier night too; the updates follow a merged security pass in the same run, and the job waits for the deploy a merge starts"
+            "fixed",
+            "A nightly pass, or the wait for a deploy, that runs longer than half an hour mints a new App token, so a pull request whose CI took over an hour is still merged; the caller has to pin this release's nightly.yml, which hands the scripts the key"
           ],
           [
-            "changed",
-            "The nightly sends one Slack message when every repository is done, in place of one for each pull request, and gives it to its caller as the output `message`"
+            "added",
+            "`pubfleet waves --next --only PACKAGE` makes a wave of one package, and refuses one that is not due or waits for another; a run of fleet-runs.json may say what it `asks` the person who starts it, such as `{\"package\": \"due\"}`"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.14.0 of pubfleet",
+      "scope": "the published release v0.14.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "45c7238e1954acd6c78f8c751d88b501334780a9"
+          "revision": "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.14.0 passed these security checks before release on 2026-12-26.",
+      "content": "pubfleet 0.14.1 passed these security checks before release on 2026-12-27.",
       "data": {
         "columns": [
           {
@@ -111,44 +111,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/pubfleet/actions/runs/51981265284"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52052737672"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "8bdca2ef6cd689fe1eb9f201be4f2b8ffc23007f3b64cfd210c76f43e4165403"
+            "cb44ab20fc3900e9027cfa89581f4b34788e720b1d4d6ee8a0c710df50ae140e"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "45c7238e1954acd6c78f8c751d88b501334780a9"
+            "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "45c7238e1954acd6c78f8c751d88b501334780a9"
+            "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.14.0 of pubfleet",
+      "scope": "the published release v0.14.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "45c7238e1954acd6c78f8c751d88b501334780a9"
+          "revision": "2f8c1387e34d0e519060b0560ec8ed31e51e5d92"
         }
       ]
     }
   },
-  "created": "2026-12-26T00:00:00Z",
+  "created": "2026-12-27T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
