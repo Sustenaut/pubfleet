@@ -66,7 +66,7 @@ def sonar_rates(case, r, m, s):
 
 @given("SonarQube Cloud has no analysis of it")
 def no_sonar(case):
-    _set(case, "sonar", None, "no SonarQube Cloud project")
+    _set(case, "sonar", None)
 
 
 @given(parsers.parse('main\'s last CI run has the failed jobs "{jobs}"'))
@@ -231,6 +231,11 @@ def lists_notch(graded, name, text):
     assert any(t.startswith(text) for t in _texts(graded, name, -1)), _texts(graded, name, -1)
 
 
+@then(parsers.parse('{name}\'s notches are "{text}"'))
+def only_notches(graded, name, text):
+    assert _texts(graded, name, -1) == [text]
+
+
 @then(parsers.parse('{name} lists the note "{text}"'))
 def lists_note(graded, name, text):
     assert text in _texts(graded, name, 0), _texts(graded, name, 0)
@@ -364,9 +369,9 @@ def rates(read, repo, r, m, s):
     assert read[repo].value == {"reliability": r, "maintainability": m, "security": s, "gate": "OK"}
 
 
-@then(parsers.parse('"{repo}" has no ratings, noted "{note}"'))
-def no_ratings(read, repo, note):
-    assert read[repo].value is None and read[repo].note == note
+@then(parsers.parse('"{repo}" has no ratings, and no note'))
+def no_ratings(read, repo):
+    assert read[repo].value is None and not read[repo].note
 
 
 @when(parsers.parse('the scorecard connector reads "{a}" and "{b}"'), target_fixture="read")

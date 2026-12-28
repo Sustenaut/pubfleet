@@ -29,7 +29,8 @@ Feature: The board grades every listed repository A to E
     And SonarQube Cloud has no analysis of it
     When I grade them
     Then Quality is "B", Security is "B", Delivery is "A" and overall "B"
-    And Quality lists the notch "No SonarQube Cloud analysis"
+    And Quality's notches are "No SonarQube Cloud analysis"
+    And Security's notches are "No SonarQube Cloud analysis"
 
   Scenario: Each other tool with findings takes a letter from its category
     Given the facts of a package with nothing wrong
@@ -189,7 +190,7 @@ Feature: The board grades every listed repository A to E
     Given recorded responses from the build recording
     When the sonarcloud connector reads "example-org/pubthing" and "example-org/site-thing"
     Then "example-org/pubthing" rates reliability "A", maintainability "B" and security "A"
-    And "example-org/site-thing" has no ratings, noted "no SonarQube Cloud project example-org_site-thing"
+    And "example-org/site-thing" has no ratings, and no note
 
   Scenario: The scorecard connector reads a score, and an unscored repository as none
     Given recorded responses from the build recording

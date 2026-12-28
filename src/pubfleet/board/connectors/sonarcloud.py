@@ -33,7 +33,7 @@ class SonarCloud(Connector):
             "ratings", f"{API}/measures/component?component={project(repo)}"
                        f"&metricKeys={','.join(METRICS)}")
         if response.status == 404:
-            return Fact(None, (call,), f"no SonarQube Cloud project {project(repo)}")
+            return Fact(None, (call,))  # no such project: the grade's step says all there is to say
         if not response.ok:
             return Fact(None, (call,), response.message())
         measures = {m["metric"]: m.get("value")
@@ -48,5 +48,5 @@ class SonarCloud(Connector):
             else:
                 out[name] = LETTERS[min(max(round(float(value)), 1), 5) - 1]
         if not {"reliability", "maintainability", "security"} <= out.keys():
-            return Fact(None, (call,), f"SonarQube Cloud project {project(repo)} has no ratings yet")
+            return Fact(None, (call,), "its project has no ratings yet")
         return Fact(out, (call,))

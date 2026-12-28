@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The board says only \"No SonarQube Cloud analysis\" for a repository without a SonarQube Cloud project; it used to add \"no SonarQube Cloud project OWNER_REPO\" after it"
+}
