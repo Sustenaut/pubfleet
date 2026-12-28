@@ -227,7 +227,13 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"one": {"CALL_LOG_DEADLINE_SECONDS": "30", "CALL_LOG_METRIC_SECONDS": "60"},
        "two": {"CALL_LOG_DEADLINE_SECONDS": "120"},
-       "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}}}}
+       "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}},
+                 "OBSERVABILITY_SERVICES": {
+                   "one": {"repository": "o/one", "project": "one", "kind": "service",
+                           "uptime": {"tier": "tight", "seconds": 600, "address": "https://one.example.eu/healthz"},
+                           "senders": {"app": {"tier": "tight", "seconds": 300}, "job": {"tier": "idle", "seconds": 10980}}},
+                   "two": {"repository": "o/two", "project": "two", "kind": "service", "uptime": null,
+                           "senders": {"plan": {"tier": "on-demand", "seconds": null}}}}}}
       """
 
   Scenario: A service's name in observability's senders has _ for -
@@ -235,6 +241,20 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     And its service 'release-controlplane' is '{"senders": {"app": "tight"}}'
     When pubfleet derives from it, offline
     Then the result's "variables.watch.OBSERVABILITY_SENDERS.release_controlplane.app" is "on-demand"
+
+  Scenario: Observability is told of a customer's address, which is no repository of the state's
+    Given a sound SLA block
+    And its service 'customer-share' is '{"senders": {}, "uptime": "tight", "project": "customer", "address": "https://share.example.org/ok"}'
+    And the state file holds it, without the repository "customer-share"
+    When pubfleet derives the state's variables
+    Then the result's "watch.OBSERVABILITY_SERVICES.customer-share" is "{'repository': None, 'project': 'customer', 'kind': 'service', 'uptime': {'tier': 'tight', 'seconds': 600, 'address': 'https://share.example.org/ok'}, 'senders': {}}"
+
+  Scenario: ...and that an address only a deploy's host says is not known
+    Given a sound SLA block
+    And its service 'one' has no address
+    And the state file holds it
+    When pubfleet derives the state's variables
+    Then the result's "watch.OBSERVABILITY_SERVICES.one.uptime.address" is "None"
 
   Scenario: Offline, an uptime service needs an address
     Given a sound SLA block
@@ -366,7 +386,15 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"one": {"CALL_LOG_DEADLINE_SECONDS": "30", "CALL_LOG_METRIC_SECONDS": "60"},
        "two": {"CALL_LOG_DEADLINE_SECONDS": "120"},
-       "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}}}}
+       "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}},
+                 "OBSERVABILITY_SERVICES": {
+                   "one": {"repository": "o/one", "project": "one", "kind": "service",
+                           "uptime": {"tier": "tight", "seconds": 600, "address": "https://one.example.eu/healthz"},
+                           "senders": {"app": {"tier": "tight", "seconds": 300}, "job": {"tier": "idle", "seconds": 10980}}},
+                   "two": {"repository": "o/two", "project": "two", "kind": "service", "uptime": null,
+                           "senders": {"plan": {"tier": "on-demand", "seconds": null}}},
+                   "customer-eu": {"repository": "o/customer-eu", "project": "customer-eu", "kind": "node", "uptime": null,
+                                   "senders": {"photos": {"tier": "tight", "seconds": 300}}}}}}
       """
     And the result's "senders.3.service" is "customer-eu"
     And the result's "senders.3.absence_seconds" is "300"
@@ -380,7 +408,13 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"one": {"CALL_LOG_DEADLINE_SECONDS": "30", "CALL_LOG_METRIC_SECONDS": "60"},
        "two": {"CALL_LOG_DEADLINE_SECONDS": "120"},
-       "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}}}}
+       "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}},
+                 "OBSERVABILITY_SERVICES": {
+                   "one": {"repository": "o/one", "project": "one", "kind": "service",
+                           "uptime": {"tier": "tight", "seconds": 600, "address": "https://one.example.eu/healthz"},
+                           "senders": {"app": {"tier": "tight", "seconds": 300}, "job": {"tier": "idle", "seconds": 10980}}},
+                   "two": {"repository": "o/two", "project": "two", "kind": "service", "uptime": null,
+                           "senders": {"plan": {"tier": "on-demand", "seconds": null}, "probe": {"tier": "beat", "seconds": 780}}}}}}
       """
     And the result's "senders.3.sender" is "probe"
     And the result's "senders.3.deadline_seconds" is "None"

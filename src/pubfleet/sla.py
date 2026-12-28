@@ -24,7 +24,9 @@ pubfleet derives:
 - the GitHub variables each service's repository is given: CALL_LOG_DEADLINE_SECONDS,
   CALL_LOG_METRIC_SECONDS (the heartbeat metric's interval, integrations.heartbeat: the
   tier's heartbeat_seconds, for a service with a sender that has one), the observability
-  repository's OBSERVABILITY_SENDERS, every sender on-demand (below). The monitoring
+  repository's OBSERVABILITY_SENDERS, every sender on-demand (below), and its
+  OBSERVABILITY_SERVICES, every service with its repository, its address and how soon
+  each failure of it is found (services_of, below). The monitoring
   repository is given no variable: its Terraform reads its selection files, which its
   collector makes from `--derive`. A
   repository's variable holds one number, so it is the tightest of its senders': a sender
@@ -232,7 +234,7 @@ FREE_BYTES = 150 * 1024 * 1024
 # The repositories the block gives the whole to, by their role: "monitoring", whose
 # Terraform makes the uptime checks and alerts from its selection files (its collector
 # splits `--derive` into them; it is given no variable); and "observability", whose
-# variable lists every sender while it still judges silence.
+# variables list every service, and every sender while it still judges silence.
 REPOSITORIES = ("monitoring", "observability")
 REPOSITORY = re.compile(r"[A-Za-z0-9._-]+")
 
@@ -333,8 +335,29 @@ def over(used: dict) -> list[str]:
     return out
 
 
-def variables(block: dict, derived: dict) -> dict[str, dict[str, Any]]:
-    """The GitHub variables each repository is given from the block."""
+def services_of(state: dict, block: dict, derived: dict) -> dict[str, dict[str, Any]]:
+    """Every service of the block, as observability is told of them: its `repository`
+    (OWNER/NAME; null when the state lists none by its name, as for a customer's address or a
+    project's nodes), its `project` and `kind`; its `uptime`, null or the tier, the address the
+    block gives (null when only its deploy's host says it) and the seconds within which it is
+    found down; and its `senders`, each with its tier and the seconds after which its silence
+    is found, null for one with no heartbeat."""
+    out: dict[str, dict[str, Any]] = {}
+    for name, given in block.get("services", {}).items():
+        out[name] = {"repository": f"{state['owner']}/{name}" if name in state.get("repos", {}) else None,
+                     "project": given.get("project", name), "kind": given.get("kind", "service"),
+                     "uptime": None, "senders": {}}
+    for check in derived["uptime"]:
+        out[check["service"]]["uptime"] = {"tier": check["tier"], "seconds": check["detection_seconds"],
+                                           "address": block["services"][check["service"]].get("address")}
+    for sender in derived["senders"]:
+        out[sender["service"]]["senders"][sender["sender"]] = {"tier": sender["tier"],
+                                                               "seconds": sender["absence_seconds"]}
+    return out
+
+
+def variables(state: dict, block: dict, derived: dict) -> dict[str, dict[str, Any]]:
+    """The GitHub variables each repository is given from the state's block."""
     out: dict[str, dict[str, Any]] = {}
     services = block.get("services", {})
     for service in services:
@@ -361,6 +384,9 @@ def variables(block: dict, derived: dict) -> dict[str, dict[str, Any]]:
         senders.setdefault(s["service"].replace("-", "_"), {})[s["sender"]] = "on-demand"
     if senders:
         out.setdefault(block["repositories"]["observability"], {})["OBSERVABILITY_SENDERS"] = senders
+    if services:
+        out.setdefault(block["repositories"]["observability"], {})["OBSERVABILITY_SERVICES"] = \
+            services_of(state, block, derived)
     return out
 
 
@@ -396,7 +422,7 @@ def derive(state: dict, replicas: dict[str, int] | None = None, api: GitHub | No
                 raise SlaError(f"{check['service']} has an uptime tier and no address, which offline "
                                f"can't look up: give it one")
             check["address"] = address_of(api, state["owner"], check["service"])
-    derived["variables"] = variables(block, derived)
+    derived["variables"] = variables(state, block, derived)
     derived["budget"] = budget(derived)
     return {"version": DERIVED_VERSION, **derived}
 

@@ -9,7 +9,7 @@ import json
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from pubfleet import sla
+from pubfleet import sla, variables
 from pubfleet import state as state_module
 
 scenarios("sla.feature")
@@ -126,6 +126,11 @@ def checks(pubtest_ctx, block):
 @when("pubfleet derives from it, offline")
 def derives_offline(pubtest_ctx, block):
     pubtest_ctx.attempt(lambda: sla.derive(state_of(block), api=None))
+
+
+@when("pubfleet derives the state's variables")
+def derives_variables(pubtest_ctx, state):
+    pubtest_ctx.attempt(lambda: variables.derived(state))
 
 
 @when("pubfleet reads its numbers")

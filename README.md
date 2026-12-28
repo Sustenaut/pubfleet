@@ -347,7 +347,7 @@ state's, is given no variables, is left out of `OBSERVABILITY_SENDERS`, and take
 transformers, one a version, chained to the latest.
 
 Version 2 also names its `repositories` by role: `observability`, which is given
-`OBSERVABILITY_SENDERS`, and `monitoring`, the repository whose collector reads
+`OBSERVABILITY_SENDERS` and `OBSERVABILITY_SERVICES`, and `monitoring`, the repository whose collector reads
 `pubfleet sla --derive` into its selection files and which is given no variable.
 Version 1's transformer names `shared-infra` and `observability`, where they were.
 
@@ -363,7 +363,11 @@ From it pubfleet derives:
   `OBSERVABILITY_SENDERS`, every sender `on-demand`: Cloud Monitoring's absence alert watches
   a sender with a heartbeat, so observability's `sender_silent`, which judges by the call
   log's files, expects none, and a sender with a deadline may write a file only when it
-  has calls. The monitoring repository is given no variable: its collector splits
+  has calls; and observability's `OBSERVABILITY_SERVICES`, every service of the block with its
+  `repository` (null for one that is none of the state's), `project`, `kind`, its `uptime`
+  (`tier`, `address`, and the `seconds` within which it is found down) and its `senders`
+  (each its `tier`, and the `seconds` after which its silence is found), so a page can say
+  which service a signal is about. The monitoring repository is given no variable: its collector splits
   `--derive`'s output into its selection files, which its Terraform reads. A tier's
   `heartbeat_seconds` is its Cloud Monitoring metric's: the call log's file heartbeat, `CALL_LOG_HEARTBEAT_SECONDS`, a file in storage
   each time, is never derived, and stays a plain variable of the state while there is one.
