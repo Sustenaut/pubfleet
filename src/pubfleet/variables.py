@@ -26,7 +26,7 @@ for --apply, write their variables and run their workflows.
 
 A state with an SLA block (pubfleet.sla) also gives repositories the variables derived
 from it: each service's CALL_LOG_DEADLINE_SECONDS and CALL_LOG_METRIC_SECONDS, and observability's
-OBSERVABILITY_SENDERS. The state may not give one of those itself, as the block is where
+OBSERVABILITY_SENDERS and OBSERVABILITY_SERVICES. The state may not give one of those itself, as the block is where
 it is set. A repository whose pubrules.json doesn't declare a derived one yet is not given
 it, and says so: a service declares them when its deploy passes them to its pods. One
 whose pubrules.json can't be read fails, as for the state's own variables.
@@ -154,7 +154,7 @@ def derived(state: dict) -> dict[str, dict[str, Any]]:
     if sla.BLOCK not in state:
         return {}
     block = sla.read(state[sla.BLOCK])
-    return sla.variables(block, sla.numbers(block))
+    return sla.variables(state, block, sla.numbers(block))
 
 
 def wanted(state: dict) -> dict[str, tuple[dict[str, Any], set[str]]]:
