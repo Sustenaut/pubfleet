@@ -2,7 +2,8 @@
 `python -I third_party_one.py`, for third_party.py. It imports nothing of pubfleet's.
 
 Standard input is JSON: `new` and maybe `have`, the paths of two archives, and for an
-npm package `record`, what npm's registry says of the new one. Standard output is
+npm package `record`, what npm's registry says of the new one, and maybe `source`, what
+third_party_source.py found. It asks nobody anything. Standard output is
 JSON: pubdep's report as data and as text, and how the record differs from the
 package's own package.json; or `refused`, with why. npm installs what the record
 says, dependencies and install scripts, so a package.json that says something else is
@@ -11,6 +12,7 @@ how a package can look harmless.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import resource
 import sys
@@ -43,12 +45,18 @@ def differs(new: Any, record: dict[str, Any]) -> list[str]:
     return found
 
 
+def _digest(path: str | None) -> str | None:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else None
+
+
 def main() -> None:
     given = json.load(sys.stdin)
     try:
         had = release.read(Path(given["have"])) if given.get("have") else None
         new = release.read(Path(given["new"]), had)
         report = external.compared(new, had)
+        if given.get("source"):
+            external.sourced(report, new, had, given["source"], (_digest(given["new"]), _digest(given.get("have"))))
     except (release.Refused, ValueError, MemoryError) as refused:
         print(json.dumps({"refused": str(refused) or type(refused).__name__}))
         return
