@@ -358,9 +358,19 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
 
       Examples:
         | does                      | minutes | why                             |
-        | takes 60 seconds          | 0.1     | it took longer than 1 seconds   |
+        | takes 60 seconds          | 0.1     | it took longer than 3 seconds   |
         | stops with exit 3         | 1       | it stopped with exit 3          |
         | is refused for "no name"  | 1       | no name                         |
+        | finds other archives      | 1       | the source evidence is about other archives |
+        | finds no files            | 1       | what was found can't be read: KeyError      |
+
+    Scenario: Looking for sources stops at half the time, so that every version is still read
+      Given npm has 12 versions of "left"
+      And looking for a source takes 60 seconds
+      When the report is read for all 12 versions of "left" in 0.2 minutes
+      Then it says "12 new third-party versions, 0 to look at, 0 not read"
+      And the summary has "source: could not be looked for: it took longer than 6 seconds" under "12 with nothing new"
+      And the summary has "source: could not be looked for: no time was left to look" under "12 with nothing new"
 
     Scenario: An archive that can't be unpacked has no source to look for
       Given npm's archive of "left" 1.0.1 is not an archive

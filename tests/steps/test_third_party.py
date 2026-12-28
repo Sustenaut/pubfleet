@@ -11,6 +11,7 @@ import base64
 import hashlib
 import io
 import json
+import re
 import runpy
 import sys
 import tarfile
@@ -167,15 +168,28 @@ def source_refused(npm, why):
     assert why in json.loads(ast.literal_eval(npm.source.removeprefix("print(").removesuffix(")")))["refused"]
 
 
-@given(parsers.re(r'looking for a source (?P<does>takes 60 seconds|stops with exit 3|is refused for "no name")'))
+@given(parsers.re(r'looking for a source (?P<does>takes 60 seconds|stops with exit 3|is refused for "no name"|finds other archives|finds no files)'))
 def source_does(npm, does):
-    npm.source = {"takes": "import time; time.sleep(60)", "stops": "raise SystemExit(3)",
-                  "is": """print('{"refused": "no name"}')"""}[does.split(" ")[0]]
+    npm.source = {
+        "takes 60 seconds": "import time; time.sleep(60)", "stops with exit 3": "raise SystemExit(3)",
+        'is refused for "no name"': """print('{"refused": "no name"}')""",
+        "finds other archives": """print('{"source": {"format": 1, "new": {"archive": "aa"}}}')""",
+        "finds no files": "import hashlib, json, sys\nnew = open(json.load(sys.stdin)['new'], 'rb').read()\n"
+                          "print(json.dumps({'source': {'format': 1, 'new': {'archive': hashlib.sha256(new).hexdigest()}}}))",
+    }[does]
+
+
+@given(parsers.parse('npm has {many:d} versions of "{name}"'))
+def npm_has_many(npm, name, many):
+    for at in range(many):
+        npm_has(npm, name, f"1.0.{at}", [["file", "text"], ["package.json", json.dumps({"name": name, "version": f"1.0.{at}"})]])
 
 
 @when(parsers.re(r"the report is read for (?P<asked>.*?)(?: in (?P<minutes>[\d.]+) minutes)?$"), target_fixture="ran")
 def report_read(npm, repo, capsys, asked, minutes):
     moved = []
+    if all_of := re.fullmatch(r'all (\d+) versions of (".*")', asked):
+        asked = " and ".join(f"{all_of[2]} 1.0.{at}" for at in range(int(all_of[1])))
     for one in asked.split(" and "):
         name, version, *over = one.replace(" over ", " ").split(" ")
         name = json.loads(name)

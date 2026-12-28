@@ -67,7 +67,7 @@ MOST_BYTES = 150_000_000  # one archive; the largest compiled wheels are not wor
 READER = Path(__file__).with_name("third_party_one.py")
 SOURCE = Path(__file__).with_name("third_party_source.py")
 SECONDS = 120  # for reading one pair of archives
-LOOKING = 90  # seconds for finding where a pair comes from, and never over a third of the time left
+LOOKING = 90  # seconds for finding where a pair comes from, all in the first half of the minutes given
 WORKERS = 4
 SHOWN = 100  # versions in a part of the summary; report.json has all
 ROOM = 200_000  # bytes for each of its four parts: GitHub takes 1 MiB in all, or none of it
@@ -250,15 +250,16 @@ def _process(script: Path, given: dict[str, Any], seconds: float, scratch: str) 
             said, _ = running.communicate(json.dumps(given).encode(), timeout=max(seconds, 0.1))
         except subprocess.TimeoutExpired as late:
             os.killpg(running.pid, signal.SIGKILL)
-            raise NotRead(f"it took longer than {int(seconds)} seconds") from late
+            raise NotRead(f"it took longer than {round(seconds)} seconds") from late
     try:
         return json.loads(said)
     except ValueError as none:
         raise NotRead(f"it stopped with exit {running.returncode}") from none
 
 
-def one_read(registries: Any, one: dict[str, Any], deadline: float, source: Path = SOURCE) -> dict[str, Any]:
-    """One new version's report: where it comes from by one process, and what it can do by another."""
+def one_read(registries: Any, one: dict[str, Any], half: float, deadline: float, source: Path = SOURCE) -> dict[str, Any]:
+    """One new version's report: where it comes from by one process, and what it can do by
+    another. The second matters more, so after `half` the first is left out."""
     with tempfile.TemporaryDirectory() as scratch:
         new, record = _fetched(registries, one, one["version"], set(one["hashes"]), Path(scratch) / "new")
         given = {"new": str(new), "record": record if one["ecosystem"] == "npm" else None}
@@ -267,7 +268,10 @@ def one_read(registries: Any, one: dict[str, Any], deadline: float, source: Path
                                          Path(scratch) / "have")[0])
         unsourced = ""
         try:
-            found = _process(source, given, min(LOOKING, (deadline - time.monotonic()) / 3), scratch)
+            left = min(LOOKING, half - time.monotonic())
+            if left <= 0:
+                raise NotRead("no time was left to look")
+            found = _process(source, given, left, scratch)
             given["source"], unsourced = found.get("source"), found.get("refused", "")
         except NotRead as why:
             unsourced = str(why)
@@ -277,12 +281,14 @@ def one_read(registries: Any, one: dict[str, Any], deadline: float, source: Path
             raise NotRead(f"reading it failed: {why}") from why
     if "refused" in said:
         raise NotRead(said["refused"])
+    unsourced = said.pop("unsourced", "") or unsourced
     return said | ({"unsourced": unsourced} if unsourced else {})
 
 
 def read(given: dict[str, Any], minutes: float, registries: Any = None, source: Path = SOURCE) -> dict[str, Any]:
     """Every new version's report, or why it has none, within the time given."""
-    deadline = time.monotonic() + minutes * 60
+    began = time.monotonic()
+    half, deadline = began + minutes * 30, began + minutes * 60
     registries = registries or Registries(Caller("pubfleet"))
     waiting: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
     done: queue.SimpleQueue[tuple[str, dict[str, Any]]] = queue.SimpleQueue()
@@ -294,7 +300,7 @@ def read(given: dict[str, Any], minutes: float, registries: Any = None, source: 
             except queue.Empty:
                 return
             try:
-                done.put((_key(one), one_read(registries, one, deadline, source)))
+                done.put((_key(one), one_read(registries, one, half, deadline, source)))
             except NotRead as why:
                 done.put((_key(one), {"not_read": str(why)}))
             except Exception as failed:  # noqa: BLE001 - one version's failure is not the report's
