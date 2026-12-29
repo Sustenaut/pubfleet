@@ -2,8 +2,9 @@
 `python -I third_party_one.py`, for third_party.py. It imports nothing of pubfleet's.
 
 Standard input is JSON: `new` and maybe `have`, the paths of two archives, and for an
-npm package `record`, what npm's registry says of the new one. Standard output is
-JSON: pubdep's report as data and as text, and how the record differs from the
+npm package `record`, what npm's registry says of the new one, and maybe `source`, what
+third_party_source.py found, which must be about archives with the sha256 `digests`. It asks nobody anything. Standard output is
+JSON: pubdep's report as data and as text, why it lacks the source if it does, and how the record differs from the
 package's own package.json; or `refused`, with why. npm installs what the record
 says, dependencies and install scripts, so a package.json that says something else is
 how a package can look harmless.
@@ -11,6 +12,7 @@ how a package can look harmless.
 
 from __future__ import annotations
 
+import copy
 import json
 import resource
 import sys
@@ -43,16 +45,28 @@ def differs(new: Any, record: dict[str, Any]) -> list[str]:
     return found
 
 
+def _sourced(report: Any, new: Any, had: Any, given: dict[str, Any]) -> str:
+    """Puts what was found of the source in the report, or says why it isn't there."""
+    before = copy.deepcopy(report.__dict__)
+    try:
+        external.sourced(report, new, had, given["source"], tuple(given["digests"]))
+    except (ValueError, KeyError, TypeError, AttributeError) as odd:
+        report.__dict__.update(before)
+        return str(odd) if type(odd) is ValueError else f"what was found can't be read: {type(odd).__name__}"
+    return ""
+
+
 def main() -> None:
     given = json.load(sys.stdin)
     try:
         had = release.read(Path(given["have"])) if given.get("have") else None
         new = release.read(Path(given["new"]), had)
         report = external.compared(new, had)
+        unsourced = _sourced(report, new, had, given) if given.get("source") else ""
     except (release.Refused, ValueError, MemoryError) as refused:
         print(json.dumps({"refused": str(refused) or type(refused).__name__}))
         return
-    print(json.dumps({"report": external.as_json(report), "text": external.as_text(report),
+    print(json.dumps({"report": external.as_json(report), "text": external.as_text(report), "unsourced": unsourced,
                       "record": differs(new, given["record"]) if given.get("record") else []}))
 
 

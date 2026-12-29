@@ -328,6 +328,69 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
       Then it says "1 new third-party versions, 1 to look at, 0 not read"
       And the summary has "npm's record differs: it needs evil ^1.0.0, and package.json doesn't say so" under "To look at"
 
+    Scenario: A file that was in the project's public source, and isn't any more, is one to look at
+      Given npm has "left" 1.0.0 with:
+        | file         | text                                                                                     |
+        | package.json | {"name": "left", "version": "1.0.0", "repository": "https://github.com/a/left"}          |
+        | index.js     | module.exports = 1                                                                       |
+      And npm has "left" 1.0.1 with:
+        | file         | text                                                                                     |
+        | package.json | {"name": "left", "version": "1.0.1", "repository": "https://github.com/a/left"}          |
+        | index.js     | module.exports = 2                                                                       |
+      And the source of "left" 1.0.0 at "https://github.com/a/left" has all its files
+      And the source of "left" 1.0.1 at "https://github.com/a/left" has all its files but "index.js"
+      And where "left" 1.0.1 and 1.0.0 come from is looked for
+      When the report is read for "left" 1.0.1 over 1.0.0
+      Then it says "1 new third-party versions, 1 to look at, 0 not read"
+      And the summary has "source: https://github.com/a/left at" under "To look at"
+      And the summary has "source, not as it was: index.js: was in the source, and is unexplained" under "To look at"
+
+    Scenario Outline: When its source can't be looked for, the rest is said without it: <why>
+      Given npm has "left" 1.0.1 with:
+        | file         | text                                   |
+        | package.json | {"name": "left", "version": "1.0.1"}   |
+        | index.js     | require('child_process').exec('id')    |
+      And looking for a source <does>
+      When the report is read for "left" 1.0.1 in <minutes> minutes
+      Then it says "1 new third-party versions, 1 to look at, 0 not read"
+      And the summary has "programs: index.js" under "To look at"
+      And the summary has "source: could not be looked for: <why>" under "To look at"
+
+      Examples:
+        | does                      | minutes | why                             |
+        | takes 60 seconds          | 0.1     | it took longer than 3 seconds   |
+        | stops with exit 3         | 1       | it stopped with exit 3          |
+        | is refused for "no name"  | 1       | no name                         |
+
+    Scenario Outline: The reader takes only what was found of the archives it reads: <found>
+      Given npm has "left" 1.0.0 with:
+        | file         | text                                                                            |
+        | package.json | {"name": "left", "version": "1.0.0", "repository": "https://github.com/a/left"} |
+        | index.js     | module.exports = 1                                                              |
+      And the source of "left" 1.0.0 at "https://github.com/a/left" has all its files
+      And where "left" 1.0.0 comes from is looked for
+      When the reader is given "left" 1.0.0 and <found>
+      Then it reads "index.js" and says of its source "<says>"
+
+      Examples:
+        | found                             | says                                        |
+        | what was found                    |                                             |
+        | what was found of another archive | the source evidence is about other archives |
+        | what was found without its files  | what was found can't be read: KeyError      |
+
+    Scenario: Looking for sources stops at half the time, so that every version is still read
+      Given npm has 12 versions of "left"
+      And looking for a source takes 60 seconds
+      When the report is read for all 12 versions of "left" in 0.2 minutes
+      Then it says "12 new third-party versions, 0 to look at, 0 not read"
+      And the summary has "source: could not be looked for: it took longer than 6 seconds" under "12 with nothing new"
+      And the summary has "source: could not be looked for: no time was left to look" under "12 with nothing new"
+
+    Scenario: An archive that can't be unpacked has no source to look for
+      Given npm's archive of "left" 1.0.1 is not an archive
+      When where "left" 1.0.1 comes from is looked for
+      Then the source is refused, since "left-1.0.1.tgz can't be unpacked"
+
     Scenario Outline: How npm's record differs from package.json: <says>
       Given a package.json with <own>
       When it is held to the record <record>

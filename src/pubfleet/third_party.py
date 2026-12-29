@@ -17,24 +17,28 @@ opened where a token or a private repository is:
   have didn't have.
 - `--read` takes that file and no checkout. It fetches each new version and the
   one it replaces from its registry (integrations' `release` and `archive`, which
-  returns only what has a hash the lock gives), and has a process of its own (third_party_one.py) read
-  the two with `pubdep external`'s reader. It writes DIR/summary.md and
+  returns only what has a hash the lock gives). A process of its own finds where the two come from
+  (third_party_source.py, `pubdep source`), and another reads them (third_party_one.py, `pubdep
+  external`), which asks nobody anything. It writes DIR/summary.md and
   DIR/report.json, and prints counts only: a name in an archive is its author's,
   and a log line can be a command to GitHub.
 
 A version that could not be fetched, does not match its hash, is refused by the
 reader or ran out of time is "not read", with why: never left out, and never a
 failure. What is not reached within M minutes is not read either, so the report is
-always written.
+always written. When only its source could not be looked for, the rest is said
+without it, with why.
 """
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
 import queue
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -62,7 +66,9 @@ OURS = re.compile(r"(?:git\+)?(?:https|ssh)://(?:git@)?github\.com/Sustenaut/(?!
 UNREAD_LOCKS = {"pnpm-lock.yaml", "yarn.lock", "bun.lock", "Pipfile.lock"}
 MOST_BYTES = 150_000_000  # one archive; the largest compiled wheels are not worth a job's memory
 READER = Path(__file__).with_name("third_party_one.py")
+SOURCE = Path(__file__).with_name("third_party_source.py")
 SECONDS = 120  # for reading one pair of archives
+LOOKING = 90  # seconds for finding where a pair comes from, all in the first half of the minutes given
 WORKERS = 4
 SHOWN = 100  # versions in a part of the summary; report.json has all
 ROOM = 200_000  # bytes for each of its four parts: GitHub takes 1 MiB in all, or none of it
@@ -216,7 +222,8 @@ def _rank(name: str) -> tuple[int, int] | None:
     return (0, -int(python[1]) if python else 0) if "manylinux" in name and "x86_64" in name else None
 
 
-def _fetched(registries: Any, one: dict[str, Any], version: str, hashes: set[str], folder: Path) -> tuple[Path, dict]:
+def _fetched(registries: Any, one: dict[str, Any], version: str, hashes: set[str], folder: Path) -> tuple[Path, str, dict]:
+    """Where one archive was put, its sha256, and its registry's record of the release."""
     ecosystem, name = one["ecosystem"], one["name"]
     try:
         release = registries.release(ecosystem, name, version)
@@ -232,36 +239,58 @@ def _fetched(registries: Any, one: dict[str, Any], version: str, hashes: set[str
     path = folder / f"archive{next((end for end in ends if file.name.endswith(end)), '')}"
     folder.mkdir()
     path.write_bytes(data)
-    return path, release.record
+    return path, hashlib.sha256(data).hexdigest(), release.record
 
 
-def one_read(registries: Any, one: dict[str, Any], deadline: float) -> dict[str, Any]:
-    """One new version's report, by a process of its own with nothing in its environment."""
-    with tempfile.TemporaryDirectory() as scratch:
-        new, record = _fetched(registries, one, one["version"], set(one["hashes"]), Path(scratch) / "new")
-        given = {"new": str(new), "record": record if one["ecosystem"] == "npm" else None}
-        if one["have"]:
-            given["have"] = str(_fetched(registries, one, one["have"]["version"], set(one["have"]["hashes"]),
-                                         Path(scratch) / "have")[0])
-        left = min(SECONDS, deadline - time.monotonic())
+def _process(script: Path, given: dict[str, Any], seconds: float, scratch: str) -> Any:
+    """What a script says of what it is given, in a process with nothing in its environment.
+    Out of time, all it started is stopped with it."""
+    with subprocess.Popen([sys.executable, "-I", str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, cwd=scratch, start_new_session=True,
+                          env={"PATH": os.defpath, "TMPDIR": scratch}) as running:
         try:
-            done = subprocess.run([sys.executable, "-I", str(READER)], input=json.dumps(given).encode(),
-                                  capture_output=True, timeout=max(left, 0.1), check=False, cwd=scratch,
-                                  env={"PATH": os.defpath, "TMPDIR": scratch})
+            said, _ = running.communicate(json.dumps(given).encode(), timeout=max(seconds, 0.1))
         except subprocess.TimeoutExpired as late:
-            raise NotRead(f"reading it took longer than {int(left)} seconds") from late
+            os.killpg(running.pid, signal.SIGKILL)
+            raise NotRead(f"it took longer than {round(seconds)} seconds") from late
     try:
-        said = json.loads(done.stdout)
+        return json.loads(said)
     except ValueError as none:
-        raise NotRead(f"the reader stopped with exit {done.returncode}") from none
+        raise NotRead(f"it stopped with exit {running.returncode}") from none
+
+
+def one_read(registries: Any, one: dict[str, Any], half: float, deadline: float, source: Path = SOURCE) -> dict[str, Any]:
+    """One new version's report: where it comes from by one process, and what it can do by
+    another. The second matters more, so after `half` the first is left out."""
+    with tempfile.TemporaryDirectory() as scratch:
+        new, digest, record = _fetched(registries, one, one["version"], set(one["hashes"]), Path(scratch) / "new")
+        given = {"new": str(new), "record": record if one["ecosystem"] == "npm" else None, "digests": [digest, None]}
+        if one["have"]:
+            have, digest, _ = _fetched(registries, one, one["have"]["version"], set(one["have"]["hashes"]), Path(scratch) / "have")
+            given["have"], given["digests"][1] = str(have), digest
+        unsourced = ""
+        try:
+            left = min(LOOKING, half - time.monotonic())
+            if left <= 0:
+                raise NotRead("no time was left to look")
+            found = _process(source, given, left, scratch)
+            given["source"], unsourced = found.get("source"), found.get("refused", "")
+        except NotRead as why:
+            unsourced = str(why)
+        try:
+            said = _process(READER, given, min(SECONDS, deadline - time.monotonic()), scratch)
+        except NotRead as why:
+            raise NotRead(f"reading it failed: {why}") from why
     if "refused" in said:
         raise NotRead(said["refused"])
-    return said
+    unsourced = said.pop("unsourced", "") or unsourced
+    return said | ({"unsourced": unsourced} if unsourced else {})
 
 
-def read(given: dict[str, Any], minutes: float, registries: Any = None) -> dict[str, Any]:
+def read(given: dict[str, Any], minutes: float, registries: Any = None, source: Path = SOURCE) -> dict[str, Any]:
     """Every new version's report, or why it has none, within the time given."""
-    deadline = time.monotonic() + minutes * 60
+    began = time.monotonic()
+    half, deadline = began + minutes * 30, began + minutes * 60
     registries = registries or Registries(Caller("pubfleet"))
     waiting: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
     done: queue.SimpleQueue[tuple[str, dict[str, Any]]] = queue.SimpleQueue()
@@ -273,7 +302,7 @@ def read(given: dict[str, Any], minutes: float, registries: Any = None) -> dict[
             except queue.Empty:
                 return
             try:
-                done.put((_key(one), one_read(registries, one, deadline)))
+                done.put((_key(one), one_read(registries, one, half, deadline, source)))
             except NotRead as why:
                 done.put((_key(one), {"not_read": str(why)}))
             except Exception as failed:  # noqa: BLE001 - one version's failure is not the report's
@@ -312,7 +341,8 @@ def _plain(text: str) -> str:
 
 
 def _shown(one: dict[str, Any]) -> str:
-    lines = [*one["text"].split("\n"), *(f"  npm's record differs: {line}" for line in one["record"])]
+    unsourced = [f"  source: could not be looked for: {one['unsourced']}"] if one.get("unsourced") else []
+    lines = [*one["text"].split("\n"), *unsourced, *(f"  npm's record differs: {line}" for line in one["record"])]
     more = [f"  and {len(lines) - LINES} more lines, in report.json"] if len(lines) > LINES else []
     return "\n".join(_plain(line) for line in lines[:LINES] + more)
 
@@ -360,9 +390,9 @@ def write_locks(base: Path, head: Path, out: Path) -> int:
     return 0
 
 
-def write_report(given: Path, out: Path, minutes: float, registries: Any = None) -> int:
+def write_report(given: Path, out: Path, minutes: float, registries: Any = None, source: Path = SOURCE) -> int:
     said = json.loads(given.read_text(encoding="utf-8"))
-    report = read(said, minutes, registries)
+    report = read(said, minutes, registries, source)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     (out / "summary.md").write_text(summary(report), encoding="utf-8")

@@ -475,8 +475,11 @@ jobs:
 
 The run's summary lists each version that no lock of the base has (npm, PyPI and
 crates.io), with what `pubdep external` finds it can do that the one it replaces couldn't,
-and where npm's record of a release differs from its package.json. What could not be
-fetched, checked or read in 15 minutes is listed as not read, with why. What the locks
+and where npm's record of a release differs from its package.json. It also has what `pubdep
+source` finds of where a release comes from: rebuilt by Google's OSS Rebuild, in the
+project's public repository, or unexplained. A file that was in the source and isn't any
+more is one to look at. Sources are looked for in the first half of the time only, so that
+every version is still read. What could not be fetched, checked or read in 15 minutes is listed as not read, with why. What the locks
 don't tell is a note: a lock it can't read, a package from another address than its
 registry's, a version that isn't new but has a hash it didn't have. The whole report is
 the artifact `third-party-report`, kept 90 days. It says nothing of GitHub Actions,
@@ -489,8 +492,9 @@ doesn't wait for it either, by the name of the calling workflow, so keep `third-
 An archive may have been written to attack what reads it. So one job compares the locks
 with `pubfleet third-party --locks`, which opens nothing else, and a second fetches and
 reads with `--read`, holding no token, no secret and no checkout of the repository. Only
-bytes with a hash the lock gives are opened, each pair in a process of its own with a limit
-on its time and memory. Our own packages are left out.
+bytes with a hash the lock gives are opened, each pair in two processes of its own with a
+limit on their time and memory: one finds the source and reads no code, and one reads the
+code and asks nobody anything. Our own packages are left out.
 
 ## The nightly
 
