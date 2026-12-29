@@ -25,6 +25,7 @@ from .connectors.live import Live
 from .connectors.repos import Repos
 from .connectors.scorecard import Scorecard
 from .connectors.sonarcloud import SonarCloud
+from .rules import kind_of
 
 # Any pubrules reusable workflow, the generated job-*.yml included, by
 # commit or by tag, under any owner.
@@ -55,7 +56,7 @@ def inventory(c: Connectors, repos: Path) -> tuple[list[dict], list[str]]:
     problem reading the file."""
     read = c.repos.listed(repos)
     return [{"repo": e["repo"], "governed": e["govern"], "protect": e["protect"],
-             "project": e.get("project"), "sources": list(read.sources)}
+             "project": e.get("project"), "profile": e.get("profile"), "sources": list(read.sources)}
             for e in read.value or []], \
         ([] if read.value is not None else [f"{repos}: {read.note}"])
 
@@ -95,8 +96,12 @@ class Gatherer:
                 config_note = f"pubrules.json is not JSON ({e})"
         if not isinstance(config, dict):
             config = None
-        kind = "service" if config and config.get("kind") == "service" else "package"
+        profile = item.get("profile")
+        declared_kind = "service" if config and config.get("kind") == "service" else "package"
+        kind = kind_of(profile, declared_kind, self.rules)
         facts["kind"] = Fact(kind, raw.sources, config_note)
+        if profile:
+            facts["profile"] = Fact(profile, tuple(item["sources"]))
 
         release_json = gh.release_json(repo)
         lock = gh.requirements_lock(repo)
@@ -110,7 +115,9 @@ class Gatherer:
         facts["live"] = Fact(live, raw.sources, live_note)
         workflows = set(names.value or [])
         facts["released"] = self.released(repo, kind, live, workflows, names)
-        facts["issues"] = gh.open_issues(repo)
+        labels = next((d.get("labels") for d in self.rules.get("delivery", []) if d["notch"] == "issues"), None)
+        facts["issues"] = gh.open_issues(
+            repo, labels if profile in (self.rules.get("profiles") or {}) else None)
         facts["dependabot_alerts"] = gh.dependabot_alerts(repo)
         facts["code_scanning_alerts"] = gh.code_scanning_alerts(repo)
         facts["secret_scanning_alerts"] = gh.secret_scanning_alerts(repo)
@@ -149,6 +156,7 @@ class Gatherer:
             "pubrules": bool(pinned["pubrules"]) and (config is not None or pinned["pubrules"] == "self"),
             "pubrel": bool(pinned["pubrel"]) and (release_json.value is not None
                                                   or pinned["pubrel"] == "self"),
+            "release_json": release_json.value is not None,
         }
         read = merged(raw, lock, names, *texts, value=None)
         return (Fact(pinned, read.sources),
@@ -236,7 +244,12 @@ class Gatherer:
                             sources)
             return Fact(None, sources, found.note)
         differences = []
-        targets = [("branch", ruleset(wanted["checks"], wanted.get("queue", True)),
+        queue = wanted.get("queue", True)
+        if visibility.value == "private" and not any(
+                rule.get("type") == "merge_queue" for r in found.value if on_default_branch(r)
+                for rule in r.get("rules", [])):
+            queue = False  # GitHub offers a private repository none, so `pubrules protect` leaves it out
+        targets = [("branch", ruleset(wanted["checks"], queue),
                     "its default branch")]
         if wanted.get("tags", True):
             targets.append(("tag", tag_ruleset(wanted.get("release_app")), "its release tags"))
