@@ -69,6 +69,8 @@ def build(repos: Path, rules: dict, transport: Transport, built: datetime) -> di
     ledger = Ledger(clock=now if isinstance(transport, (Network, Recording)) else (lambda: built))
     c = connectors(ledger, transport)
     items, problems = inventory(c, repos)
+    problems += [f"{item['repo']}: the rules have no profile {item['profile']}, so it is graded on everything"
+                 for item in items if item.get("profile") and item["profile"] not in rules.get("profiles", {})]
     gatherer = Gatherer(c, rules)
     rows = []
     for item in items:
@@ -78,6 +80,7 @@ def build(repos: Path, rules: dict, transport: Transport, built: datetime) -> di
         rows.append({"repo": item["repo"], "visibility": facts["visibility"]["value"] or "unknown",
                      "kind": kind, "released": released(facts, kind), "pubrules": pinned(facts),
                      **({"project": item["project"]} if item.get("project") else {}),
+                     **({"profile": item["profile"]} if item.get("profile") else {}),
                      **graded, "facts": facts})
     rows = grading.order(rows)
     return {"built": stamp(built), "pubrules": pubrules_version, "pubfleet": __version__, "rules": rules.get("name", "unnamed"),

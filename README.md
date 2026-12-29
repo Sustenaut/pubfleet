@@ -98,6 +98,14 @@ reads private SonarQube Cloud projects.
 
 The rules are [`src/pubfleet/board/rules.json`](src/pubfleet/board/rules.json),
 applied by `rules.py`; `--rules FILE` reads others, such as a client's.
+A repository can be graded on what its users depend on: give it a `profile` in
+state.json (`package`, `service`, `data` or `tool`; the repos file's
+`profiles`). Its profile says whether Sonar, each kind of tool and each
+delivery notch count, and whether Quality takes a letter at all (not for
+`tool`); the other gaps are listed as upkeep or notes and take no
+letter, and only open issues labelled `bug` or `security` count. Without a
+profile a repository is graded on everything below.
+
 Each grade is a starting letter less one letter per notch, never below E,
 with every notch listed; the overall grade is the worst of the three.
 
@@ -347,7 +355,7 @@ state's, is given no variables, is left out of `OBSERVABILITY_SENDERS`, and take
 transformers, one a version, chained to the latest.
 
 Version 2 also names its `repositories` by role: `observability`, which is given
-`OBSERVABILITY_SENDERS`, and `monitoring`, the repository whose collector reads
+`OBSERVABILITY_SENDERS` and `OBSERVABILITY_SERVICES`, and `monitoring`, the repository whose collector reads
 `pubfleet sla --derive` into its selection files and which is given no variable.
 Version 1's transformer names `shared-infra` and `observability`, where they were.
 
@@ -363,7 +371,11 @@ From it pubfleet derives:
   `OBSERVABILITY_SENDERS`, every sender `on-demand`: Cloud Monitoring's absence alert watches
   a sender with a heartbeat, so observability's `sender_silent`, which judges by the call
   log's files, expects none, and a sender with a deadline may write a file only when it
-  has calls. The monitoring repository is given no variable: its collector splits
+  has calls; and observability's `OBSERVABILITY_SERVICES`, every service of the block with its
+  `repository` (null for one that is none of the state's), `project`, `kind`, its `uptime`
+  (`tier`, `address`, and the `seconds` within which it is found down) and its `senders`
+  (each its `tier`, and the `seconds` after which its silence is found), so a page can say
+  which service a signal is about. The monitoring repository is given no variable: its collector splits
   `--derive`'s output into its selection files, which its Terraform reads. A tier's
   `heartbeat_seconds` is its Cloud Monitoring metric's: the call log's file heartbeat, `CALL_LOG_HEARTBEAT_SECONDS`, a file in storage
   each time, is never derived, and stays a plain variable of the state while there is one.

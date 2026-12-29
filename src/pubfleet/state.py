@@ -2,14 +2,15 @@
 `pubfleet state --repos-for ROLE`: the repos file for one of its roles.
 
     {"owner": "OWNER",
-     "repos": {"NAME": {"project": "some-group", "board": true, "protect": true, "govern": false,
+     "repos": {"NAME": {"project": "some-group", "profile": "service", "board": true, "protect": true, "govern": false,
                         "deploy": true, "queue": true, "variables": {"SOME_SETTING": "a value"}}},
      "SLA": {"version": 1, "tiers": {...}, "services": {...}}}
 
 One file per GitHub owner says which of its repositories are graded, protected
 and governed. This checks its shape, that each repository exists under the
 owner, and that each one with `protect` has a protect block in its pubrules.json,
-since that block is what says how, that each one with `deploy` (optional, false
+since that block is what says how, that `profile` (optional) is one the board's rules
+name, that each one with `deploy` (optional, false
 when left out: the convergence engine walks the repositories that have it) has a
 deploy block there, for the same reason, that `queue` (optional, false when left out:
 the nightly merges a green pull request in a repository that deploys on merge, releases
@@ -54,6 +55,8 @@ OPTIONAL = ("deploy", "queue")
 # Blocks other packages read and check, which pubfleet leaves to them: the team
 # realm's access, which `pubdeploy access-check` checks.
 ELSEWHERE = ("access",)
+# What the board grades a repository by (board/rules.json's profiles); left out, everything.
+PROFILES = ("package", "service", "data", "tool")
 RECENT_PULLS = 5
 
 
@@ -77,9 +80,11 @@ def shape(state: Any) -> list[str]:
         if not isinstance(roles, dict):
             out.append(f"{name}: its roles must be an object, not {json.dumps(roles)}")
             continue
-        for key in sorted(roles.keys() - {"project", variables.BLOCK, *ROLES, *OPTIONAL}):
-            out.append(f"{name}: {key} is not a setting; it takes project, board, protect, govern, "
+        for key in sorted(roles.keys() - {"project", "profile", variables.BLOCK, *ROLES, *OPTIONAL}):
+            out.append(f"{name}: {key} is not a setting; it takes project, profile, board, protect, govern, "
                        f"deploy, queue and variables")
+        if "profile" in roles and roles["profile"] not in PROFILES:
+            out.append(f"{name}: \"profile\" must be one of {', '.join(PROFILES)}")
         if variables.BLOCK in roles:
             out += [f"{name}: {p}" for p in variables.value_problems(roles[variables.BLOCK])]
         for role in ROLES:
@@ -183,7 +188,7 @@ def on_github(api: GitHub, owner: str, repos: dict) -> list[str]:
 def repos_file(state: dict, role: str) -> dict:
     """The repos file pubrules' other commands read: the repositories with `role` on, in the
     file's order. Nothing else reads a state file's roles."""
-    entries = []
+    entries, profiles = [], {}
     for name, roles in state["repos"].items():
         if roles.get(role, False):
             entry = {"repo": f"{state['owner']}/{name}", "protect": roles["protect"],
@@ -193,8 +198,11 @@ def repos_file(state: dict, role: str) -> dict:
             if roles.get("queue"):
                 entry["queue"] = True
             entries.append(entry)
+            if role == "board" and roles.get("profile"):
+                profiles[entry["repo"]] = roles["profile"]
     # The switches of what merges by itself, for the nightly (merging.py).
-    return {"repositories": entries, **({"automerge": state["automerge"]} if "automerge" in state else {})}
+    return {"repositories": entries, **({"profiles": profiles} if profiles else {}),
+            **({"automerge": state["automerge"]} if "automerge" in state else {})}
 
 
 def repos_for(path: Path, role: str) -> int:

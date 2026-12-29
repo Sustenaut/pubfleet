@@ -199,6 +199,12 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     And it prints "{"repo":"o/one","protect":false,"govern":true,"queue":true}"
     And it prints "{"repo":"o/two","protect":false,"govern":true}"
 
+  Scenario: The repos file for the board names the profiles its repositories are graded by
+    Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "profile": "data"}, "two": {"board": true, "protect": false, "govern": true}}}"
+    When I run "pubfleet state --repos-for board"
+    Then it succeeds
+    And it prints ""profiles":{"o/one":"data"}"
+
   Scenario: GitHub refusing is not taken for a missing repository
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "project": "pub"}, "two": {"board": true, "protect": false, "govern": true}}}"
     And the "github" integration answers "GET repos/o/two" with 403 and:
@@ -250,6 +256,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "project": 1}}} | "project" must be a name         |
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "deploy": 1}}}  | "deploy" must be true or false   |
       | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "queue": 1}}}   | "queue" must be true or false    |
+      | {"owner": "o", "repos": {"a": {"board": true, "protect": true, "govern": true, "profile": "x"}}} | "profile" must be one of         |
 
   Scenario: The repos file carries the state's switches of what merges by itself
     Given a file "state.json" holding "{"owner": "o", "repos": {}, "automerge": {"terraform": true}}"

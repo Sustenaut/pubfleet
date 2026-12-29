@@ -7,8 +7,11 @@ letter was reached and which call each step rests on.
 
 The facts, by name:
 
-- `visibility`: "public" or "private"; `kind`: "package" or "service"
-- `integration`: `{"pubrules": bool, "pubrel": bool}`
+- `visibility`: "public" or "private"; `kind`: "package" or "service" (a `package`
+  or `service` profile says which, else pubrules.json does)
+- `profile`: the name of one of the rules' profiles, or absent; with one, `issues`
+  counts only the open issues carrying one of the issues notch's `labels`
+- `integration`: `{"pubrules": bool, "pubrel": bool, "release_json": bool}`
 - `pins` and `latest`: `{"pubrules": [versions] or "self", "pubrel": ...}`,
   and the latest release of each, `{"pubrules": "0.14.2", "pubrel": ...}`
 - `released`: the newest release (a package) or production deploy (a
@@ -110,9 +113,25 @@ def short(job: str) -> str:
     return name.strip()
 
 
+def profile(f: Facts, rules: dict) -> dict:
+    """The repository's profile in the rules; empty without one, which grades on everything."""
+    return (rules.get("profiles") or {}).get(f.value("profile"), {})
+
+
+def kind_of(name: str | None, declared: str | None, rules: dict) -> str | None:
+    """"package" or "service": what a profile of that name says, else what the repository declares."""
+    return name if name in ("package", "service") and name in (rules.get("profiles") or {}) else declared
+
+
 # Sonar's starting letter, per category, from its ratings.
 def sonar_start(f: Facts, category: str, rules: dict) -> tuple[dict, list[dict]]:
-    ratings = f.value("sonar")
+    sonar = profile(f, rules).get("sonar", "required")
+    ratings = f.value("sonar") if sonar != "no" else None
+    if sonar == "no":
+        return ({"letter": "A", "text": "Start at A", "sources": []},
+                [step("SonarQube Cloud is not read for this profile", 0, f, "profile")])
+    if not ratings and sonar != "required":
+        return {"letter": "A", "text": "Start at A", "sources": []}, []
     if not ratings:
         return ({"letter": "A", "text": "Start at A", "sources": []},
                 [step(f"{rules.get('sonar', 'No SonarQube Cloud analysis')}"
@@ -131,8 +150,9 @@ def tool_steps(f: Facts, category: str, rules: dict) -> list[dict]:
     out = []
     ci = f.value("ci")
     jobs = (ci or {}).get("jobs") or []
+    kinds = profile(f, rules).get("tools")
     for tool in rules.get("tools", []):
-        if tool["category"] != category:
+        if tool["category"] != category or (kinds is not None and not any(k in tool for k in kinds)):
             continue
         name = tool["tool"]
         if "jobs" in tool:
@@ -205,7 +225,9 @@ def pins(f: Facts, _: dict, __: datetime) -> list[dict]:
 def integration(f: Facts, _: dict, __: datetime) -> list[dict]:
     have = f.value("integration") or {}
     missing = ["pubrules"] if not have.get("pubrules") else []
-    if f.value("kind") != "service" and not have.get("pubrel"):
+    # A service is asked for pubrel only where its profile says so and it has a release.json.
+    released_here = f.value("profile") == "service" and have.get("release_json")
+    if (f.value("kind") != "service" or released_here) and not have.get("pubrel"):
         missing.append("pubrel")
     if not missing:
         return []
@@ -255,11 +277,13 @@ def release(f: Facts, entry: dict, now: datetime) -> list[dict]:
     return []
 
 
-def issues(f: Facts, _: dict, __: datetime) -> list[dict]:
+def issues(f: Facts, entry: dict, __: datetime) -> list[dict]:
     if not f.known("issues"):
         return [step(f"Open issues not read: {f.note('issues') or 'unknown'}", -1, f, "issues")]
     count = f.value("issues")
-    return [step(f"{count} open issue{'s' if count != 1 else ''}", -1, f, "issues")] if count else []
+    labels = entry.get("labels")
+    labelled = f" labelled {' or '.join(labels)}" if labels else ""
+    return [step(f"{count} open issue{'s' if count != 1 else ''}{labelled}", -1, f, "issues")] if count else []
 
 
 def nightly(f: Facts, entry: dict, now: datetime) -> list[dict]:
@@ -304,6 +328,11 @@ DELIVERY: dict[str, Notch] = {
 }
 
 
+def upkeep(steps: list[dict]) -> list[dict]:
+    """Gaps the repository's profile doesn't grade: listed, taking no letter."""
+    return [{**s, "text": f"Upkeep: {s['text']}", "delta": 0} for s in steps]
+
+
 def applies(entry: dict, kind: str | None) -> bool:
     scope = entry.get("applies", "all")
     return scope == "all" or (scope == "service") == (kind == "service")
@@ -312,16 +341,27 @@ def applies(entry: dict, kind: str | None) -> bool:
 def grade(facts: dict[str, Any], rules: dict, now: datetime) -> dict:
     """One repository's grades: each a start, its steps and its letter;
     the overall letter, the worst of them; and how many notches it took."""
-    f = Facts(facts)
+    kind = kind_of(Facts(facts).value("profile"), Facts(facts).value("kind"), rules)
+    f = Facts({**facts, "kind": {**(facts.get("kind") or {}), "value": kind}})
+    chosen = profile(f, rules)
     out: dict[str, Any] = {}
     for category in ("quality", "security"):
         start, steps = sonar_start(f, category, rules)
         steps += tool_steps(f, category, rules)
+        if category not in chosen.get("grades", ("quality", "security")):
+            if start["letter"] != "A":
+                steps.insert(0, step(start["text"], 0, f, "sonar"))
+                start = {"letter": "A", "text": "Start at A", "sources": []}
+            steps = upkeep(steps)
         out[category] = {"start": start, "steps": steps}
     steps = []
     for entry in rules.get("delivery", []):
-        if applies(entry, f.value("kind")):
-            steps += DELIVERY[entry["notch"]](f, entry, now)
+        if applies(entry, kind):
+            # Without a profile every open issue counts.
+            asked = entry if chosen else {k: v for k, v in entry.items() if k != "labels"}
+            found = DELIVERY[entry["notch"]](f, asked, now)
+            graded = "delivery" not in chosen or entry["notch"] in chosen["delivery"]
+            steps += found if graded else upkeep(found)
     out["delivery"] = {"start": {"letter": "A", "text": "Start at A", "sources": []},
                        "steps": steps}
     for category in CATEGORIES:

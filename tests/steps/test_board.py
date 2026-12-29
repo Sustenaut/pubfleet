@@ -10,20 +10,24 @@ import copy
 import json
 import re
 from datetime import datetime
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
+from pubrules.api import ruleset, tag_ruleset
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from pubfleet.board import build
 from pubfleet.board import rules as grading
+from pubfleet.board.collect import Gatherer
 from pubfleet.board.connectors.actions import Actions
-from pubfleet.board.connectors.base import Ledger, Recording, Replay
+from pubfleet.board.connectors.base import Fact, Ledger, Recording, Replay
 from pubfleet.board.connectors.github import GitHub
 from pubfleet.board.connectors.live import Live
 from pubfleet.board.connectors.repos import Repos
 from pubfleet.board.connectors.scorecard import Scorecard
 from pubfleet.board.connectors.sonarcloud import SonarCloud
+from pubfleet.state import PROFILES
 
 scenarios("board.feature")
 
@@ -62,6 +66,21 @@ def service(case):
 @given(parsers.parse('Sonar rates reliability "{r}", maintainability "{m}" and security "{s}"'))
 def sonar_rates(case, r, m, s):
     _set(case, "sonar", {"reliability": r, "maintainability": m, "security": s, "gate": "OK"})
+
+
+@given(parsers.parse('its profile is "{name}"'))
+def profiled(case, name):
+    _set(case, "profile", name)
+
+
+@given("pubrules.json doesn't say it is a service")
+def not_declared_service(case):
+    _set(case, "kind", "package")
+
+
+@given("it has a release.json and no pubrel pin")
+def release_without_pin(case):
+    _set(case, "integration", {"pubrules": True, "pubrel": False, "release_json": True})
 
 
 @given("SonarQube Cloud has no analysis of it")
@@ -495,3 +514,76 @@ def board_reads_pin(line):
 @then(parsers.parse('it reads owner "{owner}", version "{version}" and commit "{commit}"'))
 def board_read_as(read, owner, version, commit):
     assert read == (owner, version, None if commit == "none" else commit)
+
+
+# Single reads, against responses written here.
+
+def _replayed(tmp_path, responses):
+    path = tmp_path / "responses.json"
+    path.write_text(json.dumps({"recorded": "2026-10-27T12:00:00Z", "responses": {
+        f"https://api.github.com/repos/o/r/{url}": {"status": 200, "json": body}
+        for url, body in responses.items()}}))
+    return GitHub(Ledger(), Replay(path))
+
+
+def _without_queue(tmp_path, visibility):
+    held = {**ruleset(["ci / passed"], queue=False), "id": 1}
+    tags = {**tag_ruleset(1), "id": 2}
+    github = _replayed(tmp_path, {
+        "rulesets?includes_parents=false": [{"id": 1}, {"id": 2}], "rulesets/1": held, "rulesets/2": tags})
+    return {"github": github, "visibility": visibility}
+
+
+@given("a private repository whose ruleset has no merge queue, as pubrules protect leaves it",
+       target_fixture="protected")
+def private_without_queue(tmp_path):
+    return _without_queue(tmp_path, "private")
+
+
+@given("a public repository whose ruleset has no merge queue", target_fixture="protected")
+def public_without_queue(tmp_path):
+    return _without_queue(tmp_path, "public")
+
+
+@when("the board reads its protection", target_fixture="protection")
+def read_protection(protected):
+    config = {"protect": {"checks": ["ci / passed"], "release_app": 1}}
+    gatherer = Gatherer(SimpleNamespace(github=protected["github"]), grading.load())
+    return gatherer.protection("o/r", {"protect": True, "sources": []}, config, Fact("", ()),
+                               Fact(protected["visibility"], ())).value
+
+
+@then("its protection has no differences")
+def no_differences(protection):
+    assert protection["differences"] == []
+
+
+@then(parsers.parse('its protection differs by "{difference}"'))
+def differs_by(protection, difference):
+    assert difference in protection["differences"]
+
+
+@given('open issues labelled "Bug", "docs" and nothing', target_fixture="tracker")
+def labelled_issues(tmp_path):
+    return _replayed(tmp_path, {"issues?state=open&per_page=100&page=1": [
+        {"labels": [{"name": "Bug"}]}, {"labels": [{"name": "docs"}]}, {"labels": []}]})
+
+
+@when("the github connector counts the issues labelled bug or security", target_fixture="counted")
+def count_labelled(tracker):
+    return tracker.open_issues("o/r", ["bug", "security"]).value
+
+
+@then("it counts 1")
+def counts_one(counted):
+    assert counted == 1
+
+
+@when("I read the names of the rules' profiles", target_fixture="names")
+def profile_names():
+    return set(grading.load()["profiles"])
+
+
+@then("they are the profiles state.json accepts")
+def same_profiles(names):
+    assert names == set(PROFILES)
