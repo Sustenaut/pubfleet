@@ -35,8 +35,8 @@ its report is of another one, what was approved is no longer what main holds. A 
 isn't released holds back every one that needs it, unless it turned out to have `nothing` to release. One
 that isn't on the list holds back nobody: the versions the locks name are released already. The output then has two
 more lists, of {"repository", "package", "why"}: `out`, the waiting packages that can't go in this wave any
-more, each with the `outcome` the list gives it from then on, and `held`, those that wait for another. With no
-package in `packages`, the wave is over.
+more, each with the `outcome` the list gives it from then on, and `held`, those that wait for another, or that
+no report came for. With no package in `packages`, the wave is over.
 
 `--scope PACKAGE` says which repository a wave of that package has to look at, as a JSON array: the one
 that releases it. Nothing else decides whether it can go, so the workflow runs `pubrel ready` in no
@@ -156,10 +156,14 @@ def next_tier(g: Graph, wave: dict[str, dict[str, str]], reports: dict[str, tupl
     this wave any more, and why the rest are held back. A report is its row, or None and why not, and the commit it is of."""
     able: dict[str, dict[str, str]] = {}
     out: dict[str, dict[str, str]] = {}
+    held: dict[str, dict[str, str]] = {}
     for repository, one in wave.items():
         if one["outcome"] != "waiting":
             continue
-        row, why, sha = reports.get(repository, (None, "no report of it", one["sha"]))
+        if repository not in reports:  # its job was lost, not the package: the next tier asks again
+            held[repository] = {"why": "no report of it came"}
+            continue
+        row, why, sha = reports[repository]
         if SHA.fullmatch(sha) and sha != one["sha"]:
             out[repository] = {"outcome": "moved",
                                "why": f"main moved from {one['sha'][:12]}, which was approved, to {sha[:12]}"}
@@ -172,13 +176,12 @@ def next_tier(g: Graph, wave: dict[str, dict[str, str]], reports: dict[str, tupl
     outcomes = {r: out[r]["outcome"] if r in out else one["outcome"] for r, one in wave.items()}
     unreleased = {r for r, outcome in outcomes.items() if outcome not in ("released", "nothing")}
     tier: list[dict[str, str]] = []
-    held: dict[str, dict[str, str]] = {}
     for repository in sorted(able):
         under = below(g, repository)
         if any(repository in below(g, other) for other in under & able.keys() if other != repository):
             held[repository] = {"why": "in a cycle with another package of the wave"}
         elif first := sorted(under & unreleased - {repository}):
-            held[repository] = {"why": "needs " + ", ".join(r if r in able else f"{r} ({outcomes[r]})" for r in first)}
+            held[repository] = {"why": "needs " + ", ".join(r if outcomes[r] == "waiting" else f"{r} ({outcomes[r]})" for r in first)}
         else:
             tier.append(able[repository])
     for row in tier[MAX_ROWS:]:

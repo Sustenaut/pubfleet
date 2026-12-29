@@ -197,13 +197,13 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
       Then the tier is "middle"
       And out of the wave is "base nothing: nothing to release"
 
-    Scenario: One that no report came for is out, and holds back what needs it
+    Scenario: One that no report came for waits for the next tier, and holds back what needs it
       Given the approved wave is base waiting, middle waiting
       And no report came for "example-org/base"
       When I find the next tier
       Then the tier is ""
-      And out of the wave is "base left-out: no report of it"
-      And held back is "middle: needs example-org/base (left-out)"
+      And out of the wave is ""
+      And held back is "base: no report of it came; middle: needs example-org/base"
 
     Scenario: One whose report names no commit is out, and not as moved
       Given the approved wave is base waiting
