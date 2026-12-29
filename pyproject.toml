@@ -22,7 +22,7 @@ dependencies = ["pubrules>=0.78.0", "pubint>=0.29.1"]
 [project.optional-dependencies]
 # What `pubfleet third-party --read` opens archives with; third-party.yml takes it from
 # tests/requirements.lock.
-third-party = ["pubdep[external]>=0.2.2"]
+third-party = ["pubdep[external,source]>=0.4.0"]
 
 [project.urls]
 Repository = "https://github.com/Sustenaut/pubfleet"
