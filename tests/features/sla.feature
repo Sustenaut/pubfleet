@@ -6,7 +6,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
   budget against Cloud Monitoring's free tiers, and gives the whole to the two
   repositories it names: monitoring (whose collector reads --derive; it gets no variable) and observability. The
   sound block names shared-infra and watch (observability's stand-in), and has a tight tier
-  (30 s deadline, 60 s heartbeat, 2 misses, uptime in 10 minutes), an idle one (8 h,
+  (30 s deadline, 60 s heartbeat, 2 misses, back in 20 minutes), an idle one (8 h,
   1 h, 3 misses) and an on-demand one (no heartbeat); service one has a tight app, an
   idle job and a tight address, and two an on-demand plan.
 
@@ -22,12 +22,12 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     Then the result is "[]"
 
   Scenario: A tier may be any name, and a service no sender
-    Given the SLA block '{"version": 2, "tiers": {"gold-2": {"deadline_seconds": 5, "uptime_minutes": 2}}, "services": {"site": {"senders": {}, "uptime": "gold-2"}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}'
+    Given the SLA block '{"version": 3, "tiers": {"gold-2": {"deadline_seconds": 5, "recovery_minutes": 4}}, "services": {"site": {"senders": {}, "uptime": "gold-2"}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}'
     When pubfleet checks the SLA block
     Then the result is "[]"
 
   Scenario: A block with no services yet is sound
-    Given the SLA block '{"version": 2, "tiers": {"t": {"deadline_seconds": 30}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}'
+    Given the SLA block '{"version": 3, "tiers": {"t": {"deadline_seconds": 30}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}'
     When pubfleet checks the SLA block
     Then the result is "[]"
 
@@ -39,16 +39,16 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     Examples:
       | fault             | block                                                              | problem                                         |
       | not an object     | ["tight"]                                                          | it must be an object                            |
-      | no version        | {"tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 2, not null |
-      | another version   | {"version": 1, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 2, not 1 |
-      | a boolean version | {"version": true, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 2, not true |
-      | no tiers          | {"version": 2, "services": {}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | "tiers" must define at least one tier |
-      | services a list   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "services": [], "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | "services" must be an object |
-      | another setting   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}, "other": 1} | other is not a setting; it takes version, tiers, services and repositories |
-      | no repositories   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}} | "repositories" must be an object naming the monitoring, observability repositories |
-      | no monitoring     | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"observability": "observability"}} | "repositories" must name the monitoring repository, as the state lists it, not null |
-      | an owner's name   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "o/shared-infra", "observability": "observability"}} | "repositories" must name the monitoring repository, as the state lists it, not "o/shared-infra" |
-      | another role      | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "m", "observability": "o", "logs": "l"}} | "repositories": logs is not one; it takes monitoring, observability |
+      | no version        | {"tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 3, not null |
+      | another version   | {"version": 2, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 3, not 2 |
+      | a boolean version | {"version": true, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | its version must be 3, not true |
+      | no tiers          | {"version": 3, "services": {}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | "tiers" must define at least one tier |
+      | services a list   | {"version": 3, "tiers": {"t": {"deadline_seconds": 1}}, "services": [], "repositories": {"monitoring": "shared-infra", "observability": "observability"}} | "services" must be an object |
+      | another setting   | {"version": 3, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}, "other": 1} | other is not a setting; it takes version, tiers, services and repositories |
+      | no repositories   | {"version": 3, "tiers": {"t": {"deadline_seconds": 1}}} | "repositories" must be an object naming the monitoring, observability repositories |
+      | no monitoring     | {"version": 3, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"observability": "observability"}} | "repositories" must name the monitoring repository, as the state lists it, not null |
+      | an owner's name   | {"version": 3, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "o/shared-infra", "observability": "observability"}} | "repositories" must name the monitoring repository, as the state lists it, not "o/shared-infra" |
+      | another role      | {"version": 3, "tiers": {"t": {"deadline_seconds": 1}}, "repositories": {"monitoring": "m", "observability": "o", "logs": "l"}} | "repositories": logs is not one; it takes monitoring, observability |
 
   Scenario Outline: A tier of the wrong shape: <fault>
     Given a sound SLA block
@@ -60,10 +60,10 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       | fault                   | name  | tier                                                       | problem                                                   |
       | a name in capitals      | Tight | {"deadline_seconds": 30}                                   | "Tight" is not a tier's name                              |
       | not an object           | t     | 30                                                         | the tier t must be an object                              |
-      | no deadline, no beat    | t     | {"uptime_minutes": 10}                                     | the tier t needs deadline_seconds, or heartbeat_seconds for a heartbeat-only tier |
+      | no deadline, no beat    | t     | {"recovery_minutes": 20}                                     | the tier t needs deadline_seconds, or heartbeat_seconds for a heartbeat-only tier |
       | a deadline of 0         | t     | {"deadline_seconds": 0}                                    | the tier t's deadline_seconds must be a number above 0, not 0 |
       | a heartbeat as a string | t     | {"deadline_seconds": 30, "heartbeat_seconds": "60"}        | the tier t's heartbeat_seconds must be a number above 0, not "60" |
-      | uptime as a boolean     | t     | {"deadline_seconds": 30, "uptime_minutes": true}           | the tier t's uptime_minutes must be a number above 0, not true |
+      | uptime as a boolean     | t     | {"deadline_seconds": 30, "recovery_minutes": true}           | the tier t's recovery_minutes must be a number above 0, not true |
       | one miss                | t     | {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 1} | misses must be a whole number, at least 2: one miss is a blip |
       | misses not whole        | t     | {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 2.5} | misses must be a whole number, at least 2             |
       | misses, no heartbeat    | t     | {"deadline_seconds": 30, "misses": 2}                      | the tier t has misses but no heartbeat_seconds to miss    |
@@ -83,7 +83,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       | a sender's name in capitals  | s     | {"senders": {"App": "tight"}}                                  | "App" is not a sender's name                                     |
       | a sender's tier not defined  | s     | {"senders": {"app": "gold"}}                                   | the service s's sender app has the tier "gold", which the tiers don't define |
       | an uptime tier not defined   | s     | {"senders": {}, "uptime": "gold"}                              | the service s's uptime is the tier "gold", which the tiers don't define |
-      | an uptime tier with no check | s     | {"senders": {}, "uptime": "idle"}                              | the service s's uptime is the tier idle, which has no uptime_minutes |
+      | an uptime tier with no check | s     | {"senders": {}, "uptime": "idle"}                              | the service s's uptime is the tier idle, which has no recovery_minutes |
       | an address with no uptime    | s     | {"senders": {}, "address": "https://s.example.eu"}             | the service s has an address but no uptime tier to check it by   |
       | an address over http         | s     | {"senders": {}, "uptime": "tight", "address": "http://s.example.eu"} | the service s's address must be an https URL                 |
       | another setting              | s     | {"senders": {}, "replicas": 2}                                 | the service s: replicas is not a setting                         |
@@ -92,13 +92,32 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       | a kind not known             | s     | {"senders": {}, "kind": "printer"}                             | the service s's kind must be one of node, not "printer"          |
       | nodes with an uptime check   | s     | {"senders": {}, "kind": "node", "uptime": "tight", "address": "https://s.example.eu"} | the service s is a project's nodes, which the node probe checks: it takes no uptime or address |
 
-  Scenario: A version 1 block is read as version 2, giving the whole to shared-infra and observability
+  Scenario: A version 1 block is read as version 3, giving the whole to shared-infra and observability
     Given the SLA block '{"version": 1, "tiers": {"t": {"deadline_seconds": 30}}}'
     When pubfleet reads it
     Then the result is:
       """
-      {"version": 2, "tiers": {"t": {"deadline_seconds": 30}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}
+      {"version": 3, "tiers": {"t": {"deadline_seconds": 30}}, "repositories": {"monitoring": "shared-infra", "observability": "observability"}}
       """
+
+  Scenario: A version 2 block's time to notice is half of version 3's time to be back
+    Given the SLA block '{"version": 2, "tiers": {"t": {"deadline_seconds": 30, "uptime_minutes": 10}, "u": {"deadline_seconds": 5}}, "repositories": {"monitoring": "m", "observability": "o"}}'
+    When pubfleet reads it
+    Then the result is:
+      """
+      {"version": 3, "tiers": {"t": {"deadline_seconds": 30, "recovery_minutes": 20}, "u": {"deadline_seconds": 5}}, "repositories": {"monitoring": "m", "observability": "o"}}
+      """
+
+  Scenario Outline: A version 2 block that is wrong is still refused in words: <fault>
+    Given the SLA block '{"version": 2, "tiers": <tiers>, "repositories": {"monitoring": "m", "observability": "o"}}'
+    When pubfleet reads its numbers
+    Then it is refused, saying "<problem>"
+
+    Examples:
+      | fault             | tiers                                               | problem                                               |
+      | no number         | {"t": {"deadline_seconds": 1, "uptime_minutes": "10"}} | the tier t's recovery_minutes must be a number above 0 |
+      | a tier no object  | {"t": 30}                                           | the tier t must be an object                          |
+      | tiers no object   | []                                                  | "tiers" must define at least one tier                 |
 
   Scenario: The variables go to the repositories the block names
     Given a sound SLA block
@@ -132,9 +151,9 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
 
     Examples:
       | block                                | message                           |
-      | {"version": 0, "tiers": {}}          | its version must be one of 1, 2, not 0 |
-      | {"version": 3, "tiers": {}}          | its version must be one of 1, 2, not 3 |
-      | {"version": "1", "tiers": {}}        | its version must be one of 1, 2, not "1" |
+      | {"version": 0, "tiers": {}}          | its version must be one of 1, 2, 3, not 0 |
+      | {"version": 4, "tiers": {}}          | its version must be one of 1, 2, 3, not 4 |
+      | {"version": "1", "tiers": {}}        | its version must be one of 1, 2, 3, not "1" |
       | ["tight"]                            | it must be an object              |
 
   # --- What it derives ---------------------------------------------------------------
@@ -190,25 +209,25 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
        "consecutive": 2, "project": "customer"}
       """
 
-  Scenario Outline: The period is the longest Cloud Monitoring runs at that is at most half the tier's minutes
+  Scenario Outline: The period is the longest Cloud Monitoring runs at that is at most half the time to notice
     Given a sound SLA block
-    And its tier 'tight' is '{"deadline_seconds": 30, "uptime_minutes": <minutes>}'
+    And its tier 'tight' is '{"deadline_seconds": 30, "recovery_minutes": <minutes>}'
     When pubfleet reads its numbers
     Then the result's "uptime.0.period_seconds" is "<period>"
 
     Examples:
       | minutes | period |
-      | 2       | 60     |
-      | 9       | 60     |
-      | 10      | 300    |
-      | 25      | 600    |
-      | 60      | 900    |
+      | 4       | 60     |
+      | 18      | 60     |
+      | 20      | 300    |
+      | 50      | 600    |
+      | 120     | 900    |
 
   Scenario: A tier asking for an address to be found sooner than a check can run is refused
     Given a sound SLA block
-    And its tier 'tight' is '{"deadline_seconds": 30, "uptime_minutes": 1.5}'
+    And its tier 'tight' is '{"deadline_seconds": 30, "recovery_minutes": 3}'
     When pubfleet reads its numbers
-    Then it is refused, saying "one's uptime tier tight asks for 1.5 minutes, and the shortest check period, 1 minute, is more than half that"
+    Then it is refused, saying "one's uptime tier tight leaves 1.5 minutes to notice, and the shortest check period, 1 minute, is more than half that"
 
   Scenario Outline: An absence Cloud Monitoring can't wait for is refused: <case>
     Given a sound SLA block
@@ -230,7 +249,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
        "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}},
                  "OBSERVABILITY_SERVICES": {
                    "one": {"repository": "o/one", "project": "one", "kind": "service",
-                           "uptime": {"tier": "tight", "seconds": 600, "address": "https://one.example.eu/healthz"},
+                           "uptime": {"tier": "tight", "seconds": 600, "recovery_seconds": 1200, "address": "https://one.example.eu/healthz"},
                            "senders": {"app": {"tier": "tight", "seconds": 300}, "job": {"tier": "idle", "seconds": 10980}}},
                    "two": {"repository": "o/two", "project": "two", "kind": "service", "uptime": null,
                            "senders": {"plan": {"tier": "on-demand", "seconds": null}}}}}}
@@ -247,7 +266,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     And its service 'customer-share' is '{"senders": {}, "uptime": "tight", "project": "customer", "address": "https://share.example.org/ok"}'
     And the state file holds it, without the repository "customer-share"
     When pubfleet derives the state's variables
-    Then the result's "watch.OBSERVABILITY_SERVICES.customer-share" is "{'repository': None, 'project': 'customer', 'kind': 'service', 'uptime': {'tier': 'tight', 'seconds': 600, 'address': 'https://share.example.org/ok'}, 'senders': {}}"
+    Then the result's "watch.OBSERVABILITY_SERVICES.customer-share" is "{'repository': None, 'project': 'customer', 'kind': 'service', 'uptime': {'tier': 'tight', 'seconds': 600, 'recovery_seconds': 1200, 'address': 'https://share.example.org/ok'}, 'senders': {}}"
 
   Scenario: ...and that an address only a deploy's host says is not known
     Given a sound SLA block
@@ -308,7 +327,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
 
   Scenario: Uptime checks past a million runs a month are refused
     Given a sound SLA block
-    And its tier 'tight' is '{"deadline_seconds": 30, "uptime_minutes": 2}'
+    And its tier 'tight' is '{"deadline_seconds": 30, "recovery_minutes": 4}'
     And its 7 services 'site' each have their address checked by 'tight'
     And the state file holds it
     When I run "pubfleet sla --budget"
@@ -317,7 +336,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
 
   Scenario: Heartbeats past 150 MiB a month are refused
     Given a sound SLA block
-    And its tier 'tight' is '{"deadline_seconds": 30, "heartbeat_seconds": 1, "uptime_minutes": 10}'
+    And its tier 'tight' is '{"deadline_seconds": 30, "heartbeat_seconds": 1, "recovery_minutes": 20}'
     And the state file holds it
     When I run "pubfleet sla --budget --replicas one/app=8"
     Then the exit code is 1
@@ -389,7 +408,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
        "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}},
                  "OBSERVABILITY_SERVICES": {
                    "one": {"repository": "o/one", "project": "one", "kind": "service",
-                           "uptime": {"tier": "tight", "seconds": 600, "address": "https://one.example.eu/healthz"},
+                           "uptime": {"tier": "tight", "seconds": 600, "recovery_seconds": 1200, "address": "https://one.example.eu/healthz"},
                            "senders": {"app": {"tier": "tight", "seconds": 300}, "job": {"tier": "idle", "seconds": 10980}}},
                    "two": {"repository": "o/two", "project": "two", "kind": "service", "uptime": null,
                            "senders": {"plan": {"tier": "on-demand", "seconds": null}}},
@@ -411,7 +430,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
        "watch": {"OBSERVABILITY_SENDERS": {"one": {"app": "on-demand", "job": "on-demand"}, "two": {"plan": "on-demand"}},
                  "OBSERVABILITY_SERVICES": {
                    "one": {"repository": "o/one", "project": "one", "kind": "service",
-                           "uptime": {"tier": "tight", "seconds": 600, "address": "https://one.example.eu/healthz"},
+                           "uptime": {"tier": "tight", "seconds": 600, "recovery_seconds": 1200, "address": "https://one.example.eu/healthz"},
                            "senders": {"app": {"tier": "tight", "seconds": 300}, "job": {"tier": "idle", "seconds": 10980}}},
                    "two": {"repository": "o/two", "project": "two", "kind": "service", "uptime": null,
                            "senders": {"plan": {"tier": "on-demand", "seconds": null}, "probe": {"tier": "beat", "seconds": 780}}}}}}
@@ -435,7 +454,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
 
   Scenario: The state check refuses a block past a free tier
     Given a sound SLA block
-    And its tier 'tight' is '{"deadline_seconds": 30, "heartbeat_seconds": 1, "uptime_minutes": 10}'
+    And its tier 'tight' is '{"deadline_seconds": 30, "heartbeat_seconds": 1, "recovery_minutes": 20}'
     And its service 'two' is '{"senders": {"a": "tight", "b": "tight", "c": "tight", "d": "tight", "e": "tight", "f": "tight", "g": "tight"}}'
     And the state file holds it
     When pubfleet checks the state's shape

@@ -309,29 +309,33 @@ moves into pubforge with the rest of an owner's GitHub state.
 ### The SLA block of a state file
 
 A state file may hold an `SLA` block: how soon each service's calls must reach the call
-log, and how soon its silence or its address not answering is found. Its tiers are org
+log, how soon its silence is found, and how soon it is expected back when its address
+stops answering. Its tiers are org
 configuration, named by the owner and defined once; each service of the state names the
 tier of each of its senders and of its address. pubfleet owns the block and is its one
 schema (`pubfleet.sla`):
 
 ```json
-"SLA": {"version": 1,
-        "tiers": {"tight": {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 2, "uptime_minutes": 10},
+"SLA": {"version": 3,
+        "tiers": {"tight": {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 2, "recovery_minutes": 20},
                   "idle": {"deadline_seconds": 28800, "heartbeat_seconds": 3600, "misses": 3},
                   "on-demand": {"deadline_seconds": 120}},
         "services": {"release-controlplane": {"senders": {"app": "tight"}, "uptime": "tight"},
                      "business-plan": {"senders": {"plan": "on-demand"}, "uptime": "tight",
-                                       "address": "https://plan.example.eu/healthz"}}}
+                                       "address": "https://plan.example.eu/healthz"}},
+        "repositories": {"monitoring": "monitoring", "observability": "observability"}}
 ```
 
 A tier has `deadline_seconds`, and maybe `heartbeat_seconds` (how often a quiet sender
 says it is alive; a tier without one has no heartbeat and no alarm for silence), `misses`
 (heartbeats missed in a row before the alarm, at least 2, 2 when left out) and
-`uptime_minutes` (how soon an address not answering is found). A tier with
+`recovery_minutes` (how soon a service whose address stops answering is expected back:
+half of it to notice, which sets how often the address is checked, and half to restore it,
+which its deploys and the person who starts them have to fit in). A tier with
 `heartbeat_seconds` and no `deadline_seconds` is heartbeat-only, for a sender that writes
 no call log (observability's node probe, for itself): its senders get the absence alarm
 and nothing else, no variables and no OBSERVABILITY_SENDERS entry. A service's `uptime`
-names a tier with `uptime_minutes`; its `address` is the https URL checked, else
+names a tier with `recovery_minutes`; its `address` is the https URL checked, else
 https:// and its deploy's host. Its `project` (its own name when left out) labels its
 uptime check's alert, which a bill can later be drawn from. A service that names a project
 other than its own name, such as a customer's site, need not be a repository of the
@@ -358,12 +362,14 @@ Version 2 also names its `repositories` by role: `observability`, which is given
 `OBSERVABILITY_SENDERS` and `OBSERVABILITY_SERVICES`, and `monitoring`, the repository whose collector reads
 `pubfleet sla --derive` into its selection files and which is given no variable.
 Version 1's transformer names `shared-infra` and `observability`, where they were.
+Version 3 has `recovery_minutes` where version 2 had `uptime_minutes`, the time to notice
+alone; its transformer doubles it, so the checks stay as they were.
 
 From it pubfleet derives:
 
 - each sender's absence alert: `misses` × `heartbeat_seconds` and a margin of 180 s;
 - each address's uptime check: every 1, 5, 10 or 15 minutes, the longest at most half
-  the tier's `uptime_minutes`, from three regions, alarming once two of them fail two
+  the time to notice, half the tier's `recovery_minutes`, from three regions, alarming once two of them fail two
   runs in a row;
 - the GitHub variables: each service's `CALL_LOG_DEADLINE_SECONDS`, the tightest of its
   senders', its `CALL_LOG_METRIC_SECONDS`, the tightest `heartbeat_seconds` of its senders
@@ -373,7 +379,8 @@ From it pubfleet derives:
   log's files, expects none, and a sender with a deadline may write a file only when it
   has calls; and observability's `OBSERVABILITY_SERVICES`, every service of the block with its
   `repository` (null for one that is none of the state's), `project`, `kind`, its `uptime`
-  (`tier`, `address`, and the `seconds` within which it is found down) and its `senders`
+  (`tier`, `address`, `recovery_seconds`, within which it is expected back, and the
+  `seconds` within which it is found down) and its `senders`
   (each its `tier`, and the `seconds` after which its silence is found), so a page can say
   which service a signal is about. The monitoring repository is given no variable: its collector splits
   `--derive`'s output into its selection files, which its Terraform reads. A tier's

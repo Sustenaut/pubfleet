@@ -16,10 +16,10 @@ scenarios("sla.feature")
 
 # The block the scenarios start from, which each changes a part of.
 SOUND = {
-    "version": 2,
+    "version": 3,
     "repositories": {"monitoring": "shared-infra", "observability": "watch"},
     "tiers": {
-        "tight": {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 2, "uptime_minutes": 10},
+        "tight": {"deadline_seconds": 30, "heartbeat_seconds": 60, "misses": 2, "recovery_minutes": 20},
         "idle": {"deadline_seconds": 28800, "heartbeat_seconds": 3600, "misses": 3},
         "on-demand": {"deadline_seconds": 120},
     },
