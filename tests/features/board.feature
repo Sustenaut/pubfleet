@@ -274,6 +274,46 @@ Feature: The board grades every listed repository A to E
     When I grade them
     Then Delivery lists the notch "2 open issues labelled bug or security"
 
+  Scenario: A service by its profile is not asked for pubrel, whatever pubrules.json says
+    Given the facts of a service with nothing wrong
+    And pubrules.json doesn't say it is a service
+    And its profile is "service"
+    When I grade them
+    Then Delivery is "A"
+
+  Scenario: A service by its profile that has a release.json is asked for pubrel
+    Given the facts of a service with nothing wrong
+    And it has a release.json and no pubrel pin
+    And its profile is "service"
+    When I grade them
+    Then Delivery lists the notch "Not integrated with pubrel"
+
+  Scenario: A build tool's lint, tests and Sonar quality take no letter
+    Given the facts of a package with nothing wrong
+    And Sonar rates reliability "C", maintainability "C" and security "A"
+    And main's last CI run has the failed jobs "ci / lint, ci / test"
+    And its profile is "tool"
+    When I grade them
+    Then Quality is "A"
+    And Quality lists the note "Upkeep: SonarQube Cloud: reliability C, maintainability C"
+
+  Scenario: A profile the rules don't have is graded on every open issue
+    Given the facts of a package with nothing wrong
+    And it has 3 open issues
+    And its profile is "nothing-known"
+    When I grade them
+    Then Delivery lists the notch "3 open issues"
+
+  Scenario: A data repository says Sonar is not read for it
+    Given the facts of a package with nothing wrong
+    And its profile is "data"
+    When I grade them
+    Then Quality lists the note "SonarQube Cloud is not read for this profile"
+
+  Scenario: state.json accepts exactly the profiles the rules have
+    When I read the names of the rules' profiles
+    Then they are the profiles state.json accepts
+
   Scenario: A private repository with no merge queue is not marked down for it
     Given a private repository whose ruleset has no merge queue, as pubrules protect leaves it
     When the board reads its protection

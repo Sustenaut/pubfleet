@@ -10,7 +10,6 @@ import copy
 import json
 import re
 from datetime import datetime
-from pathlib import Path
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -28,6 +27,7 @@ from pubfleet.board.connectors.live import Live
 from pubfleet.board.connectors.repos import Repos
 from pubfleet.board.connectors.scorecard import Scorecard
 from pubfleet.board.connectors.sonarcloud import SonarCloud
+from pubfleet.state import PROFILES
 
 scenarios("board.feature")
 
@@ -71,6 +71,16 @@ def sonar_rates(case, r, m, s):
 @given(parsers.parse('its profile is "{name}"'))
 def profiled(case, name):
     _set(case, "profile", name)
+
+
+@given("pubrules.json doesn't say it is a service")
+def not_declared_service(case):
+    _set(case, "kind", "package")
+
+
+@given("it has a release.json and no pubrel pin")
+def release_without_pin(case):
+    _set(case, "integration", {"pubrules": True, "pubrel": False, "release_json": True})
 
 
 @given("SonarQube Cloud has no analysis of it")
@@ -567,3 +577,13 @@ def count_labelled(tracker):
 @then("it counts 1")
 def counts_one(counted):
     assert counted == 1
+
+
+@when("I read the names of the rules' profiles", target_fixture="names")
+def profile_names():
+    return set(grading.load()["profiles"])
+
+
+@then("they are the profiles state.json accepts")
+def same_profiles(names):
+    assert names == set(PROFILES)

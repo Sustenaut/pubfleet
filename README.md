@@ -101,7 +101,8 @@ applied by `rules.py`; `--rules FILE` reads others, such as a client's.
 A repository can be graded on what its users depend on: give it a `profile` in
 state.json (`package`, `service`, `data` or `tool`; the repos file's
 `profiles`). Its profile says whether Sonar, each kind of tool and each
-delivery notch count; the other delivery gaps are listed as upkeep and take no
+delivery notch count, and whether Quality takes a letter at all (not for
+`tool`); the other gaps are listed as upkeep or notes and take no
 letter, and only open issues labelled `bug` or `security` count. Without a
 profile a repository is graded on everything below.
 

@@ -25,6 +25,7 @@ from .connectors.live import Live
 from .connectors.repos import Repos
 from .connectors.scorecard import Scorecard
 from .connectors.sonarcloud import SonarCloud
+from .rules import kind_of
 
 # Any pubrules reusable workflow, the generated job-*.yml included, by
 # commit or by tag, under any owner.
@@ -95,12 +96,12 @@ class Gatherer:
                 config_note = f"pubrules.json is not JSON ({e})"
         if not isinstance(config, dict):
             config = None
-        kind = "service" if config and config.get("kind") == "service" else "package"
-        facts["kind"] = Fact(kind, raw.sources, config_note)
         profile = item.get("profile")
+        declared_kind = "service" if config and config.get("kind") == "service" else "package"
+        kind = kind_of(profile, declared_kind, self.rules)
+        facts["kind"] = Fact(kind, raw.sources, config_note)
         if profile:
             facts["profile"] = Fact(profile, tuple(item["sources"]))
-        served = profile == "service" or (profile != "package" and kind == "service")
 
         release_json = gh.release_json(repo)
         lock = gh.requirements_lock(repo)
@@ -113,9 +114,10 @@ class Gatherer:
         live, live_note = self.live_block(config)
         facts["live"] = Fact(live, raw.sources, live_note)
         workflows = set(names.value or [])
-        facts["released"] = self.released(repo, "service" if served else kind, live, workflows, names)
+        facts["released"] = self.released(repo, kind, live, workflows, names)
         labels = next((d.get("labels") for d in self.rules.get("delivery", []) if d["notch"] == "issues"), None)
-        facts["issues"] = gh.open_issues(repo, labels if profile else None)
+        facts["issues"] = gh.open_issues(
+            repo, labels if profile in (self.rules.get("profiles") or {}) else None)
         facts["dependabot_alerts"] = gh.dependabot_alerts(repo)
         facts["code_scanning_alerts"] = gh.code_scanning_alerts(repo)
         facts["secret_scanning_alerts"] = gh.secret_scanning_alerts(repo)
@@ -123,7 +125,7 @@ class Gatherer:
                                           about.note)
         facts["ci"] = self.ci(repo, branch)
         facts["nightly"] = self.nightly(repo, item, workflows, names)
-        if served:
+        if kind == "service":
             facts["health"] = (self.c.live.health(live["health"]) if live.get("health")
                                else Fact(None, (), "no health URL declared"))
             facts["live_test"] = self.last_run(
@@ -154,6 +156,7 @@ class Gatherer:
             "pubrules": bool(pinned["pubrules"]) and (config is not None or pinned["pubrules"] == "self"),
             "pubrel": bool(pinned["pubrel"]) and (release_json.value is not None
                                                   or pinned["pubrel"] == "self"),
+            "release_json": release_json.value is not None,
         }
         read = merged(raw, lock, names, *texts, value=None)
         return (Fact(pinned, read.sources),
