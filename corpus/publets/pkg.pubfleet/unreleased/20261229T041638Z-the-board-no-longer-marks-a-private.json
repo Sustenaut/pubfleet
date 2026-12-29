@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "The board no longer marks a private repository down for having no merge queue, which GitHub offers it none of"
-}
