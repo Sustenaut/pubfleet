@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.17.1 is released as v0.17.1 from commit 375c6d5bd6410d96d7e94b5dc07af0999d0c08fd.",
+      "content": "pubfleet 0.17.2 is released as v0.17.2 from commit b811ef059b5c07e6f93e23e359b4baba31b46b69.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.17.1",
+            "0.17.2",
             "pubfleet --version",
-            "pubfleet 0.17.1",
-            "v0.17.1",
-            "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
+            "pubfleet 0.17.2",
+            "v0.17.2",
+            "b811ef059b5c07e6f93e23e359b4baba31b46b69"
           ]
         ]
       },
-      "scope": "the published release v0.17.1 of pubfleet",
+      "scope": "the published release v0.17.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
+          "revision": "b811ef059b5c07e6f93e23e359b4baba31b46b69"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.17.1 was released on 2026-12-29 from commit 375c6d5bd6410d96d7e94b5dc07af0999d0c08fd with these changes.",
+      "content": "pubfleet 0.17.2 was released on 2026-12-29 from commit b811ef059b5c07e6f93e23e359b4baba31b46b69 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,28 +58,24 @@
         "rows": [
           [
             "added",
-            "A repository can be given a profile in state.json (package, service, data or tool), and the board grades it on what that profile's users depend on; other gaps are listed as upkeep and take no letter"
-          ],
-          [
-            "fixed",
-            "The board no longer marks a private repository down for having no merge queue, which GitHub offers it none of"
+            "The report on third-party updates says where each release comes from (rebuilt by OSS Rebuild, in the project's public source, or unexplained), and what the version it replaces could show of that and this one can't. The extra `third-party` needs `pubdep[source]` too"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.17.1 of pubfleet",
+      "scope": "the published release v0.17.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
+          "revision": "b811ef059b5c07e6f93e23e359b4baba31b46b69"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.17.1 passed these security checks before release on 2026-12-29.",
+      "content": "pubfleet 0.17.2 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -111,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52462608737"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52498436619"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "381adf372168710c634e63b2bacab270b3e1cd45792038b17605784546e78dfa"
+            "6b8cc752976c86f8e4231738d98ae1fe926057c77608937be28c5b33160875eb"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
+            "b811ef059b5c07e6f93e23e359b4baba31b46b69"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
+            "b811ef059b5c07e6f93e23e359b4baba31b46b69"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.17.1 of pubfleet",
+      "scope": "the published release v0.17.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
+          "revision": "b811ef059b5c07e6f93e23e359b4baba31b46b69"
         }
       ]
     }

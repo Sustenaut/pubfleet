@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "The report on third-party updates says where each release comes from (rebuilt by OSS Rebuild, in the project's public source, or unexplained), and what the version it replaces could show of that and this one can't. The extra `third-party` needs `pubdep[source]` too"
-}
