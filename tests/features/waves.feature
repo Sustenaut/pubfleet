@@ -88,9 +88,9 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     And stderr mentions "pubfleet waves: no wave: <why>"
 
     Examples:
-      | package | why                                                              |
-      | apart   | apart is not due: not ready: audit/apart-0.9.0.md is missing     |
-      | nothing | nothing is not due: no repository here reports it                |
+      | package | why                                                          |
+      | apart   | apart is not due: not ready: audit/apart-0.9.0.md is missing |
+      | nothing | nothing is not due: no repository here reports it            |
 
   Scenario Outline: A report that plans nothing to release is not due
     Given "example-org/base" reports <report>
@@ -100,13 +100,13 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     And stderr mentions "not due: example-org/base: <why>"
 
     Examples:
-      | report                                  | why                                            |
-      | no report                               | `pubrel ready` printed no report               |
-      | no package                              | no package (release.json names none)           |
-      | no commit                               | no commit                                      |
-      | ready, with no plan SHA-256             | `pubrel ready` gave no plan SHA-256 or version |
-      | not ready, with no reason               | not ready                                      |
-      | ready, of another commit                | the report is of another commit                |
+      | report                      | why                                            |
+      | no report                   | `pubrel ready` printed no report               |
+      | no package                  | no package (release.json names none)           |
+      | no commit                   | no commit                                      |
+      | ready, with no plan SHA-256 | `pubrel ready` gave no plan SHA-256 or version |
+      | not ready, with no reason   | not ready                                      |
+      | ready, of another commit    | the report is of another commit                |
 
   Scenario: A file that is no report fails, and the rest still plan
     Given "example-org/base" is due to release 0.2.0
@@ -138,6 +138,128 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     When I find the next wave, printed
     Then it succeeds
     And the printed wave is base 0.2.0
+
+  Rule: The next tier of a wave that was approved as a list
+
+    Background:
+      Given "example-org/base" is due to release 0.2.0
+      And "example-org/middle" is due to release 0.3.0
+      And "example-org/top" is due to release 1.1.0
+      And "example-org/apart" is due to release 0.9.0
+
+    Scenario Outline: Each package is tried once, and one that isn't released holds back what needs it
+      Given the approved wave is <wave>
+      When I find the next tier
+      Then it succeeds
+      And the tier is "<tier>"
+      And out of the wave is "<out>"
+      And held back is "<held>"
+
+      Examples:
+        | wave                                                       | tier        | out | held                                                                                              |
+        | base waiting, middle waiting, top waiting, apart waiting   | apart, base |     | middle: needs example-org/base; top: needs example-org/base, example-org/middle                   |
+        | base released, middle waiting, top waiting, apart released | middle      |     | top: needs example-org/middle                                                                     |
+        | base released, middle released, top waiting                | top         |     |                                                                                                   |
+        | base failed, middle waiting, top waiting, apart waiting    | apart       |     | middle: needs example-org/base (failed); top: needs example-org/base (failed), example-org/middle |
+        | base moved, middle waiting                                 |             |     | middle: needs example-org/base (moved)                                                            |
+        | base left-out, middle waiting                              |             |     | middle: needs example-org/base (left-out)                                                         |
+        | base nothing, middle waiting                               | middle      |     |                                                                                                   |
+        | base released, middle released, top released               |             |     |                                                                                                   |
+
+    Scenario: One that became due after the start holds nobody back, and isn't released
+      Given the approved wave is middle waiting, apart released
+      When I find the next tier
+      Then the tier is "middle"
+      And held back is ""
+
+    Scenario: One whose main moved since the start is out, and holds back what needs it
+      Given the approved wave is base waiting, middle waiting, apart waiting
+      And "example-org/base" was approved at another commit
+      When I find the next tier
+      Then it succeeds
+      And the tier is "apart"
+      And out of the wave is "base moved: main moved from 000000000000, which was approved, to 4d4166b37da2"
+      And held back is "middle: needs example-org/base (moved)"
+      And stderr mentions "out of this wave: example-org/base: main moved"
+
+    Scenario: One that turns out not to be ready is out, and holds back what needs it
+      Given the approved wave is base waiting, middle waiting
+      And "example-org/base" is not ready: "audit/base-0.2.0.md is missing"
+      When I find the next tier
+      Then the tier is ""
+      And out of the wave is "base left-out: not ready: audit/base-0.2.0.md is missing"
+      And held back is "middle: needs example-org/base (left-out)"
+
+    Scenario: One that turns out to have nothing to release is out, and holds back nobody
+      Given the approved wave is base waiting, middle waiting
+      And "example-org/base" has nothing to release
+      When I find the next tier
+      Then the tier is "middle"
+      And out of the wave is "base nothing: nothing to release"
+
+    Scenario: One that no report came for is out, and holds back what needs it
+      Given the approved wave is base waiting, middle waiting
+      And no report came for "example-org/base"
+      When I find the next tier
+      Then the tier is ""
+      And out of the wave is "base left-out: no report of it"
+      And held back is "middle: needs example-org/base (left-out)"
+
+    Scenario: One whose report names no commit is out, and not as moved
+      Given the approved wave is base waiting
+      And "example-org/base" reports no commit
+      When I find the next tier
+      Then the tier is ""
+      And out of the wave is "base left-out: no commit"
+
+    Scenario: One that releases another package than was approved is out
+      Given the approved wave is base waiting
+      And "example-org/base" was approved as the package "basis"
+      When I find the next tier
+      Then the tier is ""
+      And out of the wave is "basis left-out: it releases base, and basis was approved"
+
+    Scenario: Two that need each other are held back
+      Given the repository "example-org/base" is the package "base", which needs "apart"
+      And the repository "example-org/apart" is the package "apart", which needs "base"
+      And the approved wave is base waiting, apart waiting
+      When I find the next tier
+      Then the tier is ""
+      And held back is "apart: in a cycle with another package of the wave; base: in a cycle with another package of the wave"
+
+    Scenario: A tier holds at most 32 packages, and the rest go in the next
+      Given 33 more repositories, each due and needing nothing
+      And the approved wave is those 33
+      When I find the next tier
+      Then the wave holds 32 packages
+      And held back is "extra32: over the tier's 32 packages"
+
+    Scenario Outline: A list that can't be used gives no tier
+      Given the approved wave's file holds <text>
+      When I find the next tier
+      Then it fails
+      And stderr mentions "<why>"
+      And the wave is empty
+
+      Examples:
+        | text                                                                                                       | why                             |
+        | not json                                                                                                   | approved.json can't be read     |
+        | {"packages": []}                                                                                           | approved.json lists no packages |
+        | {"packages": [{"repository": "example-org/base", "package": "base", "sha": "main", "outcome": "waiting"}]} | a package needs repository      |
+
+    Scenario: A list that names a repository twice gives no tier
+      Given the approved wave is base waiting, base released
+      When I find the next tier
+      Then it fails
+      And stderr mentions "approved.json lists example-org/base twice"
+      And the wave is empty
+
+    Scenario: A list that names a repository the repos file doesn't gives no tier
+      Given the approved wave is base waiting, elsewhere waiting
+      When I find the next tier
+      Then it fails
+      And stderr mentions "example-org/elsewhere is not in the repos file"
+      And the wave is empty
 
   Rule: What a wave of one package has to look at
 
@@ -183,6 +305,8 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
       Then it is a usage error: "<why>"
 
       Examples:
-        | options              | why                                       |
-        | --scope base --out x | --scope takes no --ready, --only or --out |
-        | --next               | --next needs --ready DIR                  |
+        | options                                | why                                                                   |
+        | --scope base --out x                   | --scope takes no --ready, --only, --wave or --out                     |
+        | --scope base --wave x                  | --scope takes no --ready, --only, --wave or --out                     |
+        | --next                                 | --next needs --ready DIR                                              |
+        | --next --ready ready --only a --wave x | --only and --wave don't go together: a wave's list says what is in it |

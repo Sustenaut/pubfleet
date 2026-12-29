@@ -119,6 +119,8 @@ def parser() -> argparse.ArgumentParser:
                    help="with --next: the reports of `pubrel ready`, one JSON file per repository")
     p.add_argument("--only", metavar="PACKAGE", default="", help="a wave of this package alone, with the versions its "
                                                                  "lock names; exits 1, saying why, when it is not due")
+    p.add_argument("--wave", type=Path, metavar="FILE", help="the approved wave's packages, each with its commit and what "
+                                                             "became of it: find that wave's next tier")
     p.add_argument("--out", type=Path, metavar="FILE", help="write the wave here (default: print it)")
     p.add_argument("--replay", type=Path, help="read recorded responses from this file instead of the network")
     p.add_argument("--record", type=Path, help="also keep every response in this file, for --replay")
@@ -209,13 +211,16 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
         replay = confined(args.replay, "the --replay file") if args.replay else None
         record = confined(args.record, "the --record file") if args.record else None
         if args.scope is not None:
-            if args.ready or args.out or args.only:
-                p.error("--scope takes no --ready, --only or --out")
+            if args.ready or args.out or args.only or args.wave:
+                p.error("--scope takes no --ready, --only, --wave or --out")
             return scope(repos, args.scope, replay, record)
         if args.ready is None:
             p.error("--next needs --ready DIR")
+        if args.only and args.wave:
+            p.error("--only and --wave don't go together: a wave's list says what is in it")
         return waves(repos, confined(args.ready, "the --ready directory"),
-                     confined(args.out, "the --out file") if args.out else None, replay, record, args.only)
+                     confined(args.out, "the --out file") if args.out else None, replay, record, args.only,
+                     confined(args.wave, "the --wave file") if args.wave else None)
     if args.command == "cycles":
         from .cycles import run as cycles  # noqa: PLC0415
         return cycles(confined(args.repos, "the --repos file"),

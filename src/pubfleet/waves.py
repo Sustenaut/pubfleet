@@ -1,6 +1,7 @@
 """`pubfleet waves --next`: the next wave of the night's releases, in dependency order.
 
-    pubfleet waves --next --repos FILE --ready DIR [--only PACKAGE] [--out FILE] [--replay FILE] [--record FILE]
+    pubfleet waves --next --repos FILE --ready DIR [--only PACKAGE | --wave FILE] [--out FILE] [--replay FILE]
+                   [--record FILE]
     pubfleet waves --scope PACKAGE --repos FILE [--replay FILE] [--record FILE]
 
 pubrules' release-wave workflow runs `pubrel ready --json` in every repository that
@@ -22,6 +23,20 @@ With `--only PACKAGE` the wave is that package alone, whatever else is due: its 
 versions its own lock names, which are released already and which its checks ran with. Order matters
 only for bringing everything up to date. One that is not due is refused: it writes an empty wave,
 says why and exits 1.
+
+With `--wave FILE` the wave was fixed when a person approved it, and this finds its next tier. FILE is the
+engine's list, with what became of each package so far:
+
+    {"packages": [{"repository": "OWNER/NAME", "package": "...", "sha": "<main's commit at the start>",
+                   "outcome": "waiting"|"released"|"nothing"|"failed"|"moved"|"left-out"}]}
+
+Only a `waiting` package can be in a tier, so each is tried once, and only at the commit the list names: when
+its report is of another one, what was approved is no longer what main holds. A package of the list that
+isn't released holds back every one that needs it, unless it turned out to have `nothing` to release. One
+that isn't on the list holds back nobody: the versions the locks name are released already. The output then has two
+more lists, of {"repository", "package", "why"}: `out`, the waiting packages that can't go in this wave any
+more, each with the `outcome` the list gives it from then on, and `held`, those that wait for another. With no
+package in `packages`, the wave is over.
 
 `--scope PACKAGE` says which repository a wave of that package has to look at, as a JSON array: the one
 that releases it. Nothing else decides whether it can go, so the workflow runs `pubrel ready` in no
@@ -46,6 +61,8 @@ from .board.connectors.base import Network, Recording, Replay, Transport, now
 from .cycles import Graph, build
 
 MAX_ROWS = 32
+OUTCOMES = ("waiting", "released", "nothing", "failed", "moved", "left-out")
+NOTHING = "nothing to release"
 REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 SHA = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -69,7 +86,7 @@ def due(report: Any) -> tuple[dict[str, str] | None, str]:
         return None, "not ready" + (f": {'; '.join(r for r in reasons if r)}" if any(reasons) else "")
     mine = next((p for p in ready.get("packages") or [] if isinstance(p, dict) and p.get("name") == package), None)
     if mine is None:
-        return None, "nothing to release"
+        return None, NOTHING
     if not HEX64.fullmatch(str(ready.get("plan_sha256", ""))) or not isinstance(mine.get("to"), str):
         return None, "`pubrel ready` gave no plan SHA-256 or version"
     return {"repository": report["repository"], "package": package, "version": mine["to"],
@@ -111,6 +128,64 @@ def next_wave(g: Graph, rows: dict[str, dict[str, str]], only: str = "") \
     return wave[:MAX_ROWS], waiting
 
 
+def listed(path: Path) -> dict[str, dict[str, str]]:
+    """The approved wave's packages, by repository. ValueError says what is wrong with the file."""
+    try:
+        body = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{path.name} can't be read: {e}") from None
+    rows = body.get("packages") if isinstance(body, dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise ValueError(f"{path.name} lists no packages")
+    out: dict[str, dict[str, str]] = {}
+    for row in rows:
+        repository = str(row.get("repository", "")) if isinstance(row, dict) else ""
+        if not REPOSITORY.fullmatch(repository) or not isinstance(row.get("package"), str) or not row["package"] \
+                or not SHA.fullmatch(str(row.get("sha", ""))) or row.get("outcome") not in OUTCOMES:
+            raise ValueError(f"{path.name}: a package needs repository, package, sha and an outcome of "
+                             f"{', '.join(OUTCOMES)}: {json.dumps(row)}")
+        if repository in out:
+            raise ValueError(f"{path.name} lists {repository} twice")
+        out[repository] = row
+    return out
+
+
+def next_tier(g: Graph, wave: dict[str, dict[str, str]], reports: dict[str, tuple[dict[str, str] | None, str, str]]) \
+        -> tuple[list[dict[str, str]], dict[str, dict[str, str]], dict[str, dict[str, str]]]:
+    """The rows of the approved wave's next tier, the outcome of each other waiting repository that can't go in
+    this wave any more, and why the rest are held back. A report is its row, or None and why not, and the commit it is of."""
+    able: dict[str, dict[str, str]] = {}
+    out: dict[str, dict[str, str]] = {}
+    for repository, one in wave.items():
+        if one["outcome"] != "waiting":
+            continue
+        row, why, sha = reports.get(repository, (None, "no report of it", one["sha"]))
+        if SHA.fullmatch(sha) and sha != one["sha"]:
+            out[repository] = {"outcome": "moved",
+                               "why": f"main moved from {one['sha'][:12]}, which was approved, to {sha[:12]}"}
+        elif row is None:
+            out[repository] = {"outcome": "nothing" if why == NOTHING else "left-out", "why": why}
+        elif row["package"] != one["package"]:
+            out[repository] = {"outcome": "left-out", "why": f"it releases {row['package']}, and {one['package']} was approved"}
+        else:
+            able[repository] = row
+    outcomes = {r: out[r]["outcome"] if r in out else one["outcome"] for r, one in wave.items()}
+    unreleased = {r for r, outcome in outcomes.items() if outcome not in ("released", "nothing")}
+    tier: list[dict[str, str]] = []
+    held: dict[str, dict[str, str]] = {}
+    for repository in sorted(able):
+        under = below(g, repository)
+        if any(repository in below(g, other) for other in under & able.keys() if other != repository):
+            held[repository] = {"why": "in a cycle with another package of the wave"}
+        elif first := sorted(under & unreleased - {repository}):
+            held[repository] = {"why": "needs " + ", ".join(r if r in able else f"{r} ({outcomes[r]})" for r in first)}
+        else:
+            tier.append(able[repository])
+    for row in tier[MAX_ROWS:]:
+        held[row["repository"]] = {"why": f"over the tier's {MAX_ROWS} packages"}
+    return tier[:MAX_ROWS], out, held
+
+
 def _graph(repos_file: Path, replay: Path | None, record: Path | None) -> tuple[Graph, list[str]]:
     """The dependency graph, and what could not be read, which is also said."""
     if replay:
@@ -139,16 +214,26 @@ def scope(repos_file: Path, package: str, replay: Path | None, record: Path | No
 
 
 def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None, record: Path | None,
-        only: str = "") -> int:
+        only: str = "", approved: Path | None = None) -> int:
+    failed = False
+    wave_list: dict[str, dict[str, str]] = {}
+    if approved:
+        try:
+            wave_list = listed(approved)
+        except ValueError as e:
+            print(f"pubfleet waves: {e}", file=sys.stderr)
+            failed = True
+    reports: dict[str, tuple[dict[str, str] | None, str, str]] = {}
     rows: dict[str, dict[str, str]] = {}
     undue: dict[str, str] = {}  # package -> why it is not due
-    failed = False
     for path in sorted(ready_dir.glob("*.json")):
         try:
             report = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             report = None
         row, why = due(report)
+        if why != "unreadable":
+            reports[report["repository"]] = (row, why, str(report.get("sha", "")))
         if row is not None:
             rows[row["repository"]] = row
         elif why == "unreadable":
@@ -158,26 +243,35 @@ def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None
             print(f"not due: {report['repository']}: {why}", file=sys.stderr)
             undue[str(report.get("package"))] = why
     g, problems = _graph(repos_file, replay, record)
-    unlisted = sorted(set(rows) - set(g.repos))
+    unlisted = sorted({*rows, *wave_list} - set(g.repos))
     for repository in unlisted:
         print(f"pubfleet waves: {repository} is not in the repos file", file=sys.stderr)
-        del rows[repository]
-    wave, waiting = next_wave(g, rows, only)
+        rows.pop(repository, None)
+    more: dict[str, list[dict[str, str]]] = {}
+    if approved:
+        wave, gone, held = next_tier(g, wave_list, reports)
+        waiting = {repository: one["why"] for repository, one in held.items()}
+        for repository, one in sorted(gone.items()):
+            print(f"out of this wave: {repository}: {one['why']}", file=sys.stderr)
+        more = {name: [{"repository": r, "package": wave_list[r]["package"], **one} for r, one in sorted(some.items())]
+                for name, some in (("out", gone), ("held", held))}
+    else:
+        wave, waiting = next_wave(g, rows, only)
     for repository, why in sorted(waiting.items()):
         print(f"waiting: {repository}: {why}", file=sys.stderr)
     failed = failed or bool(problems or unlisted)
     if failed:
         # A report or a repository it couldn't read leaves edges unknown: the wave may be wrong,
         # so none is written, and a step that forgets the exit code posts nothing.
-        wave = []
+        wave, more = [], {}
         print("pubfleet waves: no wave, since the above could not be read", file=sys.stderr)
     elif only and not wave:
         failed = True
         print(f"pubfleet waves: no wave: {only} is not due: {undue.get(only, 'no repository here reports it')}", file=sys.stderr)
-    text = json.dumps({"packages": wave}, indent=2) + "\n"
+    text = json.dumps({"packages": wave, **more}, indent=2) + "\n"
     if out:
         out.write_text(text, encoding="utf-8")
-        print(f"the next wave: {len(wave)} package{'s' if len(wave) != 1 else ''}"
+        print(f"the next {'tier' if approved else 'wave'}: {len(wave)} package{'s' if len(wave) != 1 else ''}"
               + (f" ({', '.join(r['package'] for r in wave)})" if wave else ""))
     else:
         print(text, end="")
