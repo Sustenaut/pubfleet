@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "The SLA block gives the observability repository `OBSERVABILITY_SERVICES`: every service with its repository, project, kind, address and how soon each failure of it is found. A repository that doesn't declare the variable yet is left alone"
-}
