@@ -131,10 +131,14 @@ class GitHub(Connector):
                 return Fact(total, tuple(calls))
         return Fact(total, tuple(calls), f"at least {total}: stopped after {PAGES} pages")
 
-    def open_issues(self, repo: str) -> Fact:
-        """Open issues; pull requests, which GitHub lists with them, are not counted."""
-        return self._count("open_issues", f"{API}/repos/{repo}/issues?state=open",
-                           lambda item: "pull_request" not in item)
+    def open_issues(self, repo: str, labels: list[str] | None = None) -> Fact:
+        """Open issues; pull requests, which GitHub lists with them, are not counted.
+        With `labels`, only those carrying one of them."""
+        def counted(item: dict) -> bool:
+            named = {label.get("name", "").lower() for label in item.get("labels", [])}
+            return "pull_request" not in item and (labels is None or bool(named & set(labels)))
+
+        return self._count("open_issues", f"{API}/repos/{repo}/issues?state=open", counted)
 
     def dependabot_alerts(self, repo: str) -> Fact:
         return self._count("dependabot_alerts", f"{API}/repos/{repo}/dependabot/alerts?state=open")

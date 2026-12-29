@@ -235,3 +235,56 @@ Feature: The board grades every listed repository A to E
       | uses: example-org/pubrules/.github/workflows/job-rust-test.yml@0f3574a72707a46bae149d3ed7a4644b4837795a # v0.15.2 | example-org | 0.15.2  | 0f3574a72707a46bae149d3ed7a4644b4837795a |
       | uses: sustenaut/pubrules/.github/workflows/rust-ci.yml@0f3574a72707a46bae149d3ed7a4644b4837795a # v0.16.0         | sustenaut   | 0.16.0  | 0f3574a72707a46bae149d3ed7a4644b4837795a |
       | uses: Sustenaut/pubrules/.github/workflows/job-rust-test.yml@v0.16.0                                              | Sustenaut   | 0.16.0  | none                                     |
+
+  Scenario: A data repository is graded on alerts, settings and protection only
+    Given the facts of a package with nothing wrong
+    And its profile is "data"
+    And SonarQube Cloud has no analysis of it
+    And main's last CI run has the failed jobs "ci / test, ci / audit"
+    When I grade them
+    Then Quality is "A", Security is "A", Delivery is "A" and overall "A"
+    And Delivery lists the note "Upkeep: Main's last CI run (ci.yml) is failure"
+
+  Scenario: A data repository's alerts still take a letter
+    Given the facts of a package with nothing wrong
+    And its profile is "data"
+    And it has 2 open Dependabot alerts
+    When I grade them
+    Then Security is "B"
+    And Security lists the notch "2 open Dependabot alerts"
+
+  Scenario: A service is graded on its health and live test though its pubrules.json says package
+    Given the facts of a package with nothing wrong
+    And its profile is "service"
+    When I grade them
+    Then Delivery is "C"
+    And Delivery lists the notch "No health URL in pubrules.json's live block"
+
+  Scenario: A tool without a Sonar analysis takes no notch for it
+    Given the facts of a package with nothing wrong
+    And its profile is "tool"
+    And SonarQube Cloud has no analysis of it
+    When I grade them
+    Then Quality is "A", Security is "A", Delivery is "A" and overall "A"
+
+  Scenario: A profiled repository's issues are named by the labels that count
+    Given the facts of a package with nothing wrong
+    And its profile is "package"
+    And it has 2 open issues
+    When I grade them
+    Then Delivery lists the notch "2 open issues labelled bug or security"
+
+  Scenario: A private repository with no merge queue is not marked down for it
+    Given a private repository whose ruleset has no merge queue, as pubrules protect leaves it
+    When the board reads its protection
+    Then its protection has no differences
+
+  Scenario: A public repository with no merge queue is still marked down
+    Given a public repository whose ruleset has no merge queue
+    When the board reads its protection
+    Then its protection differs by "no merge_queue rule"
+
+  Scenario: With labels, only the open issues carrying one of them count
+    Given open issues labelled "Bug", "docs" and nothing
+    When the github connector counts the issues labelled bug or security
+    Then it counts 1

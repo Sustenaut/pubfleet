@@ -55,7 +55,7 @@ def inventory(c: Connectors, repos: Path) -> tuple[list[dict], list[str]]:
     problem reading the file."""
     read = c.repos.listed(repos)
     return [{"repo": e["repo"], "governed": e["govern"], "protect": e["protect"],
-             "project": e.get("project"), "sources": list(read.sources)}
+             "project": e.get("project"), "profile": e.get("profile"), "sources": list(read.sources)}
             for e in read.value or []], \
         ([] if read.value is not None else [f"{repos}: {read.note}"])
 
@@ -97,6 +97,10 @@ class Gatherer:
             config = None
         kind = "service" if config and config.get("kind") == "service" else "package"
         facts["kind"] = Fact(kind, raw.sources, config_note)
+        profile = item.get("profile")
+        if profile:
+            facts["profile"] = Fact(profile, tuple(item["sources"]))
+        served = profile == "service" or (profile != "package" and kind == "service")
 
         release_json = gh.release_json(repo)
         lock = gh.requirements_lock(repo)
@@ -109,8 +113,9 @@ class Gatherer:
         live, live_note = self.live_block(config)
         facts["live"] = Fact(live, raw.sources, live_note)
         workflows = set(names.value or [])
-        facts["released"] = self.released(repo, kind, live, workflows, names)
-        facts["issues"] = gh.open_issues(repo)
+        facts["released"] = self.released(repo, "service" if served else kind, live, workflows, names)
+        labels = next((d.get("labels") for d in self.rules.get("delivery", []) if d["notch"] == "issues"), None)
+        facts["issues"] = gh.open_issues(repo, labels if profile else None)
         facts["dependabot_alerts"] = gh.dependabot_alerts(repo)
         facts["code_scanning_alerts"] = gh.code_scanning_alerts(repo)
         facts["secret_scanning_alerts"] = gh.secret_scanning_alerts(repo)
@@ -118,7 +123,7 @@ class Gatherer:
                                           about.note)
         facts["ci"] = self.ci(repo, branch)
         facts["nightly"] = self.nightly(repo, item, workflows, names)
-        if kind == "service":
+        if served:
             facts["health"] = (self.c.live.health(live["health"]) if live.get("health")
                                else Fact(None, (), "no health URL declared"))
             facts["live_test"] = self.last_run(
@@ -236,7 +241,12 @@ class Gatherer:
                             sources)
             return Fact(None, sources, found.note)
         differences = []
-        targets = [("branch", ruleset(wanted["checks"], wanted.get("queue", True)),
+        queue = wanted.get("queue", True)
+        if visibility.value == "private" and not any(
+                rule.get("type") == "merge_queue" for r in found.value if on_default_branch(r)
+                for rule in r.get("rules", [])):
+            queue = False  # GitHub offers a private repository none, so `pubrules protect` leaves it out
+        targets = [("branch", ruleset(wanted["checks"], queue),
                     "its default branch")]
         if wanted.get("tags", True):
             targets.append(("tag", tag_ruleset(wanted.get("release_app")), "its release tags"))

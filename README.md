@@ -98,6 +98,13 @@ reads private SonarQube Cloud projects.
 
 The rules are [`src/pubfleet/board/rules.json`](src/pubfleet/board/rules.json),
 applied by `rules.py`; `--rules FILE` reads others, such as a client's.
+A repository can be graded on what its users depend on: give it a `profile` in
+state.json (`package`, `service`, `data` or `tool`; the repos file's
+`profiles`). Its profile says whether Sonar, each kind of tool and each
+delivery notch count; the other delivery gaps are listed as upkeep and take no
+letter, and only open issues labelled `bug` or `security` count. Without a
+profile a repository is graded on everything below.
+
 Each grade is a starting letter less one letter per notch, never below E,
 with every notch listed; the overall grade is the worst of the three.
 

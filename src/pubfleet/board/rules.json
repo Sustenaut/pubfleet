@@ -1,6 +1,6 @@
 {
-  "comment": "The rules `pubfleet board` grades repositories by (rules.py says how each is applied). Each row gets three grades, A to E. Quality starts at SonarQube Cloud's worse rating of reliability and maintainability, Security at its security rating; with no analysis, each starts at A and takes the sonar notch. Then each tool below with findings takes one letter off its category's grade: a CI job on main's last run that failed, or open alerts, or a Scorecard score under `below`. Delivery starts at A and takes one letter for each notch in `delivery` that applies (to all, packages or services) and finds a gap. A grade never goes below E, but every notch is listed. The overall grade is the worst of the three. Drop an entry to drop its notch; `pubfleet board --rules FILE` reads another file. `workflows` and `repositories` tell the board where to look: which workflow files are CI, nightly and deploy, and which repositories release pubrules and pubrel.",
-  "name": "pubrules 2026-10",
+  "comment": "The rules `pubfleet board` grades repositories by (rules.py says how each is applied). Each row gets three grades, A to E. Quality starts at SonarQube Cloud's worse rating of reliability and maintainability, Security at its security rating; with no analysis, each starts at A and takes the sonar notch. Then each tool below with findings takes one letter off its category's grade: a CI job on main's last run that failed, or open alerts, or a Scorecard score under `below`. Delivery starts at A and takes one letter for each notch in `delivery` that applies (to all, packages or services) and finds a gap. A grade never goes below E, but every notch is listed. The overall grade is the worst of the three. A repository the repos file gives a profile (its `profiles`, from OWNER/NAME to a name in `profiles` here) is graded on what its users depend on: the profile says whether Sonar is required, taken when-present or not read (`sonar`), which kinds of tool count (`tools`) and which delivery notches (`delivery`); every other delivery notch is still listed, as upkeep, taking no letter. With a profile, the issues notch counts only open issues carrying one of its `labels`. Drop an entry to drop its notch; `pubfleet board --rules FILE` reads another file. `workflows` and `repositories` tell the board where to look: which workflow files are CI, nightly and deploy, and which repositories release pubrules and pubrel.",
+  "name": "pubrules 2026-12",
   "sonar": "No SonarQube Cloud analysis",
   "tools": [
     { "tool": "format and lint", "category": "quality", "jobs": ["gates", "lint"], "covers": "rustfmt, clippy, ruff, eslint, doc coverage" },
@@ -27,11 +27,17 @@
     { "notch": "observability", "applies": "service" },
     { "notch": "live-testing", "applies": "service", "hours": 24 },
     { "notch": "release", "applies": "all", "days": 61 },
-    { "notch": "issues", "applies": "all" },
+    { "notch": "issues", "applies": "all", "labels": ["bug", "security"] },
     { "notch": "nightly", "applies": "all", "days": 2 },
     { "notch": "protection", "applies": "all" },
     { "notch": "ci", "applies": "all" }
   ],
+  "profiles": {
+    "package": { "sonar": "required", "tools": ["jobs", "alerts", "settings", "scorecard_below"], "delivery": ["integration", "issues", "protection", "ci"] },
+    "service": { "sonar": "required", "tools": ["jobs", "alerts", "settings", "scorecard_below"], "delivery": ["integration", "observability", "live-testing", "issues", "protection", "ci"] },
+    "data": { "sonar": "no", "tools": ["alerts", "settings"], "delivery": ["issues", "protection"] },
+    "tool": { "sonar": "when-present", "tools": ["jobs", "alerts", "settings", "scorecard_below"], "delivery": ["issues", "protection"] }
+  },
   "workflows": { "ci": ["ci.yml", "main.yml"], "nightly": "nightly.yml", "deploy": "deploy.yml" },
   "repositories": { "pubrules": "Sustenaut/pubrules", "pubrel": "Sustenaut/pubrel" }
 }
