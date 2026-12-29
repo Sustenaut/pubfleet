@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.17.0 is released as v0.17.0 from commit 1f23d08282e733a8d5ccdff25abe4bcafc85c587.",
+      "content": "pubfleet 0.17.1 is released as v0.17.1 from commit 375c6d5bd6410d96d7e94b5dc07af0999d0c08fd.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.17.0",
+            "0.17.1",
             "pubfleet --version",
-            "pubfleet 0.17.0",
-            "v0.17.0",
-            "1f23d08282e733a8d5ccdff25abe4bcafc85c587"
+            "pubfleet 0.17.1",
+            "v0.17.1",
+            "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
           ]
         ]
       },
-      "scope": "the published release v0.17.0 of pubfleet",
+      "scope": "the published release v0.17.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "1f23d08282e733a8d5ccdff25abe4bcafc85c587"
+          "revision": "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.17.0 was released on 2026-12-29 from commit 1f23d08282e733a8d5ccdff25abe4bcafc85c587 with these changes.",
+      "content": "pubfleet 0.17.1 was released on 2026-12-29 from commit 375c6d5bd6410d96d7e94b5dc07af0999d0c08fd with these changes.",
       "data": {
         "columns": [
           {
@@ -57,29 +57,29 @@
         ],
         "rows": [
           [
-            "changed",
-            "The board says only \"No SonarQube Cloud analysis\" for a repository without a SonarQube Cloud project; it used to add \"no SonarQube Cloud project OWNER_REPO\" after it"
+            "added",
+            "A repository can be given a profile in state.json (package, service, data or tool), and the board grades it on what that profile's users depend on; other gaps are listed as upkeep and take no letter"
           ],
           [
-            "added",
-            "The SLA block gives the observability repository `OBSERVABILITY_SERVICES`: every service with its repository, project, kind, address and how soon each failure of it is found. A repository that doesn't declare the variable yet is left alone"
+            "fixed",
+            "The board no longer marks a private repository down for having no merge queue, which GitHub offers it none of"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.17.0 of pubfleet",
+      "scope": "the published release v0.17.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "1f23d08282e733a8d5ccdff25abe4bcafc85c587"
+          "revision": "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.17.0 passed these security checks before release on 2026-12-29.",
+      "content": "pubfleet 0.17.1 passed these security checks before release on 2026-12-29.",
       "data": {
         "columns": [
           {
@@ -111,39 +111,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52443133826"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52462608737"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "08298f70708e977469c4517d86146f39e616bf2f13adc0a902000f0c3c873d04"
+            "381adf372168710c634e63b2bacab270b3e1cd45792038b17605784546e78dfa"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "1f23d08282e733a8d5ccdff25abe4bcafc85c587"
+            "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "1f23d08282e733a8d5ccdff25abe4bcafc85c587"
+            "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.17.0 of pubfleet",
+      "scope": "the published release v0.17.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "1f23d08282e733a8d5ccdff25abe4bcafc85c587"
+          "revision": "375c6d5bd6410d96d7e94b5dc07af0999d0c08fd"
         }
       ]
     }

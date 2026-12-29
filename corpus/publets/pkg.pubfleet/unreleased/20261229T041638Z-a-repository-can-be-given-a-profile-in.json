@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "A repository can be given a profile in state.json (package, service, data or tool), and the board grades it on what that profile's users depend on; other gaps are listed as upkeep and take no letter"
-}
