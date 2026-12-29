@@ -3,7 +3,7 @@
 
 Standard input is JSON: `new` and maybe `have`, the paths of two archives, and for an
 npm package `record`, what npm's registry says of the new one, and maybe `source`, what
-third_party_source.py found. It asks nobody anything. Standard output is
+third_party_source.py found, which must be about archives with the sha256 `digests`. It asks nobody anything. Standard output is
 JSON: pubdep's report as data and as text, why it lacks the source if it does, and how the record differs from the
 package's own package.json; or `refused`, with why. npm installs what the record
 says, dependencies and install scripts, so a package.json that says something else is
@@ -13,7 +13,6 @@ how a package can look harmless.
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import resource
 import sys
@@ -46,15 +45,11 @@ def differs(new: Any, record: dict[str, Any]) -> list[str]:
     return found
 
 
-def _digest(path: str | None) -> str | None:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else None
-
-
 def _sourced(report: Any, new: Any, had: Any, given: dict[str, Any]) -> str:
     """Puts what was found of the source in the report, or says why it isn't there."""
     before = copy.deepcopy(report.__dict__)
     try:
-        external.sourced(report, new, had, given["source"], (_digest(given["new"]), _digest(given.get("have"))))
+        external.sourced(report, new, had, given["source"], tuple(given["digests"]))
     except (ValueError, KeyError, TypeError, AttributeError) as odd:
         report.__dict__.update(before)
         return str(odd) if type(odd) is ValueError else f"what was found can't be read: {type(odd).__name__}"

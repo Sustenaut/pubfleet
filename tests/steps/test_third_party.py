@@ -12,7 +12,6 @@ import hashlib
 import io
 import json
 import re
-import runpy
 import sys
 import tarfile
 import time
@@ -26,7 +25,7 @@ from pubdep import source
 from pubrules import age
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from pubfleet import third_party
+from pubfleet import third_party, third_party_one, third_party_source
 
 scenarios("third_party.feature")
 
@@ -159,23 +158,20 @@ def source_looked_for(npm, repo, monkeypatch, capsys, name, version, have):
             (repo / f"{name}-{one}.tgz").write_bytes(npm.registries.archives[_url(name, one)])
     monkeypatch.setattr(source, "clients", lambda folder: source.Clients(npm.registries, FakeOssRebuild(), npm.git))
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(given_)))
-    runpy.run_path(str(third_party.SOURCE))["main"]()
+    third_party_source.main()
     npm.source = f"print({capsys.readouterr().out!r})"
 
 
 @then(parsers.parse('the source is refused, since "{why}"'))
 def source_refused(npm, why):
-    assert why in json.loads(ast.literal_eval(npm.source.removeprefix("print(").removesuffix(")")))["refused"]
+    assert why in _found(npm)["refused"]
 
 
-@given(parsers.re(r'looking for a source (?P<does>takes 60 seconds|stops with exit 3|is refused for "no name"|finds other archives|finds no files)'))
+@given(parsers.re(r'looking for a source (?P<does>takes 60 seconds|stops with exit 3|is refused for "no name")'))
 def source_does(npm, does):
     npm.source = {
         "takes 60 seconds": "import time; time.sleep(60)", "stops with exit 3": "raise SystemExit(3)",
         'is refused for "no name"': """print('{"refused": "no name"}')""",
-        "finds other archives": """print('{"source": {"format": 1, "new": {"archive": "aa"}}}')""",
-        "finds no files": "import hashlib, json, sys\nnew = open(json.load(sys.stdin)['new'], 'rb').read()\n"
-                          "print(json.dumps({'source': {'format': 1, 'new': {'archive': hashlib.sha256(new).hexdigest()}}}))",
     }[does]
 
 
@@ -244,10 +240,33 @@ def held(npm, repo, monkeypatch, capsys, own, record):
     (repo / "left.tgz").write_bytes(npm.registries.archives[_url("left", "1.0.0")])
     # An empty record is none: the registry's always has the name.
     given_ = {"new": str(repo / "left.tgz"), "record": {"name": "left", **json.loads(record)}}
+    return _one_read(given_, monkeypatch, capsys)["record"]
+
+
+def _one_read(given_, monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(given_)))
-    monkeypatch.chdir(repo)
-    runpy.run_path(str(third_party.READER))["main"]()
-    return json.loads(capsys.readouterr().out)["record"]
+    third_party_one.main()
+    return json.loads(capsys.readouterr().out)
+
+
+def _found(npm):
+    return json.loads(ast.literal_eval(npm.source.removeprefix("print(").removesuffix(")")))
+
+
+@when(parsers.re(r'the reader is given "left" 1\.0\.0 and what was found(?P<but>.*)'), target_fixture="one")
+def reader_given(npm, repo, monkeypatch, capsys, but):
+    """By third_party_one.py's own main, in this process."""
+    data, found = npm.registries.archives[_url("left", "1.0.0")], _found(npm)["source"]
+    if but == " without its files":
+        del found["new"]["files"]
+    digest = "aa" if but == " of another archive" else hashlib.sha256(data).hexdigest()
+    return _one_read({"new": str(repo / "left-1.0.0.tgz"), "source": found, "digests": [digest, None]}, monkeypatch, capsys)
+
+
+@then(parsers.re(r'it reads "index\.js" and says of its source "(?P<says>.*)"'))
+def reader_says(one, says):
+    assert one["report"]["files"] == 1 and one["unsourced"] == says
+    assert ("source: https://github.com/a/left at" in one["text"]) == (not says), one["text"]
 
 
 @then(parsers.parse('the difference is "{says}"'))

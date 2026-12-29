@@ -32,6 +32,7 @@ without it, with why.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
@@ -221,7 +222,8 @@ def _rank(name: str) -> tuple[int, int] | None:
     return (0, -int(python[1]) if python else 0) if "manylinux" in name and "x86_64" in name else None
 
 
-def _fetched(registries: Any, one: dict[str, Any], version: str, hashes: set[str], folder: Path) -> tuple[Path, dict]:
+def _fetched(registries: Any, one: dict[str, Any], version: str, hashes: set[str], folder: Path) -> tuple[Path, str, dict]:
+    """Where one archive was put, its sha256, and its registry's record of the release."""
     ecosystem, name = one["ecosystem"], one["name"]
     try:
         release = registries.release(ecosystem, name, version)
@@ -237,7 +239,7 @@ def _fetched(registries: Any, one: dict[str, Any], version: str, hashes: set[str
     path = folder / f"archive{next((end for end in ends if file.name.endswith(end)), '')}"
     folder.mkdir()
     path.write_bytes(data)
-    return path, release.record
+    return path, hashlib.sha256(data).hexdigest(), release.record
 
 
 def _process(script: Path, given: dict[str, Any], seconds: float, scratch: str) -> Any:
@@ -261,11 +263,11 @@ def one_read(registries: Any, one: dict[str, Any], half: float, deadline: float,
     """One new version's report: where it comes from by one process, and what it can do by
     another. The second matters more, so after `half` the first is left out."""
     with tempfile.TemporaryDirectory() as scratch:
-        new, record = _fetched(registries, one, one["version"], set(one["hashes"]), Path(scratch) / "new")
-        given = {"new": str(new), "record": record if one["ecosystem"] == "npm" else None}
+        new, digest, record = _fetched(registries, one, one["version"], set(one["hashes"]), Path(scratch) / "new")
+        given = {"new": str(new), "record": record if one["ecosystem"] == "npm" else None, "digests": [digest, None]}
         if one["have"]:
-            given["have"] = str(_fetched(registries, one, one["have"]["version"], set(one["have"]["hashes"]),
-                                         Path(scratch) / "have")[0])
+            have, digest, _ = _fetched(registries, one, one["have"]["version"], set(one["have"]["hashes"]), Path(scratch) / "have")
+            given["have"], given["digests"][1] = str(have), digest
         unsourced = ""
         try:
             left = min(LOOKING, half - time.monotonic())

@@ -361,8 +361,22 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         | takes 60 seconds          | 0.1     | it took longer than 3 seconds   |
         | stops with exit 3         | 1       | it stopped with exit 3          |
         | is refused for "no name"  | 1       | no name                         |
-        | finds other archives      | 1       | the source evidence is about other archives |
-        | finds no files            | 1       | what was found can't be read: KeyError      |
+
+    Scenario Outline: The reader takes only what was found of the archives it reads: <found>
+      Given npm has "left" 1.0.0 with:
+        | file         | text                                                                            |
+        | package.json | {"name": "left", "version": "1.0.0", "repository": "https://github.com/a/left"} |
+        | index.js     | module.exports = 1                                                              |
+      And the source of "left" 1.0.0 at "https://github.com/a/left" has all its files
+      And where "left" 1.0.0 comes from is looked for
+      When the reader is given "left" 1.0.0 and <found>
+      Then it reads "index.js" and says of its source "<says>"
+
+      Examples:
+        | found                             | says                                        |
+        | what was found                    |                                             |
+        | what was found of another archive | the source evidence is about other archives |
+        | what was found without its files  | what was found can't be read: KeyError      |
 
     Scenario: Looking for sources stops at half the time, so that every version is still read
       Given npm has 12 versions of "left"
