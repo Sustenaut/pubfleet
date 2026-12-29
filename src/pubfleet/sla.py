@@ -5,10 +5,12 @@
 
 The block holds the owner's tiers, once, each service's tiers for its senders and its
 address, and the two repositories it gives the whole to (block_problems, below, says
-what version 2 takes): `monitoring`, whose Terraform makes the uptime checks and alerts,
+what version 3 takes): `monitoring`, whose Terraform makes the uptime checks and alerts,
 and `observability`, which lists every sender. Version 1 named neither; its
-transformer names shared-infra and observability, the repositories they were. pubfleet owns
-it, and this is its one schema: a block of an older version is read through the
+transformer names shared-infra and observability, the repositories they were. Up to
+version 2 a tier said how soon a down address is found, `uptime_minutes`; now it says how
+soon it is back, `recovery_minutes`, and its transformer doubles the one into the other.
+pubfleet owns it, and this is its one schema: a block of an older version is read through the
 transformers (TRANSFORMS, one a version, chained to VERSION), checked, and from it
 pubfleet derives:
 
@@ -18,15 +20,17 @@ pubfleet derives:
   (the node probe's own beat), so they get the absence alert and no variables, and are
   left out of OBSERVABILITY_SENDERS;
 - each address's uptime check: run every `period_seconds`, the longest period Cloud
-  Monitoring offers that is at most half the tier's `uptime_minutes`, from REGIONS,
+  Monitoring offers that is at most half the time there is to notice, from REGIONS,
   alarming once FAILING_REGIONS of them fail CONSECUTIVE runs in a row, so a down
-  address is found within the tier's minutes and one region's or one run's blip is not;
+  address is found within that time and one region's or one run's blip is not. The time
+  to notice is NOTICING_SHARE of the tier's `recovery_minutes`, how soon the service is
+  expected back; the rest is for restoring it, which its deploys have to fit in;
 - the GitHub variables each service's repository is given: CALL_LOG_DEADLINE_SECONDS,
   CALL_LOG_METRIC_SECONDS (the heartbeat metric's interval, integrations.heartbeat: the
   tier's heartbeat_seconds, for a service with a sender that has one), the observability
   repository's OBSERVABILITY_SENDERS, every sender on-demand (below), and its
-  OBSERVABILITY_SERVICES, every service with its repository, its address and how soon
-  each failure of it is found (services_of, below). The monitoring
+  OBSERVABILITY_SERVICES, every service with its repository, its address, how soon it is
+  expected back and how soon each failure of it is found (services_of, below). The monitoring
   repository is given no variable: its Terraform reads its selection files, which its
   collector makes from `--derive`. A
   repository's variable holds one number, so it is the tightest of its senders': a sender
@@ -78,7 +82,7 @@ SENDER = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 ADDRESS = re.compile(r"https://[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s]*)?")
 # A project: what a check is labelled and later billed by, so a Cloud Monitoring label's value.
 PROJECT = re.compile(r"[a-z][a-z0-9-]{0,62}")
-TIER_KEYS = ("deadline_seconds", "heartbeat_seconds", "misses", "uptime_minutes")
+TIER_KEYS = ("deadline_seconds", "heartbeat_seconds", "misses", "recovery_minutes")
 SERVICE_KEYS = ("senders", "uptime", "address", "project", "kind")
 # A service's kinds, besides a repository's (no kind): "node", a project's machines.
 KINDS = ("node",)
@@ -88,6 +92,11 @@ MIN_MISSES = 2
 def _number(value: Any) -> bool:
     """A count of seconds or minutes: finite, above 0, and no boolean."""
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
+def _whole(value: float) -> int | float:
+    """600 for 600.0: what is derived is compared as text by who writes it into a file."""
+    return int(value) if float(value).is_integer() else value
 
 
 def _tier_problems(name: str, tier: Any) -> list[str]:
@@ -101,7 +110,7 @@ def _tier_problems(name: str, tier: Any) -> list[str]:
     # get an absence alert and nothing else (no variables, no OBSERVABILITY_SENDERS entry).
     if "deadline_seconds" not in tier and "heartbeat_seconds" not in tier:
         out.append(f"the tier {name} needs deadline_seconds, or heartbeat_seconds for a heartbeat-only tier")
-    for key in ("deadline_seconds", "heartbeat_seconds", "uptime_minutes"):
+    for key in ("deadline_seconds", "heartbeat_seconds", "recovery_minutes"):
         if key in tier and not _number(tier[key]):
             out.append(f"the tier {name}'s {key} must be a number above 0, not {json.dumps(tier[key])}")
     if "misses" in tier:
@@ -136,8 +145,8 @@ def _service_problems(name: str, service: Any, tiers: dict) -> list[str]:
         tier = service["uptime"]
         if tier not in tiers:
             out.append(f"the service {name}'s uptime is the tier {json.dumps(tier)}, which the tiers don't define")
-        elif not isinstance(tiers[tier], dict) or "uptime_minutes" not in tiers[tier]:
-            out.append(f"the service {name}'s uptime is the tier {tier}, which has no uptime_minutes")
+        elif not isinstance(tiers[tier], dict) or "recovery_minutes" not in tiers[tier]:
+            out.append(f"the service {name}'s uptime is the tier {tier}, which has no recovery_minutes")
     if "address" in service:
         if "uptime" not in service:
             out.append(f"the service {name} has an address but no uptime tier to check it by")
@@ -200,9 +209,9 @@ def block_problems(block: Any) -> list[str]:
     return out
 
 
-VERSION = 2
+VERSION = 3
 # The version of what `derive` prints and the monitoring repository's selections take, which is not
-# the block's: version 2 of the block changed nothing of it. An uptime check's `project`,
+# the block's: versions 2 and 3 of the block changed nothing of it. An uptime check's `project`,
 # there only when its service names one, was added to it, not changed: a reader
 # takes the service's name without it.
 DERIVED_VERSION = 1
@@ -214,8 +223,29 @@ def _to_2(block: dict) -> dict:
             "repositories": {"monitoring": "shared-infra", "observability": "observability"}}
 
 
+def _to_3(block: dict) -> dict:
+    """Version 2 gave the time to notice alone, half of the time to be back. What is no
+    number is carried as it is, for block_problems to name."""
+    def tier(given: Any) -> Any:
+        if not isinstance(given, dict) or "uptime_minutes" not in given:
+            return given
+        minutes = given["uptime_minutes"]
+        return {**{k: v for k, v in given.items() if k != "uptime_minutes"},
+                "recovery_minutes": minutes * 2 if _number(minutes) else minutes}
+
+    tiers = block.get("tiers")
+    out = {**block, "version": 3}
+    if isinstance(tiers, dict):
+        out["tiers"] = {name: tier(given) for name, given in tiers.items()}
+    return out
+
+
 # Each version's step to the next, so a block of any version is read as VERSION's.
-TRANSFORMS: dict[int, Callable[[dict], dict]] = {1: _to_2}
+TRANSFORMS: dict[int, Callable[[dict], dict]] = {1: _to_2, 2: _to_3}
+# How much of the time until a service is back is for noticing that it is down. The rest is
+# for restoring it. Half is a start, and not measured: most of the rest is a person's, who
+# starts the restoring, so it can shrink once services restore themselves.
+NOTICING_SHARE = 0.5
 # Past `misses` heartbeats, how long an absence alert waits more: a point's way into
 # Cloud Monitoring and the alert's own evaluation.
 MARGIN_SECONDS = 180
@@ -293,10 +323,10 @@ def numbers(block: dict, replicas: dict[str, int] | None = None) -> dict:
             out["senders"].append(row)
         if "uptime" in given:
             name = given["uptime"]
-            detection = tiers[name]["uptime_minutes"] * 60
+            detection = _whole(tiers[name]["recovery_minutes"] * 60 * NOTICING_SHARE)
             every = period(detection)
             if every is None:
-                problems.append(f"{service}'s uptime tier {name} asks for {detection / 60:g} minutes, and "
+                problems.append(f"{service}'s uptime tier {name} leaves {detection / 60:g} minutes to notice, and "
                                 f"the shortest check period, {PERIODS_MINUTES[0]} minute, is more than half that")
                 continue
             check = {"service": service, "tier": name, "address": given.get("address"),
@@ -328,7 +358,7 @@ def over(used: dict) -> list[str]:
     out = []
     if used["uptime_executions"] > used["uptime_executions_free"]:
         out.append(f"its uptime checks would run {used['uptime_executions']:,} times a month, past the free "
-                   f"{used['uptime_executions_free']:,}: give a tier more uptime_minutes, or fewer services one")
+                   f"{used['uptime_executions_free']:,}: give a tier more recovery_minutes, or fewer services one")
     if used["metric_bytes"] > used["metric_bytes_free"]:
         out.append(f"its heartbeats would send {used['metric_bytes'] / 1048576:.1f} MiB a month, past the free "
                    f"{used['metric_bytes_free'] / 1048576:.0f} MiB: give a tier a longer heartbeat_seconds")
@@ -339,8 +369,8 @@ def services_of(state: dict, block: dict, derived: dict) -> dict[str, dict[str, 
     """Every service of the block, as observability is told of them: its `repository`
     (OWNER/NAME; null when the state lists none by its name, as for a customer's address or a
     project's nodes), its `project` and `kind`; its `uptime`, null or the tier, the address the
-    block gives (null when only its deploy's host says it) and the seconds within which it is
-    found down; and its `senders`, each with its tier and the seconds after which its silence
+    block gives (null when only its deploy's host says it), `recovery_seconds`, within which
+    it is expected back, and `seconds`, within which it is found down; and its `senders`, each with its tier and the seconds after which its silence
     is found, null for one with no heartbeat."""
     out: dict[str, dict[str, Any]] = {}
     for name, given in block.get("services", {}).items():
@@ -349,6 +379,7 @@ def services_of(state: dict, block: dict, derived: dict) -> dict[str, dict[str, 
                      "uptime": None, "senders": {}}
     for check in derived["uptime"]:
         out[check["service"]]["uptime"] = {"tier": check["tier"], "seconds": check["detection_seconds"],
+                                           "recovery_seconds": _whole(block["tiers"][check["tier"]]["recovery_minutes"] * 60),
                                            "address": block["services"][check["service"]].get("address")}
     for sender in derived["senders"]:
         out[sender["service"]]["senders"][sender["sender"]] = {"tier": sender["tier"],

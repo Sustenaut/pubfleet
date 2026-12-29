@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "A tier of the SLA block says how soon a service is expected back (recovery_minutes, block version 3) in place of how soon its failure is noticed (uptime_minutes); half of it is for noticing, so an older block's checks stay as they were, and OBSERVABILITY_SERVICES gives each service's recovery_seconds"
+}
