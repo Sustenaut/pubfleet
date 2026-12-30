@@ -1,0 +1,164 @@
+"""Advisory floors, the healing loop's first use (healing.py).
+
+    pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--out FILE]
+
+Run in a repository's clone. pubrules raises what an update alone can raise
+(`raise_floors`, which `pubrules floors apply` runs too) and says why it left the rest. For an npm copy
+npm itself left where it was, this looks for what holds it:
+
+- `floors/exact-override`: package.json overrides the package at the very version of the
+  copy. npm lets that win over the range pubrules adds. `raise-override` raises it.
+- `floors/pinned-elsewhere`: another file, such as a Dockerfile or a workflow, names the
+  same version of the package. They must move together, and CI may not notice when they
+  don't, so no repair takes it.
+- `floors/direct-dependency`: package.json depends on the package itself, and npm refuses
+  an override of that (EOVERRIDE).
+- `floors/unknown`: none of these. It is never guessed.
+
+The other causes are pubrules' own: `newer-major`, `requirement`, `too-new`, `audit`,
+`unresolved` and `old-pubrules`.
+
+It prints what moved, a line each, then `left: ` lines, as `pubrules floors apply` does, and
+writes the same to --out as JSON, with causes, for the nightly's message.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from pubrules.api import (
+    FLOOR_CAUSES,
+    CopyBelow,
+    LeftCopy,
+    LockedCopy,
+    RaisedFloors,
+    change_npm,
+    copies_below,
+    locked_copies,
+    newest_fix,
+    raise_floors,
+)
+
+from .healing import Found, Repair, Use, heal, read
+
+USE = "floors"
+FILE = "floors.json"
+MANIFEST = "package.json"
+# pubrules' names for "npm was asked, and the copy is where it was".
+HELD = ("still-below", "npm-failed")
+# The causes that are pubrules' last word: nothing here looks further.
+SAID = frozenset(FLOOR_CAUSES) - {*HELD}
+CAUSES = {f"{USE}/{cause}": says for cause, says in {
+    "newer-major": "its fix is only in a newer major",
+    "requirement": "Cargo.toml allows no fixed version",
+    "too-new": "its fix is too new, or needs something that is",
+    "audit": "it needs a cargo vet audit",
+    "unresolved": "pip finds no set of versions with its fix",
+    "old-pubrules": "the repository's own pubrules is too old for floors",
+    "exact-override": "an exact npm override holds it",
+    "pinned-elsewhere": "another file names the same version",
+    "direct-dependency": "package.json depends on it directly, and npm refuses an override",
+    "unknown": "what holds it is not known",
+}.items()}
+# Files that name versions without choosing one.
+RECORDS = re.compile(r"(^|/)(package-lock\.json|floors\.json|cublets\.json|CHANGELOG[^/]*|[^/]+\.(md|lock|publet))$"
+                     r"|(^|/)(corpus|node_modules|unreleased)/")
+DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+
+
+def manifest_of(lock: str) -> str:
+    return (Path(lock).parent / MANIFEST).as_posix()
+
+
+def named_elsewhere(root: Path, package: str, version: str, manifest: str) -> list[str]:
+    """The other committed files that name this version of the package: `NAME@VERSION`,
+    `"NAME": "VERSION"`, `NAME==VERSION`, `NAME_VERSION=VERSION` and the like."""
+    names = re.compile(rf"(?<![\w.-]){re.escape(package)}(?:[_-]version)?[\"']?\s*(?:@|={{1,2}}|:|/|\s)\s*[\"']?[v^~]?"
+                       rf"{re.escape(version)}(?![\w-]|\.\d)", re.I)
+    said = subprocess.run(["git", "grep", "-lzIF", "-e", version], cwd=root, capture_output=True, text=True, check=False)
+    return [p for p in sorted(filter(None, said.stdout.split("\0"))) if p != manifest and not RECORDS.search(p)
+            and names.search((root / p).read_text(encoding="utf-8", errors="replace"))]
+
+
+def what_holds(root: Path, copy: LockedCopy) -> str:
+    """The cause's name, for a copy npm left below its floor."""
+    if copy.ecosystem != "npm":
+        return "unknown"
+    manifest = manifest_of(copy.lock)
+    config = json.loads((root / manifest).read_text(encoding="utf-8"))
+    exact = config.get("overrides", {}).get(copy.package) == copy.version
+    direct = any(copy.package in config.get(kind, {}) for kind in DEPENDENCIES)
+    if (exact or direct) and named_elsewhere(root, copy.package, copy.version, manifest):
+        return "pinned-elsewhere"
+    # npm refuses an override of a direct dependency unless both ask for the same.
+    return "direct-dependency" if direct else "exact-override" if exact else "unknown"
+
+
+def raise_override(root: Path, found: Found) -> str:
+    below: CopyBelow = found.data[0]
+    floors: list[dict] = found.data[1]
+    package, version = below.copy.package, newest_fix(below)
+    if version is None:
+        return "no version it may go to is old enough yet"
+
+    def edit(config: dict) -> None:
+        # The range pubrules added beside it goes: the exact one holds every copy.
+        kept = {k: v for k, v in config["overrides"].items() if not k.startswith((f"{package}@<", f"{package}@>"))}
+        config["overrides"] = kept | {package: version}
+
+    return change_npm(root, below.copy.lock, floors, edit)
+
+
+def use(root: Path = Path(), raised: RaisedFloors | None = None) -> Use:
+    """The use, for a repository pubrules has raised what it can in; without one, its names."""
+    def look() -> list[Found]:
+        if raised is None:
+            return []
+        why: dict[LockedCopy, LeftCopy] = {x.copy: x for x in raised.left if x.copy}
+        out = []
+        for b in copies_below(root, raised.floors):
+            c = b.copy
+            said = why.get(c)
+            told = said is not None and said.cause in SAID
+            cause = said.cause if told else what_holds(root, c)
+            at = f"{c.package} {c.version} at {c.where or c.lock}" + (f" ({c.lock})" if "/" in c.lock and c.where else "")
+            line = said.why if told else f"{at}: still below {b.floor['min']} after the update"
+            out.append(Found(f"{USE}/{cause}", c.package, line, (b, raised.floors)))
+        return out
+
+    return Use(USE, CAUSES, {"raise-override": Repair(lambda f: raise_override(root, f))}, look,
+               lambda f: [manifest_of(f.data[0].copy.lock), f.data[0].copy.lock])
+
+
+USES = {USE: use()}
+
+
+def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Path | None) -> int:
+    rules, problems = read(rules_file, USES)
+    for p in problems:
+        print(f"::warning::healing: {p}", file=sys.stderr)
+    raised = raise_floors(root, floors)
+    moved = list(raised.moved)
+    # What is about no copy below a floor: a missing audit, or a pubrules too old for floors.
+    apart = [Found(f"{USE}/{x.cause}", x.why.split()[0] if x.cause == "audit" else "pubrules", x.why)
+             for x in raised.left if x.copy is None]
+    done = heal(root, use(root, raised), rules, trial=trial)
+    done.left = apart + done.left
+    now = {(c.lock, c.where): c.version for c in locked_copies(root)}
+    for r in done.repaired:
+        c = r.found.data[0].copy
+        moved.append(f"{c.package} {c.version} -> {now.get((c.lock, c.where), 'gone')} at {c.where} in {c.lock}: "
+                     f"{CAUSES[r.found.cause]}, so {r.repair} changed {manifest_of(c.lock)} ({r.mode})")
+    for line in moved:
+        print(line)
+    for f in done.left:
+        print(f"left: {f.line}")
+    for line in raised.waiting:
+        print(f"waits: {line}", file=sys.stderr)
+    if out:
+        out.write_text(json.dumps(done.record(CAUSES), indent=2) + "\n", encoding="utf-8")
+    return 0

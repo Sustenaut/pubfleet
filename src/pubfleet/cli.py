@@ -9,6 +9,8 @@
     pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
     pubfleet pubrules-api --check
     pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
+    pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--out FILE]
+    pubfleet healing --check [FILE]
     pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
     pubfleet third-party --locks BASE HEAD --out FILE | --read FILE --out DIR [--minutes M]
     pubfleet sla --derive|--budget [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
@@ -149,6 +151,17 @@ def parser() -> argparse.ArgumentParser:
                    help="with --expired or --advisories: every governed repository with lock files, checked out")
     p.add_argument("file", nargs="?", type=Path, default=Path("floors.json"), metavar="FILE",
                    help="the floors file (default: floors.json)")
+    p = commands.add_parser("heal", help="raise the repository this runs in to the advisory floors, and repair by "
+                                         "the healing rules what an update alone can't raise")
+    p.add_argument("use", choices=["floors"])
+    p.add_argument("file", type=Path, metavar="FLOORS", help="the fleet's floors file")
+    p.add_argument("--rules", type=Path, metavar="FILE", help="the healing rules (none: nothing is repaired)")
+    p.add_argument("--no-trial", action="store_true", help="make no repair a person must merge (mode propose)")
+    p.add_argument("--out", type=Path, metavar="FILE", help="also write what was repaired and left, by cause, as JSON")
+    p = commands.add_parser("healing", help="check a state repository's healing rules")
+    p.add_argument("--check", action="store_true", required=True, help="fail on a rule the nightly can't use")
+    p.add_argument("file", nargs="?", type=Path, default=Path("healing.json"), metavar="FILE",
+                   help="the rules file (default: healing.json)")
     p = commands.add_parser("fleet-runs", help="check a state repository's fleet-runs.json, the "
                                                "fleet-wide runs a control plane starts on a schedule")
     what = p.add_mutually_exclusive_group(required=True)
@@ -231,6 +244,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
         return check()
     if args.command == "floors":
         return floors(args)
+    if args.command == "heal":
+        from .heal_floors import run as heal  # noqa: PLC0415
+        return heal(Path(), confined(args.file, "the floors file"),
+                    confined(args.rules, "the --rules file") if args.rules else None, not args.no_trial,
+                    confined(args.out, "the --out file") if args.out else None)
+    if args.command == "healing":
+        from .heal_floors import USES  # noqa: PLC0415
+        from .healing import check as healing  # noqa: PLC0415
+        return healing(confined(args.file, "the rules file"), USES)
     if args.command == "fleet-runs":
         from .fleet_runs import change, check as fleet_runs  # noqa: PLC0415
         if args.set:

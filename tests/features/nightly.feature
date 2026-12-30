@@ -294,6 +294,28 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And the message says "advisory floors are green"
     And the message does not say "nights"
 
+  Scenario: A repair on trial makes the green pull request a person's
+    Given pubrules floors apply raises a copy, reporting "minimatch 11.0.10 -> 11.0.28 at node_modules/minimatch"
+    And a repair at "propose" raised "minimatch", which was held because "an exact npm override holds it"
+    And the repository releases a package
+    When the security pass runs
+    Then the pull request is not queued
+    And the message says "with a repair on trial (minimatch: an exact npm override holds it): merge it when you are ready; the bumps wait on it"
+
+  Scenario: A repair whose rule is trusted merges as any other green pull request
+    Given pubrules floors apply raises a copy, reporting "minimatch 11.0.10 -> 11.0.28 at node_modules/minimatch"
+    And a repair at "heal" raised "minimatch", which was held because "an exact npm override holds it"
+    And the repository releases a package
+    When the security pass runs
+    Then the message says "merged: advisory floors are green"
+
+  Scenario: What is left goes to the message with its cause
+    Given pubrules floors apply raises a copy, reporting "semver 7.7.0 -> 7.8.6 at node_modules/semver"
+    And "tar" is left for the cause "floors/unknown", "what holds it is not known"
+    And CI fails
+    When the security pass runs
+    Then what is told carries the cause "floors/unknown" for "tar"
+
   Scenario: The floors commit carries a security change row for the package pubrel releases
     Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
     And the repository releases a package with pubrel
@@ -427,6 +449,12 @@ Feature: The nightly keeps every governed repository current, through a pull req
     And the floors commit carries a "security" change row
     And the nightly pull request's body lists "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)" under "Advisory floors"
     And the message says "updates are green (pins floors)"
+
+  Scenario: The bumps carry no repair on trial, since they merge by themselves
+    Given pubrules nightly makes the commits "pins"
+    And pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
+    When the update script runs
+    Then the floors were raised with no repair on trial
 
   Scenario: When the dependency updates fail CI, the pins go alone with the floors
     Given pubrules nightly makes the commits "pins deps"
@@ -737,6 +765,27 @@ Feature: The nightly keeps every governed repository current, through a pull req
       *Merged, with a release to approve*
       • d <https://github.com/o/d/pull/5|#5>: labelled release-d, merged: approve its release when asked
       *Merged*: a <https://github.com/o/a/pull/1|#1>, a <https://github.com/o/a/pull/2|#2>
+      """
+
+  Scenario: One cause in several repositories is one line, with a warning sign from its seventh day
+    Given the jobs told:
+      | repo | state  | text                              | pr |
+      | o/a  | failed | advisory floors fail: u           | 1  |
+      | o/b  | failed | advisory floors fail: u           | 2  |
+      | o/c  | failed | updates fail: u                   | 3  |
+      | o/d  | person | advisory floors left, no pull request |    |
+    And the line of "o/a" says "tar" is left for "floors/unknown", "what holds it is not known", open for 8 days
+    And the line of "o/b" says "tar" is left for "floors/unknown", "what holds it is not known", open for 1 days
+    And the line of "o/d" says "uuid" is left for "floors/newer-major", "its fix is only in a newer major", open for 2 days
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 0 merged, 1 for you, 3 failed, 0 with nothing new. <https://run|The run>
+      *Failed*
+      • c <https://github.com/o/c/pull/3|#3>: updates fail: u
+      *Held below an advisory floor*
+      • uuid: its fix is only in a newer major, in 1 repository since 2026-12-28: d
+      • :warning: tar: what holds it is not known, in 2 repositories since 2026-12-22: a <https://github.com/o/a/pull/1|#1>, b <https://github.com/o/b/pull/2|#2>
       """
 
   Scenario: A dependency cycle is in the message

@@ -24,6 +24,7 @@ GITHUB = Path(__file__).resolve().parents[2] / ".github"
 SCRIPT = GITHUB / "nightly" / "update.sh"
 SECURITY = GITHUB / "nightly" / "security.sh"
 UPDATE = GITHUB / "nightly" / "update.sh"
+NOW = 1798617600  # 30 December 2026, 08:00 UTC: when the message scenarios are written
 
 
 @when(parsers.parse('I parse the workflow "{name}"'), target_fixture="workflow")
@@ -219,7 +220,6 @@ def update_apart(workflow):
 # pubrules, gh and sleep standing in ----------------------------------------------
 
 FAKE_PUBRULES = """#!/usr/bin/env bash
-# floors apply: raise what $MOVE names (a line of Cargo.lock), print the report.
 # record: write a change row named by the clock, as pubrel does, when $ROWS is set.
 if [ "$1" = "record" ]; then
   [ "$2 $3 ${PUBRULES_ANY_VERSION:-}" = "--category security 1" ] || exit 2
@@ -242,7 +242,16 @@ if [ "$1" = "nightly" ]; then
   echo "${made# }"
   exit 0
 fi
-[ "$1 $2" = "floors apply" ] || exit 2
+exit 2
+"""
+
+# pubfleet as it is, except `heal floors`: raise what $MOVE names (a line of Cargo.lock), print the
+# report, and write $HEALED, what was repaired and left by cause, to --out.
+FAKE_PUBFLEET = f"""#!/usr/bin/env bash
+if [ "$1 $2" != "heal floors" ]; then exec "{Path(sys.executable).parent}/pubfleet" "$@"; fi
+""" + """echo "$*" >> "$GH_LOG.heals"
+for last; do :; done
+if [ -n "${HEALED:-}" ]; then printf '%s' "$HEALED" > "$last"; fi
 if [ -n "${MOVE:-}" ]; then printf '%s\\n' "$MOVE" >> Cargo.lock; fi
 if [ -n "${COPIES:-}" ]; then echo '{"floors": ["new"]}' > floors.json; fi
 printf '%s' "${REPORT:-}"
@@ -335,7 +344,7 @@ def night(tmp_path):
     clone = tmp_path / "clone"
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    for name, text in (("pubrules", FAKE_PUBRULES), ("gh", FAKE_GH), ("sleep", FAKE_SLEEP), ("date", FAKE_DATE)):
+    for name, text in (("pubrules", FAKE_PUBRULES), ("pubfleet", FAKE_PUBFLEET), ("gh", FAKE_GH), ("sleep", FAKE_SLEEP), ("date", FAKE_DATE)):
         (bin_ / name).write_text(text)
         (bin_ / name).chmod(0o755)
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
@@ -416,6 +425,42 @@ def same_updates(night, number):
     night["env"]["OPEN_NIGHTLY"] = str(number)
     for name in ("gh.log", "told.jsonl", "summary.md"):
         (night["tmp"] / name).unlink()
+
+
+def healed(night, key, cause, says, about, **more):
+    block = json.loads(night["env"].get("HEALED", '{"repaired": [], "left": []}'))
+    block[key].append({"cause": cause, "says": says, "about": about, "line": f"{about}: {says}", **more})
+    night["env"]["HEALED"] = json.dumps(block)
+
+
+@given(parsers.parse('a repair at "{mode}" raised "{about}", which was held because "{says}"'))
+def repaired(night, mode, about, says):
+    healed(night, "repaired", "floors/exact-override", says, about, repair="raise-override", mode=mode)
+
+
+@given(parsers.parse('"{about}" is left for the cause "{cause}", "{says}"'))
+def left_by_cause(night, about, cause, says):
+    healed(night, "left", cause, says, about)
+
+
+@given("CI fails")
+def ci_fails(night):
+    night["env"]["CI_RESULT"] = "failure"
+
+
+@then(parsers.parse('what is told carries the cause "{cause}" for "{about}"'))
+def told_cause(ran, cause, about):
+    assert [(x["cause"], x["about"]) for x in ran["told"][-1]["left"]] == [(cause, about)], ran["told"]
+
+
+@then("the pull request is not queued")
+def not_queued(ran):
+    assert "enqueuePullRequest" not in ran["gh"] and ran["told"][-1]["state"] == "person", ran
+
+
+@then("the floors were raised with no repair on trial")
+def no_trial(ran):
+    assert " --no-trial " in (ran["night"]["tmp"] / "gh.log.heals").read_text()
 
 
 @given("the repository releases a package with pubrel")
@@ -997,6 +1042,16 @@ def jobs_told(told, datatable):
                 f.write(json.dumps({"repo": repo, "state": state, "text": text, "pr": pr}) + "\n")
 
 
+@given(parsers.parse('the line of "{repo}" says "{about}" is left for "{cause}", "{says}", open for {days:d} days'))
+def line_left(told, repo, about, cause, says, days):
+    name = repo.split("/")[1]
+    path = told["dir"] / f"told-{name}" / f"{name}.jsonl"
+    *others, last = path.read_text().splitlines()
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - days * 86400))
+    line = json.loads(last) | {"left": [{"cause": cause, "says": says, "about": about}], "since": since}
+    path.write_text("\n".join([*others, json.dumps(line)]) + "\n")
+
+
 @given(parsers.parse('the job of "{repo}" left nothing'))
 def left_nothing(told, repo):
     told["repos"].append(repo)
@@ -1009,7 +1064,7 @@ def cycles_failed(told):
 
 @when("the message is written", target_fixture="message")
 def message_written(told):
-    env = {**os.environ, "REPOS": json.dumps(told["repos"]), "RUN_URL": "https://run", "CYCLES": told["cycles"]}
+    env = {**os.environ, "REPOS": json.dumps(told["repos"]), "RUN_URL": "https://run", "CYCLES": told["cycles"], "NOW": str(NOW)}
     done = subprocess.run([str(GITHUB / "nightly" / "message.sh"), str(told["dir"])], env=env,
                           capture_output=True, text=True, check=True)
     return done.stdout

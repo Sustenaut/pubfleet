@@ -66,6 +66,11 @@ holds it to, and which the installed pubrules.api must export:
   pubrules reads in every repository), `pubrules.api.locked_copies`,
   `pubrules.api.in_affected_range`, `pubrules.api.version_key` and
   `pubrules.api.fixes_waiting`, for `pubfleet floors`;
+- raising a repository to them, for `pubfleet heal floors`: `pubrules.api.raise_floors`,
+  `pubrules.api.copies_below`, `pubrules.api.newest_fix` and `pubrules.api.change_npm`, what
+  they answer with (`pubrules.api.RaisedFloors`, `pubrules.api.LeftCopy`,
+  `pubrules.api.CopyBelow`, `pubrules.api.LockedCopy`), and every cause a copy is left for,
+  `pubrules.api.FLOOR_CAUSES`;
 - `pubrules.api.confined`, for the files a command is given.
 
 A name pubfleet wants beyond these is a sign the code belongs on one side or
@@ -561,13 +566,15 @@ commit (`.github/nightly/deploys.sh`) and fails when one does. Nothing is rolled
 
 **One message.** Each repository's job writes down what it did (`tell` in `lib.sh`), and
 once all are done the message job puts it in one message (`.github/nightly/message.sh`):
-the counts, then what failed, what waits for a person, and what merged. With the notify
+the counts, then what failed, what one cause holds below an advisory floor (one line for
+every repository it holds, with a warning sign from its seventh day), what waits for a
+person, and what merged. With the notify
 secrets it is one Slack DM. Without them nothing is sent, and the caller finds the text in
 the workflow's output `message`, to send with what it has to say itself.
 
 **The security pass.** Before that, when the `floors` input hands in the fleet's
 advisory floors (release-state's `floors.json`, checked with `pubfleet floors
---check`), `.github/nightly/security.sh` runs `pubrules floors apply` on a
+--check`), `.github/nightly/security.sh` runs `pubfleet heal floors` on a
 `pubrules-security` branch made fresh from main each night, and keeps one pull
 request, "Security: advisory floors", that lists the locked copies raised and
 those left for a person (a requirement that excludes the floor, a crate cargo vet
@@ -575,6 +582,36 @@ does not cover yet, a pinned pubrules older than 0.60.0). A green one
 is handed on the same way, labelled for the security release its change row asks for, and
 where it merges the bumps follow in the same run. While it is open the update job leaves
 them for another night; from its third night open, the message says the bumps wait on it.
+
+**Healing.** `pubfleet heal floors FLOORS --rules healing.json` has pubrules raise what an
+update alone can raise, then names what holds each npm copy that is still below its floor,
+and repairs it where the `healing` input (release-state's `healing.json`) has a rule for
+that cause. The loop (`src/pubfleet/healing.py`) knows nothing of floors, which are its
+first use (`src/pubfleet/heal_floors.py`):
+
+    {"version": 1, "rules": {
+      "floors/exact-override": {"repair": "raise-override", "within": "major", "mode": "propose",
+                                "why": "an exact version beats the range the nightly adds"}}}
+
+| Cause | What holds the copy | Repair |
+| --- | --- | --- |
+| `floors/exact-override` | package.json overrides it at that very version | `raise-override` |
+| `floors/pinned-elsewhere` | another file, such as a Dockerfile, names the same version | none: they move together |
+| `floors/direct-dependency` | package.json depends on it, and npm refuses an override | none yet |
+| `floors/unknown` | none of these | none |
+| `floors/newer-major`, `requirement`, `too-new`, `audit`, `unresolved`, `old-pubrules` | what pubrules said | none |
+
+A repair is undone, with everything as it was, when the copy is still below its floor,
+another falls below one, or a file outside that package.json and its lock changed.
+`change_npm` in pubrules also undoes one that lowers a package, crosses a major or takes a
+version that is too new. The modes: `report` changes nothing. `propose` makes the security
+pull request a person's to merge, and while it is open that repository's other floors and
+bumps wait, so a trial should be short; the bumps' own pull request carries no such repair.
+`heal` lets it merge where the nightly merges anyway. The file can only take away: without
+it, or where a rule can't be used, the cause is reported with a warning and the ordinary floors go
+in. `pubfleet healing --check` refuses such a rule, and one whose `why` names a repository,
+since the nightly's logs are public. It should be a required check where the file lives,
+and only a person should merge a change to it.
 
 **Where floors come from.** `pubfleet floors --advisories OUT --repos DIR...
 floors.json` asks OSV, through integrations' `osv.audit`, which advisories affect
