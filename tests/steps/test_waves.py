@@ -110,6 +110,43 @@ def not_json(reports):
     reports["junk"] = "not json"
 
 
+@pytest.fixture
+def approved():
+    return {"packages": []}
+
+
+@given(parsers.re(r"the approved wave is (?P<text>\w+ [a-z-]+(?:, \w+ [a-z-]+)*)$"))
+def approved_wave(approved, text):
+    for name, outcome in (one.split(" ") for one in text.split(", ")):
+        approved["packages"].append({"repository": f"example-org/{name}", "package": name,
+                                     "sha": sha(f"example-org/{name}"), "outcome": outcome})
+
+
+@given("the approved wave is those 33")
+def approved_many(approved):
+    approved_wave(approved, ", ".join(f"extra{n:02d} waiting" for n in range(33)))
+
+
+@given(parsers.parse('"{repository}" was approved at another commit'))
+def approved_elsewhere(approved, repository):
+    next(p for p in approved["packages"] if p["repository"] == repository)["sha"] = "0" * 40
+
+
+@given(parsers.parse('"{repository}" was approved as the package "{package}"'))
+def approved_as(approved, repository, package):
+    next(p for p in approved["packages"] if p["repository"] == repository)["package"] = package
+
+
+@given(parsers.parse("the approved wave's file holds {text}"))
+def approved_text(approved, text):
+    approved["text"] = text
+
+
+@given(parsers.parse('no report came for "{repository}"'))
+def no_report(reports, repository):
+    del reports[repository]
+
+
 def _served(listed, repo):
     """The repos file, and the listed repositories as recorded GitHub responses."""
     responses = {}
@@ -148,6 +185,12 @@ def find(listed, reports, repo, pubtest_ctx):
 @when(parsers.parse('I find the next wave of "{package}" only'), target_fixture="result")
 def find_only(listed, reports, repo, pubtest_ctx, package):
     return _run(listed, reports, repo, pubtest_ctx, True, f" --only {package}")
+
+
+@when("I find the next tier", target_fixture="result")
+def find_tier(listed, reports, repo, pubtest_ctx, approved):
+    (repo / "approved.json").write_text(approved.pop("text", None) or json.dumps(approved), encoding="utf-8")
+    return _run(listed, reports, repo, pubtest_ctx, True, " --wave approved.json")
 
 
 @when("I find the next wave, printed", target_fixture="result")
@@ -202,6 +245,25 @@ def wave_two(repo):
 @then(parsers.re(r"the wave is (?P<text>\w+ \d\S*)$"))
 def wave_is(repo, text):
     assert sorted(_rows((repo / "wave.json").read_text())) == _wanted(text)
+
+
+@then(parsers.re(r'the tier is "(?P<names>[^"]*)"$'))
+def tier_is(repo, names):
+    assert ", ".join(name for name, _ in _rows((repo / "wave.json").read_text())) == names
+
+
+def _whys(repo, which: str) -> str:
+    return "; ".join(" ".join(filter(None, (one["package"], one.get("outcome")))) + f": {one['why']}" for one in json.loads((repo / "wave.json").read_text())[which])
+
+
+@then(parsers.re(r'out of the wave is "(?P<whys>[^"]*)"$'))
+def out_is(repo, whys):
+    assert _whys(repo, "out") == whys
+
+
+@then(parsers.re(r'held back is "(?P<whys>[^"]*)"$'))
+def held_is(repo, whys):
+    assert _whys(repo, "held") == whys
 
 
 @then("the wave is empty")

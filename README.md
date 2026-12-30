@@ -425,7 +425,7 @@ file and line of each edge; a cycle, or a file that could not be read, exits 1.
 
 ## The next wave of releases
 
-`pubfleet waves --next --repos FILE --ready DIR [--only PACKAGE] [--out FILE]` finds the next wave of the
+`pubfleet waves --next --repos FILE --ready DIR [--only PACKAGE | --wave FILE] [--out FILE]` finds the next wave of the
 night's releases for pubrules' release-wave workflow. DIR holds one JSON file per
 repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `pubrel ready
 --json` printed on that commit and `package` is release.json's `name`.
@@ -446,6 +446,17 @@ repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `
   the repos file doesn't list, or one it can't read from GitHub writes an empty wave and exits
   1, since the graph is then unknown. The engine refuses an empty wave, so release-wave.yml
   posts nothing for one.
+
+With `--wave FILE` in place of `--only`, it finds the next tier of a wave a person approved as one list. FILE is
+`{"packages": [{"repository", "package", "sha", "outcome"}]}`, where `sha` is main's commit at the start and
+`outcome` is `waiting`, `released`, `nothing`, `failed`, `moved` or `left-out`.
+
+- Only a `waiting` package can be in a tier, so each is tried once, and only at the commit the list names.
+- A package of the list that isn't released holds back every one that needs it, unless it turned out to have
+  `nothing` to release. One that isn't on the list, such as one that became due since, holds back nobody.
+- The output also has `out`, the waiting packages that can't go in this wave any more, and `held`, those that
+  wait for another or that no report came for, each as `{"repository", "package", "why"}`. One of `out` also has the `outcome`
+  the list gives it from then on. When `packages` is empty, the wave is over.
 
 `pubfleet waves --scope PACKAGE --repos FILE` prints which repository a wave of that package has to
 look at, as a JSON array: the one that releases it. No other can change whether it goes, so `pubrel
