@@ -357,3 +357,22 @@ def wave_holds(repo, count):
 @then(parsers.parse("the printed wave is {text}"))
 def printed(result, text):
     assert sorted(_rows(result.stdout)) == _wanted(text)
+
+
+@when("the engine forecasts the next wave of base, middle and top", target_fixture="forecast")
+def engine_forecast(capsys):
+    from pubfleet import waves
+    from pubfleet.cycles import Edge, Graph
+    g = Graph(repos={}, undeclared=[], edges={
+        "example-org/middle": [Edge("example-org/middle", "example-org/base", "pyproject.toml:1")],
+        "example-org/top": [Edge("example-org/top", "example-org/middle", "pyproject.toml:1")]})
+    rows = {r: {"repository": r} for r in ("example-org/base", "example-org/middle", "example-org/top")}
+    found = waves.next_wave(g, rows)
+    return found, capsys.readouterr().err
+
+
+@then("the forecast is base, and middle and top wait")
+def forecast_is(forecast):
+    (wave, waiting), said = forecast
+    assert wave == [{"repository": "example-org/base"}]
+    assert sorted(waiting) == ["example-org/middle", "example-org/top"] and said == ""

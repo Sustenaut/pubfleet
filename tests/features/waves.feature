@@ -83,6 +83,10 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     And stderr mentions "waiting: example-org/apart: waits for example-org/base"
     And stderr mentions "order: example-org/apart waits for example-org/base: apart starts base"
 
+  Scenario: The engine's forecast, whose rows name only the repository, is ordered by the pins
+    When the engine forecasts the next wave of base, middle and top
+    Then the forecast is base, and middle and top wait
+
   Scenario: What pubdep could not read of a repository is said
     Given "example-org/base" is due to release 0.2.0
     And the facts of "base" say "base imports gone, which was not found"

@@ -143,8 +143,8 @@ def stand_in(package: str, version: str) -> dict[str, Any]:
             "to": {package: version}}
 
 
-def ordered(units: dict[str, dict[str, Any]], g: Graph | None, members: dict[str, tuple[str, str]],
-            say: bool = True) -> dict[str, set[str]]:
+def ordered(units: dict[str, dict[str, Any]], g: Graph | None, members: dict[str, tuple[str, str]]) \
+        -> dict[str, set[str]]:
     """Which of `members` (repository -> its package and version) each of them waits for. pubdep's
     order answers for those with facts. One without (pubdep failed, its job was lost, or the report
     is of a workflow before facts) is given to pubdep as a stand-in that knows nothing of its code,
@@ -153,13 +153,11 @@ def ordered(units: dict[str, dict[str, Any]], g: Graph | None, members: dict[str
     blind = sorted(members.keys() - units.keys())
     plan = order.waits({r: units[r] if r in units else stand_in(*members[r]) for r in sorted(members)}) \
         if members else {}
-    if say:
-        said({r: one for r, one in plan.items() if r not in blind})
+    said({r: one for r, one in plan.items() if r not in blind})
     waits = {r: {edge["on"] for edge in plan[r]["waits"]} if r in plan else set() for r in members}
     for one in blind:
-        if say:
-            print(f"order: {one}: no facts of its code, so its pins say what it waits for and what waits for it",
-                  file=sys.stderr)
+        print(f"order: {one}: no facts of its code, so its pins say what it waits for and what waits for it",
+              file=sys.stderr)
         for other in members.keys() - {one}:
             if g is not None and one in below(g, other):
                 waits[other].add(one)
@@ -198,12 +196,15 @@ def next_wave(g: Graph | None, rows: dict[str, dict[str, str]], only: str = "",
     package to release, which waits for no other and needs no facts; empty for all that can go.
     `units` are the facts and versions to come of the due repositories that have facts, as
     `pubdep.order.waits` takes them; the rest are ordered as `ordered` says. Without `units`
-    (the engine's forecast), the pins alone give the order, and nothing is said."""
+    (the engine's forecast, whose rows name only the repository), the pins alone give the order, and
+    nothing is said."""
     if only:
         return ([row for row in rows.values() if row["package"] == only],
                 {r: f"this wave is of {only} only" for r, row in rows.items() if row["package"] != only})
-    waits = ordered(units or {}, g, {r: (row["package"], row["version"]) for r, row in rows.items()},
-                    say=units is not None)
+    if units is None:  # the engine's forecast: its rows name the repository only, and the pins decide
+        waits = {r: {other for other in rows if other != r and g is not None and other in below(g, r)} for r in rows}
+    else:
+        waits = ordered(units, g, {r: (row["package"], row["version"]) for r, row in rows.items()})
     waiting: dict[str, str] = {}
     wave = []
     for repository in sorted(rows):
