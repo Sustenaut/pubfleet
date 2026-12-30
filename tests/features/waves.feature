@@ -1,9 +1,12 @@
 Feature: pubfleet waves --next finds the next wave of the night's releases
-  pubrules' release-wave workflow keeps each repository's `pubrel ready --json` report in a
-  directory. A repository is due when its report is ready and plans its package. The next
-  wave is every due repository none of whose dependencies, however far down, is due: those
-  release first, and the ones that need them follow in a later wave, once the nightly's bump
-  moved their pins. It writes the body the engine's POST /waves takes.
+  pubrules' release-wave workflow keeps each repository's `pubrel ready --json` report, with
+  what `pubdep facts` says of its code, in a directory. A repository is due when its report is
+  ready and plans its package. The order comes from the code each package uses
+  (pubdep's order): the next wave is every due repository that waits for no due one, and the
+  ones that wait follow in a later wave. It writes the body the engine's POST /waves takes.
+  A repository that keeps no record counts as a whole: what its manifest requires, changed in
+  ways nobody knows, so it waits for each due repository it requires. One whose report has no
+  facts is still due; its pins say what it waits for, and what waits for it.
 
   Background:
     Given a scratch directory
@@ -13,24 +16,69 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     And the repository "example-org/top" is the package "top", which needs "middle"
     And the repository "example-org/apart" is the package "apart"
 
-  Scenario: Only due repositories whose dependencies are none of them due go first
+  Scenario: Only due repositories that wait for no due one go first, and why each waits is said
     Given "example-org/base" is due to release 0.2.0
-    And "example-org/top" is due to release 1.1.0
+    And "example-org/middle" is due to release 0.3.0
     And "example-org/apart" is due to release 0.9.0
     When I find the next wave
     Then it succeeds
     And the wave is base 0.2.0 and apart 0.9.0, each at its commit with its plan SHA-256
-    And stderr mentions "waiting: example-org/top: waits for example-org/base"
+    And stderr mentions "waiting: example-org/middle: waits for example-org/base"
+    And stderr mentions "order: example-org/middle waits for example-org/base: middle uses base: its code or what it uses moved, and no rule or vector says what it does"
     And it prints "the next wave: 2 packages (apart, base)"
 
-  Scenario: A repository waits for a due dependency however far down
+  Scenario: A repository waits only for what it uses itself, not for what that uses
     Given "example-org/base" is due to release 0.2.0
     And "example-org/middle" is not ready: "audit/middle-0.3.0.md is missing"
     And "example-org/top" is due to release 1.1.0
     When I find the next wave
-    Then the wave is base 0.2.0
+    Then the wave is base 0.2.0 and top 1.1.0
     And stderr mentions "not due: example-org/middle: not ready: audit/middle-0.3.0.md is missing"
+
+  Scenario: One whose used code didn't change waits for nobody
+    Given the record of "middle" says it uses "base"
+    And the record of "base" says its code is "unchanged"
+    And "example-org/base" is due to release 0.2.0
+    And "example-org/middle" is due to release 0.3.0
+    When I find the next wave
+    Then the wave is base 0.2.0 and middle 0.3.0
+
+  Scenario: One whose used code breaks its interface waits, and a person should look
+    Given the record of "middle" says it uses "base"
+    And the record of "base" says its code is "interface-break"
+    And "example-org/base" is due to release 0.2.0
+    And "example-org/middle" is due to release 0.3.0
+    When I find the next wave
+    Then the wave is base 0.2.0
+    And stderr mentions "order: look: example-org/middle waits for example-org/base"
+
+  Scenario: A report of a workflow before facts gives the order of its pins, however far down
+    Given the reports are of a workflow before facts
+    And "example-org/base" is due to release 0.2.0
+    And "example-org/middle" is not ready: "audit/middle-0.3.0.md is missing"
+    And "example-org/top" is due to release 1.1.0
+    When I find the next wave
+    Then the wave is base 0.2.0
     And stderr mentions "waiting: example-org/top: waits for example-org/base"
+    And stderr mentions "order: example-org/top: no facts of its code, so its pins say what it waits for and what waits for it"
+
+  Scenario: One whose facts pubdep couldn't give is due, and its pins order it both ways
+    Given "example-org/base" is due to release 0.2.0
+    And "example-org/middle" is due to release 0.3.0
+    And "example-org/top" is due to release 1.1.0
+    And pubdep gave no facts for "base": "pubdep facts failed"
+    When I find the next wave
+    Then the wave is base 0.2.0
+    And stderr mentions "order: example-org/base: pubdep gave no facts: pubdep facts failed"
+    And stderr mentions "waiting: example-org/middle: waits for example-org/base"
+    And stderr mentions "waiting: example-org/top: waits for example-org/base, example-org/middle"
+
+  Scenario: What pubdep could not read of a repository is said
+    Given "example-org/base" is due to release 0.2.0
+    And the facts of "base" say "base imports gone, which was not found"
+    When I find the next wave
+    Then the wave is base 0.2.0
+    And stderr mentions "order: example-org/base: not known: base imports gone, which was not found"
 
   Scenario: A dependency with nothing to release holds nothing back
     Given "example-org/middle" has nothing to release
@@ -125,13 +173,21 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     And stderr mentions "example-org/elsewhere is not in the repos file"
     And the wave is empty
 
-  Scenario: A repository that can't be read fails the wave
-    Given "example-org/base" is due to release 0.2.0
+  Scenario: A repository that can't be read fails the wave when the pins must stand in for facts
+    Given the reports are of a workflow before facts
+    And "example-org/base" is due to release 0.2.0
     And the repository "example-org/apart" can't be read
     When I find the next wave
     Then it fails
     And stderr mentions "example-org/apart"
     And the wave is empty
+
+  Scenario: A repository that can't be read doesn't stop a wave whose every package has facts
+    Given "example-org/base" is due to release 0.2.0
+    And the repository "example-org/apart" can't be read
+    When I find the next wave
+    Then it succeeds
+    And the wave is base 0.2.0
 
   Scenario: Without --out the wave is printed
     Given "example-org/base" is due to release 0.2.0
@@ -157,10 +213,10 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
 
       Examples:
         | wave                                                       | tier        | out | held                                                                                              |
-        | base waiting, middle waiting, top waiting, apart waiting   | apart, base |     | middle: needs example-org/base; top: needs example-org/base, example-org/middle                   |
+        | base waiting, middle waiting, top waiting, apart waiting   | apart, base |     | middle: needs example-org/base; top: needs example-org/middle                                     |
         | base released, middle waiting, top waiting, apart released | middle      |     | top: needs example-org/middle                                                                     |
         | base released, middle released, top waiting                | top         |     |                                                                                                   |
-        | base failed, middle waiting, top waiting, apart waiting    | apart       |     | middle: needs example-org/base (failed); top: needs example-org/base (failed), example-org/middle |
+        | base failed, middle waiting, top waiting, apart waiting    | apart       |     | middle: needs example-org/base (failed); top: needs example-org/middle                            |
         | base moved, middle waiting                                 |             |     | middle: needs example-org/base (moved)                                                            |
         | base left-out, middle waiting                              |             |     | middle: needs example-org/base (left-out)                                                         |
         | base nothing, middle waiting                               | middle      |     |                                                                                                   |
@@ -197,7 +253,7 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
       Then the tier is "middle"
       And out of the wave is "base nothing: nothing to release"
 
-    Scenario: One that no report came for waits for the next tier, and holds back what needs it
+    Scenario: One that no report came for waits for the next tier, and its pins still hold back what needs it
       Given the approved wave is base waiting, middle waiting
       And no report came for "example-org/base"
       When I find the next tier

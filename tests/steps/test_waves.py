@@ -37,10 +37,66 @@ def reports():
     return {}
 
 
+@pytest.fixture
+def needs():
+    """What each package's manifest requires, by package: the facts of a repository with no record."""
+    return {}
+
+
+@pytest.fixture
+def records():
+    """What the record of a package says, for repositories that keep one: its cublets and changes."""
+    return {}
+
+
+def _cublet(uses: list[str]) -> dict:
+    return {"tier": 0, "uses": uses, "inside": [], "programs": [], "unresolved": []}
+
+
+@given(parsers.parse('the record of "{name}" says it uses "{other}"'))
+def record_uses(records, name, other):
+    one = records.setdefault(name, {"cublets": {}, "changes": {}})
+    one["cublets"][name] = _cublet([f"{other}:{other}"])
+
+
+@given(parsers.parse('the record of "{name}" says its code is "{kind}"'))
+def record_changed(records, name, kind):
+    one = records.setdefault(name, {"cublets": {}, "changes": {}})
+    one["cublets"].setdefault(name, _cublet([]))
+    if kind != "unchanged":
+        one["changes"][name] = {"class": kind, "moved": True, "within": kind}
+
+
+@given("the reports are of a workflow before facts")
+def before_facts(records):
+    records["*"] = None
+
+
+@given(parsers.parse('pubdep gave no facts for "{name}": "{why}"'))
+def no_facts(records, name, why):
+    records[name] = {"error": why}
+
+
+@given(parsers.parse('the facts of "{name}" say "{line}"'))
+def facts_unread(records, name, line):
+    records.setdefault(name, {})["unread"] = [line]
+
+
+def facts(name: str, required: list[str], record: dict | None = None) -> dict:
+    """What `pubdep facts` prints of a repository that keeps no record: its package, what its
+    manifest requires, and nothing known of its code, so each requirement it shares with a
+    due repository makes it wait."""
+    return {"format": 1, "ecosystem": "pypi", "programs": {}, "cublets": None, "changes": None, "unread": [],
+            "packages": {name: {"version": "0.1.0", "module": name,
+                                "requires": {one: {"range": ">=0.1", "exact": False} for one in required}}},
+            **(record or {})}
+
+
 @given(parsers.re(r'the repository "(?P<repo>[^"]+)" is the package "(?P<name>[^"]+)"'
-                  r'(?:, which needs "(?P<needs>[^"]+)")?$'))
-def package(listed, repo, name, needs):
-    deps = f'dependencies = ["{needs}>=0.1"]\n' if needs else ""
+                  r'(?:, which needs "(?P<needs_one>[^"]+)")?$'))
+def package(listed, needs, repo, name, needs_one=None):
+    needs[name] = [needs_one] if needs_one else []
+    deps = f'dependencies = ["{needs_one}>=0.1"]\n' if needs_one else ""
     listed[repo] = {"pyproject.toml": f'[project]\nname = "{name}"\n{deps}',
                     "release.json": json.dumps({"name": name}) + "\n"}
 
@@ -80,10 +136,10 @@ def nothing(reports, repository):
 
 
 @given("33 more repositories, each due and needing nothing")
-def many(listed, reports):
+def many(listed, needs, reports):
     for n in range(33):
         repository = f"example-org/extra{n:02d}"
-        package(listed, repository, f"extra{n:02d}", None)
+        package(listed, needs, repository, f"extra{n:02d}", None)
         reports[repository] = ready(repository, "1.0.0")
 
 
@@ -98,6 +154,9 @@ def odd_report(reports, repository, report):
         found["sha"] = "main"
     elif report == "ready, of another commit":
         found["ready"]["commit"] = "0" * 40
+    elif report == "no facts":
+        found["facts"] = None
+        found["facts_error"] = "no tag before this release"
     elif report == "ready, with no plan SHA-256":
         del found["ready"]["plan_sha256"]
     else:
@@ -166,10 +225,18 @@ def _served(listed, repo):
                                                     "responses": responses}), encoding="utf-8")
 
 
-def _run(listed, reports, repo, pubtest_ctx, out, more=""):
+def _run(listed, reports, repo, pubtest_ctx, out, more="", needs=None, records=None):
     _served(listed, repo)
     (repo / "ready").mkdir()
     for name, report in reports.items():
+        package_name = report.get("package") or _name(name) if isinstance(report, dict) else ""
+        record = (records or {}).get(package_name)
+        if not isinstance(report, dict) or "facts" in report or "*" in (records or {}):
+            pass
+        elif record and "error" in record:
+            report = {**report, "facts": None, "facts_error": record["error"]}
+        else:
+            report = {**report, "facts": facts(package_name, (needs or {}).get(package_name, []), record)}
         text = report if isinstance(report, str) else json.dumps(report)
         (repo / "ready" / f"{name.replace('/', '__')}.json").write_text(text, encoding="utf-8")
     command = "pubfleet waves --next --repos repos.json --ready ready --replay recorded.json" + more
@@ -178,24 +245,24 @@ def _run(listed, reports, repo, pubtest_ctx, out, more=""):
 
 
 @when("I find the next wave", target_fixture="result")
-def find(listed, reports, repo, pubtest_ctx):
-    return _run(listed, reports, repo, pubtest_ctx, True)
+def find(listed, needs, records, reports, repo, pubtest_ctx):
+    return _run(listed, reports, repo, pubtest_ctx, True, needs=needs, records=records)
 
 
 @when(parsers.parse('I find the next wave of "{package}" only'), target_fixture="result")
-def find_only(listed, reports, repo, pubtest_ctx, package):
-    return _run(listed, reports, repo, pubtest_ctx, True, f" --only {package}")
+def find_only(listed, needs, records, reports, repo, pubtest_ctx, package):
+    return _run(listed, reports, repo, pubtest_ctx, True, f" --only {package}", needs=needs, records=records)
 
 
 @when("I find the next tier", target_fixture="result")
-def find_tier(listed, reports, repo, pubtest_ctx, approved):
+def find_tier(listed, needs, records, reports, repo, pubtest_ctx, approved):
     (repo / "approved.json").write_text(approved.pop("text", None) or json.dumps(approved), encoding="utf-8")
-    return _run(listed, reports, repo, pubtest_ctx, True, " --wave approved.json")
+    return _run(listed, reports, repo, pubtest_ctx, True, " --wave approved.json", needs=needs, records=records)
 
 
 @when("I find the next wave, printed", target_fixture="result")
-def find_printed(listed, reports, repo, pubtest_ctx):
-    return _run(listed, reports, repo, pubtest_ctx, False)
+def find_printed(listed, needs, records, reports, repo, pubtest_ctx):
+    return _run(listed, reports, repo, pubtest_ctx, False, needs=needs, records=records)
 
 
 @when(parsers.parse('I ask what a wave of "{package}" looks at'), target_fixture="result")
@@ -233,6 +300,11 @@ def _rows(text: str) -> list[tuple[str, str]]:
 def _wanted(text: str) -> list[tuple[str, str]]:
     pairs = [p.strip().split(" ") for p in text.replace(" and ", ", ").split(", ")]
     return sorted((name, version) for name, version in pairs)
+
+
+@then(parsers.re(r"the wave is (?P<text>\w+ \d\S* and \w+ \d\S*)$"))
+def wave_pair(repo, text):
+    assert sorted(_rows((repo / "wave.json").read_text())) == _wanted(text)
 
 
 @then(parsers.parse("the wave is base 0.2.0 and apart 0.9.0, each at its commit with its plan SHA-256"))
