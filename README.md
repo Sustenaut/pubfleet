@@ -644,8 +644,9 @@ convergence engine starts, with the wave's id and tier, the repositories with th
 commit of main the wave holds, the released versions and the state's merge
 switches. In each repository `.github/nightly/wave.sh` runs `pubrules wave-pins`,
 opens one pull request on `pubrules-wave`, and merges it once CI passes, by the
-nightly's rule for what merges by itself. It adds no release label. After an hour
+nightly's rule for what merges by itself. It adds no release label. After 45 minutes
 of CI, or 18 minutes in the merge queue, it gives up and closes the pull request.
+Whatever stops an update, `wave-close.sh` closes what it left open.
 
 The report job then posts each repository's outcome to the engine: `merged`,
 `nothing` (it goes on as it is), `red` (CI failed with the new versions) or

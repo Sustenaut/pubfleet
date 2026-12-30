@@ -6,22 +6,24 @@
 #
 # Env: UPDATES (the workflow's input: [{"repository", "sha"}]), WAVE, TIER, ENGINE (its address, the
 # token's audience too), and the job's own ACTIONS_ID_TOKEN_REQUEST_URL and _TOKEN. The files come
-# from jobs that worked in the repositories, so they are read as data alone, and the engine checks
-# each commit they name at GitHub.
+# from jobs that worked in the repositories, so they are read as data alone, each repository's from its
+# own job's artifact (DIR/outcome-NAME/), and the engine checks each commit they name at GitHub.
 set -euo pipefail
 
 found=$(mktemp)
-for file in "$1"/*.json; do
-  [[ -f "$file" ]] && (( $(stat -c %s "$file") <= 100000 )) && jq -ce 'objects' "$file" >> "$found" || true
-done
+while read -r repository; do
+  file="$1/outcome-${repository#*/}/${repository#*/}.json"
+  [[ -f "$file" ]] && (( $(stat -c %s "$file") <= 100000 )) \
+    && jq -ce --arg r "$repository" 'objects | select(.repository == $r)' "$file" >> "$found" || true
+done < <(jq -r '.[].repository' <<<"$UPDATES")
 body=$(jq -cn --argjson tier "$TIER" --argjson asked "$UPDATES" --slurpfile found "$found" '
-  def text($n): if type == "string" then .[:$n] else "" end;
-  def lines: [arrays[] | strings | .[:200]][:200];
+  def text($n): if type == "string" then gsub("[[:cntrl:]]+"; " ") | .[:$n] else "" end;
+  def lines: [arrays[] | strings | text(200)][:200];
   {$tier, updates: [$asked[].repository as $r | ([$found[] | select(.repository == $r)][0]
     // {outcome: "late", why: "its job stopped without an answer"})
     | {repository: $r, outcome: (.outcome | text(10)), why: (.why | text(300)), head: (.head | text(40)),
        merge: (.merge | text(40)), pr: (.pr | text(10)), moved: ([.moved | lines] | add // []), outside: ([.outside | lines] | add // []),
-       waived: ([.waived | lines] | add // [])}]}')
+       waived: ([.waived | lines] | add // []), no_wheel: ([.no_wheel | lines] | add // [])}]}')
 jq -r '.updates[] | "- \(.repository): \(.outcome)\(if .why == "" then "" else " (\(.why))" end)"' <<<"$body" \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 

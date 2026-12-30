@@ -54,6 +54,7 @@
         ".github/workflows/nightly.yml",
         ".github/workflows/wheel.yml",
         "src/pubfleet/",
+        ".github/nightly/wave-close.sh",
         ".github/nightly/wave.sh",
         ".github/workflows/wave-update.yml"
       ],
