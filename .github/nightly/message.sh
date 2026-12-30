@@ -15,7 +15,7 @@
 set -euo pipefail
 
 dir=$1
-lines=$(find "$dir" -type f -name '*.jsonl' -exec cat {} + | jq -cs .)
+lines=$(find "$dir" -type f -name '*.jsonl' -exec cat {} + | jq -cs 'sort_by(.repo)')  # find has no order of its own
 ran=$(find "$dir" -type f -name '*.jsonl' -exec basename {} .jsonl \; | jq -R . | jq -cs .)
 
 jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" \
