@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "waves --next --wave FILE finds the next tier of a wave approved as one list: each package is tried once, at the commit the list names, and only packages of the list hold others back"
-}
