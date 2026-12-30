@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# What the nightly's scripts share (security.sh, update.sh, deploys.sh): what the run's
+# What the nightly's scripts share (security.sh, update.sh, deploys.sh) and a release wave's
+# (wave.sh): what the run's
 # one message says of this repository, waiting for a commit's CI, the floors commit on top
 # of the bumps, and handing a green pull request on. Sourced, not run.
 #
@@ -68,12 +69,14 @@ ci_runs() {
 }
 
 # Every one of those runs on commit $1 finished, and each succeeded or was
-# skipped. Sets $failed to the failing runs' links.
+# skipped. Sets $failed to the failing runs' links. It looks each minute, $CI_LOOKS times
+# (5.5 hours), and sets $unfinished when CI had not ended by then.
 wait_ci() {
-  local runs i
+  local runs i looks=${CI_LOOKS:-330}
   failed=""
+  unfinished=""
   sleep 60
-  for i in $(seq 330); do
+  for i in $(seq "$looks"); do
     fresh_token
     runs=$(ci_runs "$1")
     if [[ "$(jq length <<<"$runs")" -gt 0 ]] \
@@ -83,7 +86,8 @@ wait_ci() {
     fi
     sleep 60
   done
-  failed="CI did not finish within 5.5 hours"
+  unfinished=1
+  failed="CI did not finish within $(( looks >= 120 ? looks / 60 : looks )) $( (( looks >= 120 )) && echo hours || echo minutes)"
   return 1
 }
 
@@ -150,7 +154,7 @@ merges_here() {
 wait_queue() {
   local look out=0
   settled=waiting
-  for _ in $(seq 60); do
+  for _ in $(seq "${QUEUE_LOOKS:-60}"); do
     sleep 60
     fresh_token
     look=$(gh api graphql -f query='query($owner: String!, $name: String!, $number: Int!) {
@@ -179,20 +183,32 @@ wait_queue() {
 # the merge commit, empty when it is not merged; writes that commit to $MERGED_FILE,
 # where deploys.sh finds it.
 hand_on() {
-  local pr=$1 head=$2 label="" name id settled=""
+  local pr=$1 head=$2 label="" name before=""
   handed=""
-  merged=""
-  state=person
   if [[ -f pubrules.json ]] && jq -e '.ci.release.label == true' pubrules.json > /dev/null 2>&1 \
       && name=$(jq -er '.name // empty' release.json 2>/dev/null) \
       && git diff --name-only origin/main "$head" | grep -qE '(^|/)unreleased/'; then
     label="release-$name"
     if gh pr edit "$pr" --repo "$REPO" --add-label "$label" > /dev/null; then
-      handed="labelled $label, "
+      before="labelled $label, "
     else
       echo "::warning::$REPO: #$pr could not be labelled $label"
     fi
   fi
+  merge_green "$pr" "$head"
+  handed=$before$handed
+  [[ -z "$label" || "$handed" != "$before"@(merged|queued)* ]] || handed+=": approve its release when asked"
+}
+
+# The merging half of hand_on, with no label: a release wave's update (wave.sh) must not ask
+# for a release of its own. Sets $handed, $state and $merged as hand_on says, and $settled to
+# what the queue did (wait_queue; empty where the pull request never was in it).
+merge_green() {
+  local pr=$1 head=$2 id
+  handed=""
+  merged=""
+  settled=""
+  state=person
   if ! merges_here; then
     handed+=$kept
     return 0
@@ -231,7 +247,6 @@ hand_on() {
   else
     handed+="queued to merge; if it merges later, its deploy is not watched"
   fi
-  [[ -z "$label" ]] || handed+=": approve its release when asked"
 }
 
 # The open pull request #$1 on branch $2, which already carries tonight's change: merged

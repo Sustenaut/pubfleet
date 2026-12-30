@@ -13,6 +13,7 @@ Feature: The reusable workflows parse as GitHub reads them
       | workflow    |
       | board.yml   |
       | nightly.yml |
+      | wave-update.yml |
 
   Scenario: board.yml grades with the caller's token, keeps board.json and deploys nothing
     When I parse the workflow "board.yml"
@@ -28,6 +29,7 @@ Feature: The reusable workflows parse as GitHub reads them
       | workflow    |
       | board.yml   |
       | nightly.yml |
+      | wave-update.yml |
       | wheel.yml   |
       | third-party.yml |
 

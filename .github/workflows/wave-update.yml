@@ -1,0 +1,202 @@
+# Between two tiers of a release wave: each repository that is next moves to the versions the
+# wave has just released, before its own turn ("One approval for a whole wave", build step 3).
+#
+# Reusable: a control plane calls it, when the convergence engine starts that run, with the wave's
+# id, the tier that has just ended plus one, the repositories (each with the commit of main the
+# wave holds), the versions the wave has released, and what the state says of merging. In each it
+# makes one pull request on the branch pubrules-wave (.github/nightly/wave.sh, `pubrules
+# wave-pins`), merges it once CI passes by the nightly's own rule for what merges by itself
+# (merge_green in .github/nightly/lib.sh), and closes it where that doesn't come to an end within
+# 80 minutes. It does nothing else the nightly does, and never asks for a release.
+#
+# The report job then tells the engine, as this run, what became of each. It runs nothing of any
+# repository, and it alone may ask for the run's identity (id-token). The engine reads every
+# commit it names at GitHub before the wave takes it.
+#
+# The secrets are the nightly's: client-id and app-key, of the GitHub App that pushes and merges,
+# with a token for each repository alone that lasts an hour (fresh_token in lib.sh).
+name: wave-update
+
+on:
+  workflow_call:
+    inputs:
+      wave:
+        type: string
+        required: true
+        description: "The wave's id"
+      tier:
+        type: number
+        required: true
+        description: The tier these repositories are next in
+      updates:
+        type: string
+        required: true
+        description: 'The repositories, as JSON: [{"repository": "owner/name", "sha": the commit of main the wave holds}]'
+      versions:
+        type: string
+        required: true
+        description: 'What the wave has released, as JSON: {"owner/name": "1.2.3"}'
+      state:
+        type: string
+        default: '{}'
+        description: 'What the state says of merging, as JSON: {"queue": ["owner/name"], "automerge": {}}'
+      engine:
+        type: string
+        required: true
+        description: "The convergence engine's address, which is also the identity's audience"
+      pubfleet:
+        type: string
+        default: Sustenaut/pubfleet
+        description: The pubfleet whose latest release runs this
+    secrets:
+      client-id:
+        required: true
+        description: The client id of the GitHub App that pushes and merges the pull requests
+      app-key:
+        required: true
+        description: Its private key
+
+permissions:
+  contents: read
+
+env:
+  PUBFLEET: '${{ inputs.pubfleet }}'
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      updates: ${{ steps.plan.outputs.updates }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      # What is not the shape above stops the run here, before any repository is touched.
+      - id: plan
+        run: |
+          [[ "$WAVE" =~ ^[A-Za-z0-9-]{1,64}$ ]] || { echo "::error::That is no wave's id."; exit 1; }
+          slug='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
+          jq -e --arg slug "$slug" 'type == "array" and length > 0 and length <= 200 and all(.[];
+            (.repository | strings | test($slug)) and (.sha | strings | test("^[0-9a-f]{40}$")))' <<< "$UPDATES" > /dev/null \
+            || { echo "::error::The updates input names no repositories."; exit 1; }
+          jq -e --arg slug "$slug" 'type == "object" and length > 0 and all(to_entries[];
+            (.key | test($slug)) and (.value | strings | test("^[0-9]+[.][0-9]+[.][0-9]+$")))' <<< "$VERSIONS" > /dev/null \
+            || { echo "::error::The versions input names no versions."; exit 1; }
+          echo "updates=$(jq -c . <<< "$UPDATES")" >> "$GITHUB_OUTPUT"
+          echo "tag=$(gh release view --repo "$PUBFLEET" --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
+        env:
+          WAVE: '${{ inputs.wave }}'
+          UPDATES: '${{ inputs.updates }}'
+          VERSIONS: '${{ inputs.versions }}'
+          GH_TOKEN: '${{ github.token }}'
+
+  update:
+    name: update (${{ matrix.update.repository }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 88  # wave.sh ends by itself after 80
+    strategy:
+      fail-fast: false
+      matrix:
+        update: ${{ fromJSON(needs.plan.outputs.updates) }}
+    env:
+      REPO: '${{ matrix.update.repository }}'
+      SHA: '${{ matrix.update.sha }}'
+      CLIENT_ID: '${{ secrets.client-id }}'
+      QUEUE_MARKED: '${{ contains(fromJSON(inputs.state).queue, matrix.update.repository) }}'
+      AUTOMERGE: "${{ toJSON(fromJSON(inputs.state).automerge || fromJSON('{}')) }}"
+    steps:
+      - id: where
+        run: |
+          echo "owner=${REPO%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
+          mkdir -p outcome
+          printf '%s' "$GIVEN" > "$RUNNER_TEMP/versions.json"
+        env: { GIVEN: '${{ inputs.versions }}' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: '${{ env.PUBFLEET }}', ref: '${{ needs.plan.outputs.tag }}', path: pubfleet, persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - id: tools
+        run: |
+          pubfleet/.github/nightly/install.sh "$TAG"
+          pubrel=$(pubfleet/.github/nightly/pubrel-version.sh "$(gh release view --repo Sustenaut/pubrel --json tagName --jq .tagName)")
+          echo "pubrel=$pubrel" >> "$GITHUB_OUTPUT"
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.plan.outputs.tag }}' }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/bin/cargo-vet
+            ~/.cargo/bin/pubrel
+          key: nightly-tools-0.20.2-0.10.2-${{ steps.tools.outputs.pubrel }}-${{ runner.os }}
+      - run: |
+          command -v cargo-deny >/dev/null || cargo install --locked cargo-deny --version 0.20.2
+          command -v cargo-vet >/dev/null || cargo install --locked cargo-vet --version 0.10.2
+          command -v pubrel >/dev/null || cargo install --locked pubrel --version "$PUBREL"
+        env: { PUBREL: '${{ steps.tools.outputs.pubrel }}' }
+      # Minted after the tools, so the hour it lasts is the update's.
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ secrets.client-id }}'
+          private-key: '${{ secrets.app-key }}'
+          owner: '${{ steps.where.outputs.owner }}'
+          repositories: '${{ steps.where.outputs.name }}'
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+          permission-actions: read
+      - run: git clone --quiet "https://x-access-token:$GH_TOKEN@github.com/$REPO" repo
+        env: { GH_TOKEN: '${{ steps.app.outputs.token }}' }
+      # The pubrules that may move this repository's pins, in an environment beside pubfleet's,
+      # its wheel checked against the sha256 GitHub gives for it. One too old to know
+      # wave-pins moves nothing.
+      - id: pubrules
+        working-directory: repo
+        run: |
+          version=$(../pubfleet/.github/nightly/wave-pubrules.sh "$RUNNER_TEMP/versions.json")
+          [ -n "$version" ] || exit 0
+          wheel="pubrules-$version-py3-none-any.whl"
+          digest=$(gh release view "v$version" --repo Sustenaut/pubrules --json assets \
+            --jq ".assets[] | select(.name == \"$wheel\") | .digest")
+          gh release download "v$version" --repo Sustenaut/pubrules --pattern "$wheel" --dir "$RUNNER_TEMP"
+          echo "${digest#sha256:}  $RUNNER_TEMP/$wheel" | sha256sum --check --quiet
+          python -m venv --system-site-packages "$RUNNER_TEMP/moving"
+          "$RUNNER_TEMP/moving/bin/python" -m pip install --quiet --no-deps --ignore-installed "$RUNNER_TEMP/$wheel"
+          "$RUNNER_TEMP/moving/bin/pubrules" wave-pins --help > /dev/null 2>&1 || exit 0
+          echo "path=$RUNNER_TEMP/moving/bin/pubrules" >> "$GITHUB_OUTPUT"
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - working-directory: repo
+        run: ../pubfleet/.github/nightly/wave.sh
+        env:
+          GH_TOKEN: '${{ steps.app.outputs.token }}'
+          APP_KEY: '${{ secrets.app-key }}'
+          PUBRULES: '${{ steps.pubrules.outputs.path }}'
+          VERSIONS: '${{ runner.temp }}/versions.json'
+          OUTCOME: '${{ github.workspace }}/outcome/${{ steps.where.outputs.name }}.json'
+          WAVE: '${{ inputs.wave }}'
+          TIER: '${{ inputs.tier }}'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'outcome-${{ steps.where.outputs.name }}', path: outcome/, retention-days: 1, if-no-files-found: ignore }
+
+  # It says what became of each, a repository whose job stopped too, so the wave goes on at once.
+  report:
+    needs: [plan, update]
+    if: "!cancelled() && needs.plan.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write  # the engine takes this job's OpenID Connect token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: '${{ env.PUBFLEET }}', ref: '${{ needs.plan.outputs.tag }}', path: pubfleet, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: 'outcome-*', path: outcomes, merge-multiple: true }
+      - run: mkdir -p outcomes && pubfleet/.github/nightly/wave-report.sh outcomes
+        env:
+          UPDATES: '${{ needs.plan.outputs.updates }}'
+          WAVE: '${{ inputs.wave }}'
+          TIER: '${{ inputs.tier }}'
+          ENGINE: '${{ inputs.engine }}'

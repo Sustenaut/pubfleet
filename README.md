@@ -636,6 +636,22 @@ it only reports.
 each repository's release workflow to: its latest GitHub release if crates.io
 has that version, else the newest crates.io has, with a warning.
 
+### Between the tiers of a release wave
+
+`wave-update.yml` moves the repositories that are next in a release wave to the
+versions the wave has just released. A control plane calls it, in the run the
+convergence engine starts, with the wave's id and tier, the repositories with the
+commit of main the wave holds, the released versions and the state's merge
+switches. In each repository `.github/nightly/wave.sh` runs `pubrules wave-pins`,
+opens one pull request on `pubrules-wave`, and merges it once CI passes, by the
+nightly's rule for what merges by itself. It adds no release label. After an hour
+of CI, or 18 minutes in the merge queue, it gives up and closes the pull request.
+
+The report job then posts each repository's outcome to the engine: `merged`,
+`nothing` (it goes on as it is), `red` (CI failed with the new versions) or
+`late` (no answer about them). That job alone has the run's identity, and it runs
+nothing of a repository. The engine reads every commit it names at GitHub.
+
 ## Fleet runs
 
 A state repository's `fleet-runs.json` declares the fleet-wide runs a control
