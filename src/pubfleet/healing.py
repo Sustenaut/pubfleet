@@ -30,15 +30,18 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .git import git
+
 NAME = "pubfleet healing"
 VERSION = 1
+# What a repair or a look may raise: pubrules ends a command it can't finish with SystemExit.
+STOPS = (Exception, SystemExit)
 # From the least to the most a rule may do by itself.
 MODES = ("report", "propose", "heal")
 KEYS = {"repair", "within", "mode", "why"}
@@ -154,9 +157,8 @@ def check(path: Path, uses: Mapping[str, Use]) -> int:
 
 def changed(root: Path) -> dict[str, bytes | None]:
     """Each file that differs from the commit, with what it holds; None when it is gone."""
-    said = subprocess.run(["git", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"],
-                          cwd=root, capture_output=True, text=True, check=True).stdout
-    paths = [entry[3:] for entry in said.split("\0") if entry]
+    said = git(root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+    paths = [entry[3:] for entry in said.text().split("\0") if entry]
     return {p: (root / p).read_bytes() if (root / p).is_file() else None for p in paths}
 
 
@@ -166,32 +168,55 @@ def put_back(root: Path, before: dict[str, bytes | None], now: dict[str, bytes |
         if path in before:
             data = before[path]
         else:  # it was as committed, or was not there
-            shown = subprocess.run(["git", "show", f"HEAD:{path}"], cwd=root, capture_output=True, check=False)
-            data = shown.stdout if shown.returncode == 0 else None
+            shown = git(root, "show", f"HEAD:{path}", missing=(128,))
+            data = shown.stdout if shown.ok else None
         if data is None:
             (root / path).unlink(missing_ok=True)
         elif not (root / path).is_file() or (root / path).read_bytes() != data:
             (root / path).write_bytes(data)
 
 
+def reason(error: BaseException) -> str:
+    """An error in one short line."""
+    said = (str(error).strip().splitlines() or [""])[0]
+    return f"{type(error).__name__}{': ' if said else ''}{said[:200]}"
+
+
+def prove(root: Path, use: Use, one: Found, repair: Repair, before: dict[str, bytes | None]) -> str:
+    """Make one repair and look again: why it can't stay, or nothing."""
+    wrong = set(use.look())
+    if why := repair.run(one):
+        return why
+    now, allowed = changed(root), set(use.files(one))
+    if outside := sorted(p for p in now.keys() | before.keys() if now.get(p) != before.get(p) and p not in allowed):
+        return f"it changed {', '.join(outside)}"
+    after = set(use.look())
+    if one in after:
+        return "it did not help"
+    if new := sorted(f.line for f in after - wrong):
+        return f"it broke something else: {new[0]}"
+    return ""
+
+
 def attempt(root: Path, use: Use, one: Found, repair: Repair) -> str:
-    """One repair, proved. Why it is not in, with everything as it was; empty when it is."""
-    before, wrong = changed(root), set(use.look())
-    allowed = set(use.files(one))
-    why = repair.run(one)
-    now = changed(root)
-    if not why:
-        outside = sorted(p for p in now.keys() | before.keys() if now.get(p) != before.get(p) and p not in allowed)
-        after = set(use.look())
-        if outside:
-            why = f"it changed {', '.join(outside)}"
-        elif one in after:
-            why = "it did not help"
-        elif new := sorted(f.line for f in after - wrong):
-            why = f"it broke something else: {new[0]}"
+    """One repair, proved. Why it is not in, with everything as it was; empty when it is.
+    An error on the way is a reason like any other: what was raised before it stays. Only a
+    tree that can't be put back stops the run."""
+    before = changed(root)
+    try:
+        why = prove(root, use, one, repair, before)
+    except STOPS as e:
+        why = f"it stopped ({reason(e)})"
     if why:
-        put_back(root, before, now)
+        put_back(root, before, changed(root))
     return why
+
+
+def gone(use: Use, one: Found) -> bool:
+    try:
+        return one not in use.look()
+    except STOPS:
+        return False  # it is tried, and left with the reason
 
 
 def heal(root: Path, use: Use, rules: Mapping[str, dict], *, trial: bool = True) -> Outcome:
@@ -201,7 +226,7 @@ def heal(root: Path, use: Use, rules: Mapping[str, dict], *, trial: bool = True)
     out = Outcome()
     todo = use.look()
     for one in todo:
-        if one not in use.look():
+        if out.repaired and gone(use, one):
             continue  # a repair before this one saw to it
         rule = rules.get(one.cause)
         if rule is None or rule["mode"] not in modes:

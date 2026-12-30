@@ -69,6 +69,20 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
       | something new is wrong           | writes "a.txt" and breaks "c"      | it broke something else: c      |
       | it changes a file of no concern  | writes "other.txt"                 | it changed other.txt            |
 
+  Scenario Outline: A repair or a look that raises <error> is undone, and the rest goes on
+    Given things are wrong: "a" and "b"
+    And the rule for "a" is at "heal" and its repair writes "a.txt" and raises <error> in <where>
+    When the loop heals with trials
+    Then it repaired "" and left "a, b"
+    And what is left says "fix was undone: it stopped (<error>: no answer)"
+    And no file is changed
+
+    Examples:
+      | error      | where      |
+      | ValueError | the repair |
+      | SystemExit | the repair |
+      | ValueError | the look   |
+
   Scenario: What was changed before a repair that is undone stays
     Given things are wrong: "a" and "b"
     And the file "kept.txt" is changed already
@@ -112,13 +126,18 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
       | pinned-elsewhere  | a page loads it too               | {"dependencies": {"tar": "8.1.12"}}      | lib/page.js              | https://cdn/npm/tar@8.1.12/x  |
       | pinned-elsewhere  | another package names it too      | {"overrides": {"tar": "8.1.12"}}         | web/package.json         | "tar": "8.1.12"               |
       | exact-override    | a file names another version      | {"overrides": {"tar": "8.1.12"}}         | Dockerfile               | RUN npm i tar@8.1.120         |
+      | exact-override    | a longer version ends like it     | {"overrides": {"tar": "8.1.12"}}         | Dockerfile               | FROM x/tar:18.1.12            |
+      | pinned-elsewhere  | an image of another name has it   | {"overrides": {"tar": "8.1.12"}}         | Dockerfile               | FROM x/tools:v8.1.12-noble    |
+      | pinned-elsewhere  | an action is given it             | {"overrides": {"tar": "8.1.12"}}         | .github/workflows/x.yml  | with: { version: 8.1.12 }     |
+      | exact-override    | a script has that number          | {"overrides": {"tar": "8.1.12"}}         | lib/page.js              | const height = "8.1.12"       |
+      | unknown           | package.json can't be read        | {                                        | README.md                | tar 8.1.12                    |
 
   Scenario: An exact override is raised by its rule, and the range pubrules added beside it goes
-    Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with {"overrides": {"tar": "8.1.12", "tar@>=8.0.0 <8.2.1": ">=8.2.1 <9.0.0", "glob": "14.0.6"}}
+    Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with {"overrides": {"tar": "8.1.12", "tar@>=8.0.0 <8.2.1": ">=8.2.1 <9.0.0", "tar@<7": "6.2.1", "glob": "14.0.6"}}
     And the healing rule "floors/exact-override" to "raise-override" at "propose"
     And the newest "tar" that may be taken is "8.2.2"
     When the floors are healed by the rules
-    Then package.json overrides {"tar": "8.2.2", "glob": "14.0.6"}
+    Then package.json overrides {"tar": "8.2.2", "tar@<7": "6.2.1", "glob": "14.0.6"}
     And it says "tar 8.1.12 -> 8.2.2 at node_modules/tar in package-lock.json: an exact npm override holds it, so raise-override changed package.json (propose)"
     And the record has "tar" repaired at "propose"
 
@@ -136,6 +155,13 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
     When the floors are healed by the rules
     Then "tar" is left for "floors/exact-override"
     And it warns "healing: the rules can't be read"
+
+  Scenario: When nothing can be looked at, what pubrules raised still goes in
+    Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with {"overrides": {"tar": "8.1.12"}}
+    And the copies below a floor can't be read
+    When the floors are healed without rules
+    Then "tar" is left for "floors/unknown"
+    And it warns "healing: nothing could be looked at: ValueError: no answer"
 
   Scenario: pubrules' own causes are kept, a missing audit too
     Given pubrules leaves "serde 1.0.1: needs a cargo vet audit" for "audit" and a copy of "tar" for "newer-major"

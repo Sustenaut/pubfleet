@@ -55,6 +55,13 @@
       "mode": "required"
     },
     {
+      "plugin": "local.tools",
+      "paths": [
+        "src/pubfleet/git.py"
+      ],
+      "mode": "required"
+    },
+    {
       "plugin": "npm.publish",
       "paths": [
         "src/pubfleet/third_party.py"

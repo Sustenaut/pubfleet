@@ -15,12 +15,14 @@ export -n APP_KEY
 # one) or failed, $2 what happened, $3 the pull request's number, where there is one.
 # Nothing is sent from here: a night is one message, not one for each repository. What
 # raise_here left below a floor goes with it, by cause, and since when ($since), so that the message can
-# say one cause once for every repository it holds.
+# say one cause once for every repository it holds; only_left=true says that the line itself
+# says no more than that, so the message leaves it out.
 tell() {
   echo "$1: $2"
   [[ -z "${TOLD:-}" ]] || jq -cn --arg repo "$REPO" --arg state "$1" --arg text "$2" --arg pr "${3:-}" \
     --arg since "${since:-}" --argjson left "${left_causes:-[]}" \
-    '{$repo, $state, $text, $pr} + if $left == [] then {} else {$left, $since} end' >> "$TOLD"
+    --argjson only_left "${only_left:-false}" \
+    '{$repo, $state, $text, $pr} + if $left == [] then {} else {$left, $since, $only_left} end' >> "$TOLD"
 }
 
 # Raises the clone to the fleet's floors, and repairs by the healing rules what an update

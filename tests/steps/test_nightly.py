@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from integrations.calls import find_program
 from pubtest.steps.programs import run_command
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -339,7 +340,9 @@ def _run(night, script):
 
 
 @pytest.fixture
-def night(tmp_path):
+def night(tmp_path, monkeypatch):
+    # The scripts push to a repository in the scratch directory: the real git, not a recording's stand-in.
+    monkeypatch.setenv("PATH", find_program("git", os.environ["PATH"])[1])
     remote = tmp_path / "remote.git"
     clone = tmp_path / "clone"
     bin_ = tmp_path / "bin"
@@ -446,6 +449,11 @@ def left_by_cause(night, about, cause, says):
 @given("CI fails")
 def ci_fails(night):
     night["env"]["CI_RESULT"] = "failure"
+
+
+@given(parsers.parse('CI\'s result is "{result}"'))
+def ci_result(night, result):
+    night["env"]["CI_RESULT"] = result
 
 
 @then(parsers.parse('what is told carries the cause "{cause}" for "{about}"'))
@@ -1042,13 +1050,15 @@ def jobs_told(told, datatable):
                 f.write(json.dumps({"repo": repo, "state": state, "text": text, "pr": pr}) + "\n")
 
 
-@given(parsers.parse('the line of "{repo}" says "{about}" is left for "{cause}", "{says}", open for {days:d} days'))
-def line_left(told, repo, about, cause, says, days):
+@given(parsers.re(r'the line of "(?P<repo>\S+)" says (?P<only>only that )?"(?P<about>\S+)" is left for "(?P<cause>\S+)", '
+                  r'"(?P<says>[^"]+)", open for (?P<days>\d+) days'))
+def line_left(told, repo, only, about, cause, says, days):
     name = repo.split("/")[1]
     path = told["dir"] / f"told-{name}" / f"{name}.jsonl"
     *others, last = path.read_text().splitlines()
-    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - days * 86400))
-    line = json.loads(last) | {"left": [{"cause": cause, "says": says, "about": about}], "since": since}
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - int(days) * 86400))
+    line = json.loads(last) | {"left": [{"cause": cause, "says": says, "about": about}], "since": since,
+                               "only_left": bool(only)}
     path.write_text("\n".join([*others, json.dumps(line)]) + "\n")
 
 

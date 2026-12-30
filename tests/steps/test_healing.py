@@ -36,7 +36,7 @@ def rule(repo, cause, repair, mode):
 
 @pytest.fixture
 def things():
-    return {"wrong": [], "rules": {}, "repair": None}
+    return {"wrong": [], "rules": {}, "repair": None, "look": None}
 
 
 @given(parsers.parse('things are wrong: "{one}" and "{other}"'))
@@ -51,10 +51,15 @@ def changed_already(repo, path):
 
 
 @given(parsers.re(r'the rule for "(?P<cause>\w)" is at "(?P<mode>\w+)" and its repair writes "(?P<path>[^"]+)"'
-                  r'(?: and (?P<then>refuses|does not help|breaks "c"))?'))
+                  r'(?: and (?P<then>refuses|does not help|breaks "c"|raises \w+ in the \w+))?'))
 def rule_for(repo, things, cause, mode, path, then):
     def run(found):
         (repo / path).write_text("changed")
+        if then and then.startswith("raises"):
+            error = {"ValueError": ValueError, "SystemExit": SystemExit}[then.split()[1]]("no answer")
+            if then.endswith("repair"):
+                raise error
+            things["look"] = error
         if then == "refuses":
             return "refused"
         if then != "does not help":
@@ -69,8 +74,15 @@ def rule_for(repo, things, cause, mode, path, then):
 
 @when(parsers.parse('the loop heals {trial} trials'), target_fixture="outcome")
 def loop(repo, things, trial):
+    def look():
+        error, things["look"] = things["look"], None
+        if error:
+            things["wrong"].insert(0, "a")
+            raise error
+        return [healing.Found(f"things/{t}", t, t) for t in things["wrong"]]
+
     use = healing.Use("things", {}, {"fix": healing.Repair(things["repair"])},
-                      lambda: [healing.Found(f"things/{t}", t, t) for t in things["wrong"]],
+                      look,
                       lambda f: [f"{f.about}.txt", "kept.txt"])
     return healing.heal(repo, use, things["rules"], trial=trial == "with")
 
@@ -137,7 +149,7 @@ def npm_package(repo, left, name, version, least, manifest):
 
 @given(parsers.parse('the file "{path}" says "{text}"'))
 def file_says(repo, path, text):
-    (repo / path).parent.mkdir(exist_ok=True)
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
     (repo / path).write_text(f"{text}\n")
 
 
@@ -161,6 +173,14 @@ def newest(monkeypatch, name, version):
         return ""
 
     monkeypatch.setattr(heal_floors, "change_npm", change)
+
+
+@given("the copies below a floor can't be read")
+def no_look(monkeypatch):
+    def fails(_root, _floors):
+        raise ValueError("no answer")
+
+    monkeypatch.setattr(heal_floors, "copies_below", fails)
 
 
 @given(parsers.parse('no "{name}" may be taken yet'))

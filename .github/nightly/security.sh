@@ -61,7 +61,7 @@ fi
 if [[ -z "$changed" ]]; then
   if [[ -n "$left" ]]; then
     printf '%s: no locked copy moved; left:\n%s\n' "$REPO" "$left" >> "$summary"
-    tell person "advisory floors left without a pull request: ${left//$'\n'/; }"
+    only_left=true tell person "advisory floors left without a pull request: ${left//$'\n'/; }"
   else
     echo "$REPO: no locked copy is below a floor." >> "$summary"
   fi
@@ -131,7 +131,15 @@ fi
 # stops at the match and gh, still writing, dies of SIGPIPE, so a match read as none.
 if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO" --json body --jq .body)"; then
   if [[ -n "$on_trial" ]]; then
-    tell person "advisory floors carry a repair on trial ($on_trial): merge it when it is green; the bumps wait on it since ${since%%T*}" "$pr"
+    head=$(git rev-parse "origin/$branch")
+    red=$(ci_runs "$head" | jq -r '[.[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) | .url] | join(" ")')
+    if [[ -n "$red" ]]; then
+      tell failed "advisory floors fail, with a repair on trial ($on_trial): $red; the bumps wait on it since ${since%%T*}" "$pr"
+    elif ci_passed "$head"; then
+      tell person "advisory floors are green, with a repair on trial ($on_trial): merge it when you are ready; the bumps wait on it since ${since%%T*}" "$pr"
+    else
+      tell person "advisory floors carry a repair on trial ($on_trial), and its CI has not finished: merge it when it is green; the bumps wait on it since ${since%%T*}" "$pr"
+    fi
     exit 0
   fi
   if hand_on_open "$pr" "$branch"; then

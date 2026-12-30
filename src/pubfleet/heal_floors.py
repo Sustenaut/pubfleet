@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -43,7 +42,8 @@ from pubrules.api import (
     raise_floors,
 )
 
-from .healing import Found, Repair, Use, heal, read
+from .git import git
+from .healing import STOPS, Found, Outcome, Repair, Use, heal, read, reason
 
 USE = "floors"
 FILE = "floors.json"
@@ -67,6 +67,9 @@ CAUSES = {f"{USE}/{cause}": says for cause, says in {
 # Files that name versions without choosing one.
 RECORDS = re.compile(r"(^|/)(package-lock\.json|floors\.json|cublets\.json|CHANGELOG[^/]*|[^/]+\.(md|lock|publet))$"
                      r"|(^|/)(corpus|node_modules|unreleased)/")
+# Files that choose what runs: there the version alone is enough, since an image or an action
+# often has another name than the package, and a wrong guess only asks a person.
+CHOOSES = re.compile(r"(^|/)([^/]*(Dockerfile|Containerfile)[^/]*|Makefile|\.tool-versions|[^/]+\.(ya?ml|toml|json|jsonc|txt|tf|mk))$", re.I)
 DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
 
 
@@ -75,13 +78,15 @@ def manifest_of(lock: str) -> str:
 
 
 def named_elsewhere(root: Path, package: str, version: str, manifest: str) -> list[str]:
-    """The other committed files that name this version of the package: `NAME@VERSION`,
-    `"NAME": "VERSION"`, `NAME==VERSION`, `NAME_VERSION=VERSION` and the like."""
+    """The other committed files that name this version of the package. In one that chooses what
+    runs, the version, whatever comes after a dash (`v1.48.0-noble`); in any other, the name with it:
+    `NAME@VERSION`, `NAME_VERSION=VERSION` and the like."""
+    alone = re.compile(rf"(?<![\d.]){re.escape(version)}(?!\d|\.\d)")
     names = re.compile(rf"(?<![\w.-]){re.escape(package)}(?:[_-]version)?[\"']?\s*(?:@|={{1,2}}|:|/|\s)\s*[\"']?[v^~]?"
                        rf"{re.escape(version)}(?![\w-]|\.\d)", re.I)
-    said = subprocess.run(["git", "grep", "-lzIF", "-e", version], cwd=root, capture_output=True, text=True, check=False)
-    return [p for p in sorted(filter(None, said.stdout.split("\0"))) if p != manifest and not RECORDS.search(p)
-            and names.search((root / p).read_text(encoding="utf-8", errors="replace"))]
+    said = git(root, "grep", "-lzIF", "-e", version)  # exits 1 when no file does
+    return [p for p in sorted(filter(None, said.text().split("\0"))) if p != manifest and not RECORDS.search(p)
+            and (alone if CHOOSES.search(p) else names).search((root / p).read_text(encoding="utf-8", errors="replace"))]
 
 
 def what_holds(root: Path, copy: LockedCopy) -> str:
@@ -98,6 +103,15 @@ def what_holds(root: Path, copy: LockedCopy) -> str:
     return "direct-dependency" if direct else "exact-override" if exact else "unknown"
 
 
+def recognized(root: Path, copy: LockedCopy) -> str:
+    """what_holds, where what can't be read is a cause that isn't known."""
+    try:
+        return what_holds(root, copy)
+    except STOPS as e:
+        print(f"::warning::healing: what holds {copy.package} {copy.version} can't be told: {reason(e)}", file=sys.stderr)
+        return "unknown"
+
+
 def raise_override(root: Path, found: Found) -> str:
     below: CopyBelow = found.data[0]
     floors: list[dict] = found.data[1]
@@ -106,8 +120,10 @@ def raise_override(root: Path, found: Found) -> str:
         return "no version it may go to is old enough yet"
 
     def edit(config: dict) -> None:
-        # The range pubrules added beside it goes: the exact one holds every copy.
-        kept = {k: v for k, v in config["overrides"].items() if not k.startswith((f"{package}@<", f"{package}@>"))}
+        # The range pubrules added beside it goes: the exact one holds every copy. What a person
+        # wrote for some of its versions names one version, not a range, and stays.
+        kept = {k: v for k, v in config["overrides"].items()
+                if not (k.startswith((f"{package}@<", f"{package}@>")) and re.fullmatch(r">=\S+ <\S+", str(v)))}
         config["overrides"] = kept | {package: version}
 
     return change_npm(root, below.copy.lock, floors, edit)
@@ -124,7 +140,7 @@ def use(root: Path = Path(), raised: RaisedFloors | None = None) -> Use:
             c = b.copy
             said = why.get(c)
             told = said is not None and said.cause in SAID
-            cause = said.cause if told else what_holds(root, c)
+            cause = said.cause if told else recognized(root, c)
             at = f"{c.package} {c.version} at {c.where or c.lock}" + (f" ({c.lock})" if "/" in c.lock and c.where else "")
             line = said.why if told else f"{at}: still below {b.floor['min']} after the update"
             out.append(Found(f"{USE}/{cause}", c.package, line, (b, raised.floors)))
@@ -146,7 +162,15 @@ def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Pat
     # What is about no copy below a floor: a missing audit, or a pubrules too old for floors.
     apart = [Found(f"{USE}/{x.cause}", x.why.split()[0] if x.cause == "audit" else "pubrules", x.why)
              for x in raised.left if x.copy is None]
-    done = heal(root, use(root, raised), rules, trial=trial)
+    floor_use = use(root, raised)
+    try:
+        floor_use.look()
+    except STOPS as e:  # no repair, then, and what pubrules raised still goes in
+        print(f"::warning::healing: nothing could be looked at: {reason(e)}", file=sys.stderr)
+        done = Outcome(left=[Found(f"{USE}/{x.cause if x.cause in SAID else 'unknown'}", x.copy.package, x.why)
+                             for x in raised.left if x.copy])
+    else:
+        done = heal(root, floor_use, rules, trial=trial)
     done.left = apart + done.left
     now = {(c.lock, c.where): c.version for c in locked_copies(root)}
     for r in done.repaired:

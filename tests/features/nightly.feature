@@ -302,6 +302,20 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then the pull request is not queued
     And the message says "with a repair on trial (minimatch: an exact npm override holds it): merge it when you are ready; the bumps wait on it"
 
+  Scenario Outline: A trial that is still open the next night says how its CI stands
+    Given pubrules floors apply raises a copy, reporting "minimatch 11.0.10 -> 11.0.28 at node_modules/minimatch"
+    And a repair at "propose" raised "minimatch", which was held because "an exact npm override holds it"
+    And last night's security pass opened #7 with the same floors
+    And CI's result is "<result>"
+    When the security pass runs
+    Then the message says "<said>"
+    And the message says "the bumps wait on it since"
+
+    Examples:
+      | result  | said                                                                                 |
+      | success | person: advisory floors are green, with a repair on trial                              |
+      | failure | failed: advisory floors fail, with a repair on trial (minimatch: an exact npm override holds it): u-failure     |
+
   Scenario: A repair whose rule is trusted merges as any other green pull request
     Given pubrules floors apply raises a copy, reporting "minimatch 11.0.10 -> 11.0.28 at node_modules/minimatch"
     And a repair at "heal" raised "minimatch", which was held because "an exact npm override holds it"
@@ -774,18 +788,24 @@ Feature: The nightly keeps every governed repository current, through a pull req
       | o/b  | failed | advisory floors fail: u           | 2  |
       | o/c  | failed | updates fail: u                   | 3  |
       | o/d  | person | advisory floors left, no pull request |    |
+      | o/e  | person | a repair on trial: merge it when you are ready | 5 |
     And the line of "o/a" says "tar" is left for "floors/unknown", "what holds it is not known", open for 8 days
     And the line of "o/b" says "tar" is left for "floors/unknown", "what holds it is not known", open for 1 days
-    And the line of "o/d" says "uuid" is left for "floors/newer-major", "its fix is only in a newer major", open for 2 days
+    And the line of "o/d" says only that "uuid" is left for "floors/newer-major", "its fix is only in a newer major", open for 2 days
+    And the line of "o/e" says "uuid" is left for "floors/newer-major", "its fix is only in a newer major", open for 1 days
     When the message is written
     Then it reads:
       """
-      *Nightly*: 0 merged, 1 for you, 3 failed, 0 with nothing new. <https://run|The run>
+      *Nightly*: 0 merged, 2 for you, 3 failed, 0 with nothing new. <https://run|The run>
       *Failed*
+      • a <https://github.com/o/a/pull/1|#1>: advisory floors fail: u
+      • b <https://github.com/o/b/pull/2|#2>: advisory floors fail: u
       • c <https://github.com/o/c/pull/3|#3>: updates fail: u
       *Held below an advisory floor*
-      • uuid: its fix is only in a newer major, in 1 repository since 2026-12-28: d
+      • uuid: its fix is only in a newer major, in 2 repositories since 2026-12-28: d, e <https://github.com/o/e/pull/5|#5>
       • :warning: tar: what holds it is not known, in 2 repositories since 2026-12-22: a <https://github.com/o/a/pull/1|#1>, b <https://github.com/o/b/pull/2|#2>
+      *For you*
+      • e <https://github.com/o/e/pull/5|#5>: a repair on trial: merge it when you are ready
       """
 
   Scenario: A dependency cycle is in the message

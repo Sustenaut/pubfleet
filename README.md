@@ -596,18 +596,20 @@ first use (`src/pubfleet/heal_floors.py`):
 | Cause | What holds the copy | Repair |
 | --- | --- | --- |
 | `floors/exact-override` | package.json overrides it at that very version | `raise-override` |
-| `floors/pinned-elsewhere` | another file, such as a Dockerfile, names the same version | none: they move together |
+| `floors/pinned-elsewhere` | another file names the same version; in a Dockerfile, a workflow or a manifest the version alone is enough | none: they move together |
 | `floors/direct-dependency` | package.json depends on it, and npm refuses an override | none yet |
 | `floors/unknown` | none of these | none |
 | `floors/newer-major`, `requirement`, `too-new`, `audit`, `unresolved`, `old-pubrules` | what pubrules said | none |
 
 A repair is undone, with everything as it was, when the copy is still below its floor,
-another falls below one, or a file outside that package.json and its lock changed.
+another falls below one, a file outside that package.json and its lock changed, or an error
+stopped it. What pubrules raised before it stays.
 `change_npm` in pubrules also undoes one that lowers a package, crosses a major or takes a
 version that is too new. The modes: `report` changes nothing. `propose` makes the security
 pull request a person's to merge, and while it is open that repository's other floors and
 bumps wait, so a trial should be short; the bumps' own pull request carries no such repair.
-`heal` lets it merge where the nightly merges anyway. The file can only take away: without
+`heal` lets it merge where the nightly merges anyway. A new rule starts at `propose`,
+and has earned `heal` after three repairs that a person merged unchanged. The file can only take away: without
 it, or where a rule can't be used, the cause is reported with a warning and the ordinary floors go
 in. `pubfleet healing --check` refuses such a rule, and one whose `why` names a repository,
 since the nightly's logs are public. It should be a required check where the file lives,
