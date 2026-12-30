@@ -132,22 +132,39 @@ def said(plan: dict[str, dict[str, Any]]) -> None:
             print(f"order: {repository}: not known: {line}", file=sys.stderr)
 
 
-def ordered(units: dict[str, dict[str, Any]], g: Graph | None, members: set[str]) -> dict[str, set[str]]:
-    """Which of `members` each of them waits for. pubdep's order answers for those with facts; for one
-    without (pubdep failed, or the report is of a workflow before facts), the pin graph stands in, both
-    ways: it waits for the members it needs however far down, and those that need it wait for it."""
-    known = {r: units[r] for r in sorted(members & units.keys())}
-    plan = order.waits(known) if known else {}
-    said(plan)
+def stand_in(package: str, version: str) -> dict[str, Any]:
+    """Facts for a member pubdep has none of: its package and the version it will have, and
+    nothing known of its code or its changes, so whatever uses it, or starts its program,
+    waits for it. Its ecosystem is taken as pypi: a program is found by its name whatever the
+    ecosystem, and what its manifests name the pins answer for."""
+    return {"facts": {"format": order.FORMAT, "ecosystem": "pypi", "programs": {}, "cublets": None,
+                      "changes": None, "unread": [],
+                      "packages": {package: {"version": version, "module": package.replace("-", "_"), "requires": {}}}},
+            "to": {package: version}}
+
+
+def ordered(units: dict[str, dict[str, Any]], g: Graph | None, members: dict[str, tuple[str, str]],
+            say: bool = True) -> dict[str, set[str]]:
+    """Which of `members` (repository -> its package and version) each of them waits for. pubdep's
+    order answers for those with facts. One without (pubdep failed, its job was lost, or the report
+    is of a workflow before facts) is given to pubdep as a stand-in that knows nothing of its code,
+    so what uses it or starts its program waits; and the pin graph stands in too, both ways: it
+    waits for the members it needs however far down, and those that need it wait for it."""
+    blind = sorted(members.keys() - units.keys())
+    plan = order.waits({r: units[r] if r in units else stand_in(*members[r]) for r in sorted(members)}) \
+        if members else {}
+    if say:
+        said({r: one for r, one in plan.items() if r not in blind})
     waits = {r: {edge["on"] for edge in plan[r]["waits"]} if r in plan else set() for r in members}
-    for blind in sorted(members - known.keys()):
-        print(f"order: {blind}: no facts of its code, so its pins say what it waits for and what waits for it",
-              file=sys.stderr)
-        for other in members - {blind}:
-            if g is not None and blind in below(g, other):
-                waits[other].add(blind)
-            if g is not None and other in below(g, blind):
-                waits[blind].add(other)
+    for one in blind:
+        if say:
+            print(f"order: {one}: no facts of its code, so its pins say what it waits for and what waits for it",
+                  file=sys.stderr)
+        for other in members.keys() - {one}:
+            if g is not None and one in below(g, other):
+                waits[other].add(one)
+            if g is not None and other in below(g, one):
+                waits[one].add(other)
     return waits
 
 
@@ -175,16 +192,18 @@ def cyclic(waits: dict[str, set[str]], start: str) -> bool:
     return False
 
 
-def next_wave(units: dict[str, dict[str, Any]], g: Graph | None, rows: dict[str, dict[str, str]], only: str = "") \
-        -> tuple[list[dict[str, str]], dict[str, str]]:
-    """The rows of the next wave, and why each other due repository waits. `units` are the facts and
-    versions to come of the due repositories that have facts, as `pubdep.order.waits` takes them; the
-    pin graph `g` stands in for the rest. `only` is the one package to release, which waits for no
-    other and needs no facts; empty for all that can go."""
+def next_wave(g: Graph | None, rows: dict[str, dict[str, str]], only: str = "",
+              units: dict[str, dict[str, Any]] | None = None) -> tuple[list[dict[str, str]], dict[str, str]]:
+    """The rows of the next wave, and why each other due repository waits. `only` is the one
+    package to release, which waits for no other and needs no facts; empty for all that can go.
+    `units` are the facts and versions to come of the due repositories that have facts, as
+    `pubdep.order.waits` takes them; the rest are ordered as `ordered` says. Without `units`
+    (the engine's forecast), the pins alone give the order, and nothing is said."""
     if only:
         return ([row for row in rows.values() if row["package"] == only],
                 {r: f"this wave is of {only} only" for r, row in rows.items() if row["package"] != only})
-    waits = ordered(units, g, set(rows))
+    waits = ordered(units or {}, g, {r: (row["package"], row["version"]) for r, row in rows.items()},
+                    say=units is not None)
     waiting: dict[str, str] = {}
     wave = []
     for repository in sorted(rows):
@@ -221,8 +240,8 @@ def listed(path: Path) -> dict[str, dict[str, str]]:
     return out
 
 
-def next_tier(units: dict[str, dict[str, Any]], g: Graph | None, wave: dict[str, dict[str, str]],
-              reports: dict[str, tuple[dict[str, str] | None, str, str]]) \
+def next_tier(g: Graph | None, wave: dict[str, dict[str, str]],
+              reports: dict[str, tuple[dict[str, str] | None, str, str]], units: dict[str, dict[str, Any]] | None = None) \
         -> tuple[list[dict[str, str]], dict[str, dict[str, str]], dict[str, dict[str, str]]]:
     """The rows of the approved wave's next tier, the outcome of each other waiting repository that can't go in
     this wave any more, and why the rest are held back. A report is its row, or None and why not, and the commit
@@ -252,8 +271,10 @@ def next_tier(units: dict[str, dict[str, Any]], g: Graph | None, wave: dict[str,
     unreleased = {r for r, outcome in outcomes.items() if outcome not in ("released", "nothing")}
     # The order among the wave's packages that aren't released: what each of them will release is what
     # this tier's report plans, or, for one that plans nothing now, its package at the version it has.
+    versions = {r: (wave[r]["package"], (able[r]["version"] if r in able else str(wave[r].get("version") or "0.0.0")))
+                for r in unreleased}
     waits = ordered({r: unit if unit["to"] else {**unit, "to": _as_it_is(unit, wave[r]["package"])}
-                     for r, unit in units.items() if r in unreleased}, g, unreleased)
+                     for r, unit in (units or {}).items() if r in unreleased}, g, versions)
     tier: list[dict[str, str]] = []
     for repository in sorted(able):
         if cyclic(waits, repository):
@@ -341,14 +362,14 @@ def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None
         rows.pop(repository, None)
     more: dict[str, list[dict[str, str]]] = {}
     if approved:
-        wave, gone, held = next_tier(units, g, wave_list, reports)
+        wave, gone, held = next_tier(g, wave_list, reports, units)
         waiting = {repository: one["why"] for repository, one in held.items()}
         for repository, one in sorted(gone.items()):
             print(f"out of this wave: {repository}: {one['why']}", file=sys.stderr)
         more = {name: [{"repository": r, "package": wave_list[r]["package"], **one} for r, one in sorted(some.items())]
                 for name, some in (("out", gone), ("held", held))}
     else:
-        wave, waiting = next_wave(units, g, rows, only)
+        wave, waiting = next_wave(g, rows, only, units)
     for repository, why in sorted(waiting.items()):
         print(f"waiting: {repository}: {why}", file=sys.stderr)
     # The pin graph only stands in for what has no facts: when every package it would answer for has

@@ -73,6 +73,16 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     And stderr mentions "waiting: example-org/middle: waits for example-org/base"
     And stderr mentions "waiting: example-org/top: waits for example-org/base, example-org/middle"
 
+  Scenario: One without facts still holds back what starts its program, which no pin names
+    Given the record of "apart" says it starts the program "base"
+    And "example-org/base" is due to release 0.2.0
+    And "example-org/apart" is due to release 0.9.0
+    And pubdep gave no facts for "base": "pubdep facts failed"
+    When I find the next wave
+    Then the wave is base 0.2.0
+    And stderr mentions "waiting: example-org/apart: waits for example-org/base"
+    And stderr mentions "order: example-org/apart waits for example-org/base: apart starts base"
+
   Scenario: What pubdep could not read of a repository is said
     Given "example-org/base" is due to release 0.2.0
     And the facts of "base" say "base imports gone, which was not found"
@@ -252,6 +262,14 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
       When I find the next tier
       Then the tier is "middle"
       And out of the wave is "base nothing: nothing to release"
+
+    Scenario: One that no report came for still holds back what starts its program
+      Given the approved wave is base waiting, apart waiting
+      And the record of "apart" says it starts the program "base"
+      And no report came for "example-org/base"
+      When I find the next tier
+      Then the tier is ""
+      And held back is "apart: needs example-org/base; base: no report of it came"
 
     Scenario: One that no report came for waits for the next tier, and its pins still hold back what needs it
       Given the approved wave is base waiting, middle waiting

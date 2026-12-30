@@ -59,6 +59,12 @@ def record_uses(records, name, other):
     one["cublets"][name] = _cublet([f"{other}:{other}"])
 
 
+@given(parsers.parse('the record of "{name}" says it starts the program "{program}"'))
+def record_starts(records, name, program):
+    one = records.setdefault(name, {"cublets": {}, "changes": {}})
+    one["cublets"][name] = {**_cublet([]), "programs": [program]}
+
+
 @given(parsers.parse('the record of "{name}" says its code is "{kind}"'))
 def record_changed(records, name, kind):
     one = records.setdefault(name, {"cublets": {}, "changes": {}})
