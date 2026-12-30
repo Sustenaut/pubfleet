@@ -148,6 +148,13 @@ def was_stopped(wave):
     (wave["tmp"] / "outcome.json").write_text(json.dumps({"repository": "o/r", "outcome": "late", "why": "its job stopped", "pr": "7"}))
 
 
+@given("its answer says that #7 is still open")
+def says_open(wave):
+    path = wave["tmp"] / "outcome.json"
+    said = json.loads(path.read_text())
+    path.write_text(json.dumps({**said, "why": said["why"] + "; its pull request #7 is still open"}))
+
+
 @given("an update that ended by itself, and a fork's pull request #9 on the same branch")
 def ended(wave):
     left_open(wave, "9f")
@@ -198,6 +205,11 @@ def merged(ran):
         "moved": ["tests/requirements.txt: one 1.0.0 -> 1.1.0"], "outside": ["parse 1.0 -> 1.1"], "waived": [],
         "no_wheel": []}
     assert not (ran["night"]["tmp"] / "gh.log.key-seen").exists()
+
+
+@then('the outcome is "late", and its reason is only "its job stopped"')
+def only_stopped(ran):
+    assert (ran["outcome"]["outcome"], ran["outcome"]["why"]) == ("late", "its job stopped")
 
 
 @then(parsers.re(r'the outcome is "(?P<outcome>\w+)", saying "(?P<why>[^"]*)"$'))
@@ -271,6 +283,13 @@ def outcomes(report, one, two):
     (folder / "a.json").write_text(json.dumps({"repository": one, "outcome": "merged", "why": "", "head": "a" * 40, "merge": "b" * 40,
                                                "pr": "7", "moved": ["x 1 -> 2"], "outside": [], "extra": "dropped"}))
     report["env"]["UPDATES"] = json.dumps([{"repository": r, "sha": "c" * 40} for r in (one, two)])
+
+
+@given("it is the only artifact, so it has no folder")
+def flat(report):
+    folder = report["tmp"] / "outcomes" / "outcome-a"
+    (folder / "a.json").rename(folder.parent / "a.json")
+    folder.rmdir()
 
 
 @given(parsers.parse('the job of "o/a" also answers for "o/b", and its reason starts a line with "::error::"'))

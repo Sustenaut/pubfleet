@@ -42,9 +42,11 @@ pr=""
 numbers=$(open_ones) || numbers=""
 for number in $(printf '%s\n' "$pr" "$numbers" | sort -un); do
   close_it "$number" "its update was stopped."
-  if [[ "$number" = "$pr" && "$became" != closed ]]; then
-    jq -c --arg became "$became" --arg merge "$merged" 'if $became == "merged" then .outcome = "merged" | .why = "" | .merge = $merge
-      else .why += "; its pull request #\(.pr) is still open" end' "$OUTCOME" > "$OUTCOME.new"
+  if [[ "$number" = "$pr" ]]; then  # wave.sh may have said that it is still open
+    jq -c --arg became "$became" --arg merge "$merged" '"; its pull request #\(.pr) is still open" as $open
+      | .why |= rtrimstr($open)
+      | if $became == "merged" then .outcome = "merged" | .why = "" | .merge = $merge
+        elif $became == "open" then .why += $open else . end' "$OUTCOME" > "$OUTCOME.new"
     mv "$OUTCOME.new" "$OUTCOME"
   fi
 done

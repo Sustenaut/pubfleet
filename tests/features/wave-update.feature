@@ -141,6 +141,12 @@ Feature: Between two tiers of a release wave, a repository moves to what the wav
       | it had merged   | the pull request merges before it can be closed | merged  |                                    |
       | it stays open   | GitHub fails to close the pull request 9 times  | late    | its pull request #7 is still open  |
 
+  Scenario: One that is closed in the end is no longer said to be open
+    Given an update was stopped after it opened #7
+    And its answer says that #7 is still open
+    When what it left open is closed
+    Then the outcome is "late", and its reason is only "its job stopped"
+
   Scenario: A fork's branch of the same name is nobody's update
     Given an update that ended by itself, and a fork's pull request #9 on the same branch
     When what it left open is closed
@@ -165,6 +171,12 @@ Feature: Between two tiers of a release wave, a repository moves to what the wav
 
   Scenario: The engine is told of every repository, one whose job stopped too
     Given the outcome of "o/a" is merged, and "o/b" left none
+    When the wave's updates are reported
+    Then the engine is told "o/a" is "merged" and "o/b" is "late"
+
+  Scenario: The only answer there is, which GitHub unpacks without a folder, is read too
+    Given the outcome of "o/a" is merged, and "o/b" left none
+    And it is the only artifact, so it has no folder
     When the wave's updates are reported
     Then the engine is told "o/a" is "merged" and "o/b" is "late"
 

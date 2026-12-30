@@ -7,12 +7,15 @@
 # Env: UPDATES (the workflow's input: [{"repository", "sha"}]), WAVE, TIER, ENGINE (its address, the
 # token's audience too), and the job's own ACTIONS_ID_TOKEN_REQUEST_URL and _TOKEN. The files come
 # from jobs that worked in the repositories, so they are read as data alone, each repository's from its
-# own job's artifact (DIR/outcome-NAME/), and the engine checks each commit they name at GitHub.
+# own job's artifact (DIR/outcome-NAME/, or DIR itself: download-artifact makes no folder for the only
+# one there is), and the engine checks each commit they name at GitHub.
 set -euo pipefail
 
 found=$(mktemp)
 while read -r repository; do
-  file="$1/outcome-${repository#*/}/${repository#*/}.json"
+  name=${repository#*/}
+  file="$1/outcome-$name/$name.json"
+  [[ -d "$1/outcome-$name" ]] || file="$1/$name.json"
   [[ -f "$file" ]] && (( $(stat -c %s "$file") <= 100000 )) \
     && jq -ce --arg r "$repository" 'objects | select(.repository == $r)' "$file" >> "$found" || true
 done < <(jq -r '.[].repository' <<<"$UPDATES")
