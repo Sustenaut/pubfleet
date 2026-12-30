@@ -44,7 +44,8 @@ isn't released holds back every one that waits for it, by the same order, unless
 One that isn't on the list holds back nobody: the versions the locks name are released already. The output then has two
 more lists, of {"repository", "package", "why"}: `out`, the waiting packages that can't go in this wave any
 more, each with the `outcome` the list gives it from then on, and `held`, those that wait for another, or that
-no report came for. With no package in `packages`, the wave is over.
+no report came for; one that waits for others names their repositories in `needs`, by which the engine picks
+what it updates once they are out. With no package in `packages`, the wave is over.
 
 `--scope PACKAGE` says which repository a wave of that package has to look at, as a JSON array: the one
 that releases it. Nothing else decides whether it can go, so the workflow runs `pubrel ready` in no
@@ -243,7 +244,7 @@ def listed(path: Path) -> dict[str, dict[str, str]]:
 
 def next_tier(g: Graph | None, wave: dict[str, dict[str, str]],
               reports: dict[str, tuple[dict[str, str] | None, str, str]], units: dict[str, dict[str, Any]] | None = None) \
-        -> tuple[list[dict[str, str]], dict[str, dict[str, str]], dict[str, dict[str, str]]]:
+        -> tuple[list[dict[str, str]], dict[str, dict[str, str]], dict[str, dict[str, Any]]]:
     """The rows of the approved wave's next tier, the outcome of each other waiting repository that can't go in
     this wave any more, and why the rest are held back. A report is its row, or None and why not, and the commit
     it is of; `units` holds the facts and versions to come of each repository whose report had facts, and the
@@ -251,7 +252,7 @@ def next_tier(g: Graph | None, wave: dict[str, dict[str, str]],
     or it failed, moved or was left out): it still holds back what needs it."""
     able: dict[str, dict[str, str]] = {}
     out: dict[str, dict[str, str]] = {}
-    held: dict[str, dict[str, str]] = {}
+    held: dict[str, dict[str, Any]] = {}
     for repository, one in wave.items():
         if one["outcome"] != "waiting":
             continue
@@ -281,7 +282,8 @@ def next_tier(g: Graph | None, wave: dict[str, dict[str, str]],
         if cyclic(waits, repository):
             held[repository] = {"why": "in a cycle with another package of the wave"}
         elif first := sorted(waits[repository] - {repository}):
-            held[repository] = {"why": "needs " + ", ".join(r if outcomes[r] == "waiting" else f"{r} ({outcomes[r]})" for r in first)}
+            held[repository] = {"why": "needs " + ", ".join(r if outcomes[r] == "waiting" else f"{r} ({outcomes[r]})" for r in first),
+                                "needs": first}
         else:
             tier.append(able[repository])
     for row in tier[MAX_ROWS:]:
@@ -361,7 +363,7 @@ def run(repos_file: Path, ready_dir: Path, out: Path | None, replay: Path | None
     for repository in unlisted:
         print(f"pubfleet waves: {repository} is not in the repos file", file=sys.stderr)
         rows.pop(repository, None)
-    more: dict[str, list[dict[str, str]]] = {}
+    more: dict[str, list[dict[str, Any]]] = {}
     if approved:
         wave, gone, held = next_tier(g, wave_list, reports, units)
         waiting = {repository: one["why"] for repository, one in held.items()}
