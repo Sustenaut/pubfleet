@@ -816,6 +816,24 @@ Feature: The nightly keeps every governed repository current, through a pull req
       • e <https://github.com/o/e/pull/5|#5>: a repair on trial: merge it when you are ready
       """
 
+  Scenario: A copy without a pull request is held since the day its floor was added
+    Given the jobs told:
+      | repo | state  | text                                  | pr |
+      | o/d  | person | advisory floors left, no pull request |    |
+    And the line of "o/d" says only that "uuid" is left for "floors/newer-major", "its fix is only in a newer major", with no pull request and a floor 9 days old
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 0 merged, 1 for you, 0 failed, 0 with nothing new. <https://run|The run>
+      *Held below an advisory floor*
+      • :warning: uuid: its fix is only in a newer major, in 1 repository since 2026-12-21: d
+      """
+
+  Scenario: The issues job may write issues in the state repository, and nothing else
+    When I parse the workflow "nightly.yml"
+    Then the issues job's token is for the issues input's repository, with issues write alone
+    And the issues job clones no governed repository, and without the permission only warns
+
   Scenario: A dependency cycle is in the message
     Given the jobs told:
       | repo | state | text | pr |

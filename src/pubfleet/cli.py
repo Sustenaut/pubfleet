@@ -10,7 +10,7 @@
     pubfleet pubrules-api --check
     pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
     pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--out FILE]
-    pubfleet healing --check [FILE]
+    pubfleet healing --check | --issues TOLD --repo OWNER/NAME --governed JSON [FILE]
     pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
     pubfleet third-party --locks BASE HEAD --out FILE | --read FILE --out DIR [--minutes M]
     pubfleet sla --derive|--budget [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
@@ -22,6 +22,7 @@ judges by the pubrules installed beside it.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -158,8 +159,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--rules", type=Path, metavar="FILE", help="the healing rules (none: nothing is repaired)")
     p.add_argument("--no-trial", action="store_true", help="make no repair a person must merge (mode propose)")
     p.add_argument("--out", type=Path, metavar="FILE", help="also write what was repaired and left, by cause, as JSON")
-    p = commands.add_parser("healing", help="check a state repository's healing rules")
-    p.add_argument("--check", action="store_true", required=True, help="fail on a rule the nightly can't use")
+    p = commands.add_parser("healing", help="check a state repository's healing rules, or keep its issues for causes without one")
+    what = p.add_mutually_exclusive_group(required=True)
+    what.add_argument("--check", action="store_true", help="fail on a rule the nightly can't use")
+    what.add_argument("--issues", type=Path, metavar="TOLD",
+                      help="open, update and close an issue for each cause without a rule, from what the nightly's jobs told")
+    p.add_argument("--repo", metavar="OWNER/NAME", help="with --issues: the repository the issues are in, a private one")
+    p.add_argument("--governed", type=json.loads, default=[], metavar="JSON", help="with --issues: the repositories the run governs")
     p.add_argument("file", nargs="?", type=Path, default=Path("healing.json"), metavar="FILE",
                    help="the rules file (default: healing.json)")
     p = commands.add_parser("fleet-runs", help="check a state repository's fleet-runs.json, the "
@@ -252,6 +258,14 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
     if args.command == "healing":
         from .heal_floors import USES  # noqa: PLC0415
         from .healing import check as healing  # noqa: PLC0415
+        if args.issues:
+            from .github import GitHub  # noqa: PLC0415
+            from .healing_issues import run as issues  # noqa: PLC0415
+            if not args.repo:
+                print("pubfleet healing: --issues needs --repo", file=sys.stderr)
+                return 2
+            return issues(confined(args.issues, "the --issues directory"), confined(args.file, "the rules file"),
+                          args.repo, set(args.governed), USES, GitHub())
         return healing(confined(args.file, "the rules file"), USES)
     if args.command == "fleet-runs":
         from .fleet_runs import change, check as fleet_runs  # noqa: PLC0415

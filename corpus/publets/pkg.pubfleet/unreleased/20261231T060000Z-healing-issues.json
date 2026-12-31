@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The nightly's new `issues` input names a private repository where each cause without a healing rule has one issue (`pubfleet healing --issues`); a rule at `report` may leave its repair out; what is held counts from the day its floor was added"
+}

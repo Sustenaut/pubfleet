@@ -27,11 +27,11 @@ jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" \
   def of(state): map(select(.state == state));
   def held: (.left // []) != [];
   def own: .only_left != true;
-  def by_cause: [.[] | select(held) | . as $line | .left[] | {cause, says, about, line: $line}]
+  def by_cause: [.[] | select(held) | . as $line | .left[] | {cause, says, about, since: (.since // $line.since // ""), line: $line}]
     | group_by([.cause, .about]) | map(
-        (map(.line.since // "" | select(. != "")) | min) as $since
+        (map(.since[:10] | select(. != "")) | min) as $since
         | {n: (map(.line.repo) | unique | length), since: $since,
-           old: ($since != null and $now - ($since | fromdate) >= 7 * 86400),
+           old: ($since != null and $now - ("\($since)T00:00:00Z" | fromdate) >= 7 * 86400),
            text: "\(.[0].about): \(.[0].says)", links: (map(.line) | unique_by(.repo) | map(link) | join(", "))});
   def listed(title): if length == 0 then empty
     else "*\(title)*", (.[] | "• \(link): \(.text | cut)") end;

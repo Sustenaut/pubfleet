@@ -1103,3 +1103,29 @@ def nothing_sent():
     done = subprocess.run([str(GITHUB / "nightly" / "post.sh")], env={**env, "TEXT": "x"},
                           capture_output=True, text=True, check=True)
     assert "No Slack secrets" in done.stdout
+
+
+@given(parsers.re(r'the line of "(?P<repo>\S+)" says only that "(?P<about>\S+)" is left for "(?P<cause>\S+)", "(?P<says>[^"]+)", '
+                  r'with no pull request and a floor (?P<days>\d+) days old'))
+def line_left_alone(told, repo, about, cause, says, days):
+    line_left(told, repo, "only that ", about, cause, says, days)
+    path = told["dir"] / f"told-{repo.split('/')[1]}" / f"{repo.split('/')[1]}.jsonl"
+    line = json.loads(path.read_text())
+    line["left"][0]["since"], line["since"] = line["since"][:10], ""
+    path.write_text(json.dumps(line) + "\n")
+
+
+@then("the issues job's token is for the issues input's repository, with issues write alone")
+def issues_token(workflow):
+    job = workflow["data"]["jobs"]["issues"]
+    asked = next(s for s in job["steps"] if s.get("id") == "app")["with"]
+    assert {k: v for k, v in asked.items() if k.startswith("permission-")} == {"permission-issues": "write"}
+    assert job["env"]["ISSUES"] == "${{ inputs.issues }}" and asked["repositories"] == "${{ steps.where.outputs.name }}"
+
+
+@then("the issues job clones no governed repository, and without the permission only warns")
+def issues_apart(workflow):
+    steps = workflow["data"]["jobs"]["issues"]["steps"]
+    assert not any("git clone" in s.get("run", "") for s in steps)
+    assert next(s for s in steps if s.get("id") == "app")["continue-on-error"] is True
+    assert any("::warning::" in s.get("run", "") and s["if"] == "steps.app.outputs.token == ''" for s in steps)
