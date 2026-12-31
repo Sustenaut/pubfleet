@@ -575,6 +575,8 @@ does not cover yet, a pinned pubrules older than 0.60.0). A green one
 is handed on the same way, labelled for the security release its change row asks for, and
 where it merges the bumps follow in the same run. While it is open the update job leaves
 them for another night; from its third night open, the message says the bumps wait on it.
+A repository where only `floors.json` itself would change gets no such pull request, so its
+bumps never wait for one: their own pull request brings the file along.
 
 **Where floors come from.** `pubfleet floors --advisories OUT --repos DIR...
 floors.json` asks OSV, through integrations' `osv.audit`, which advisories affect
@@ -596,9 +598,9 @@ merged without a person, since the next look finds it again.
 **Passes.** The `passes` input picks what one run does, so a control plane can
 start each on its own schedule (see "Fleet runs"): `all` (the default) runs the
 security pass then the bumps, as above; `security` the security pass alone, and
-needs `floors`, leaving out a repository where only `floors.json` itself would
-change, so a new floor redeploys nothing it has no fix for; `updates` the bumps alone, which still wait while a repository's
-security pull request is open. The `cycles` job runs with `all` and `updates`.
+needs `floors`; `updates` the bumps alone, which still wait while a repository's
+security pull request is open. Neither `all` nor `security` opens a security pull request
+where only `floors.json` would change, so a new floor redeploys nothing it has no fix for. The `cycles` job runs with `all` and `updates`.
 
 **Which pubrules.** The nightly installs pubrules' latest release, its wheel
 checked against the sha256 GitHub gives for it, when `pubfleet pubrules-api

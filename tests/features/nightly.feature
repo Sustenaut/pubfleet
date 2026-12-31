@@ -341,17 +341,25 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the security pass runs
     Then it closes #5, saying main is at or above every floor
 
-  Scenario Outline: A repository that only gets the new floors file <gets> when the run's passes are "<passes>"
+  Scenario Outline: A repository that only gets <copies> has no pull request for it, so its bumps don't wait
     Given pubrules floors apply only copies <copies>
     And the run's passes are "<passes>"
     When the security pass runs
-    Then <then>
+    Then it opens no pull request, and says "no locked copy is below a floor"
 
-    Examples: The nightly carries the file in; a run a new floor started redeploys nothing for it
-      | gets                    | passes   | copies                 | then                                                                                         |
-      | has no pull request     | security | the floors file        | it opens no pull request, and says "no locked copy is below a floor"                         |
-      | has no pull request too | security | a newer floors file    | it opens no pull request, and says "no locked copy is below a floor"                         |
-      | gets a pull request     | all      | the floors file        | it opens the pull request "Security: advisory floors" from the branch "pubrules-security"    |
+    Examples: The bumps' pull request carries the file in
+      | passes   | copies              |
+      | security | the floors file     |
+      | security | a newer floors file |
+      | all      | the floors file     |
+      | all      | a newer floors file |
+
+  Scenario: A security pull request left with only the floors file is closed, so the bumps go on
+    Given pubrules floors apply only copies the floors file
+    And the security pull request #5 has been open for 1 nights
+    And the run's passes are "all"
+    When the security pass runs
+    Then it closes #5, saying main is at or above every floor
 
   Scenario: A copy left for a person is told, with no pull request for the floors file alone
     Given pubrules floors apply only copies the floors file

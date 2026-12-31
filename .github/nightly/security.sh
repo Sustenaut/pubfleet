@@ -13,10 +13,10 @@
 # that the bumps are waiting on it. Each package pubrel releases gets a `security` change
 # row in the same commit (`pubrules record --category security`).
 #
-# A run of this pass alone (PASSES=security), which a new floor starts at any hour, leaves out
-# a repository where only floors.json itself would change.
+# A repository where only floors.json itself would change gets no pull request here: the
+# bumps' own (update.sh) brings the file along.
 #
-# Env: REPO (owner/name), PASSES (the run's `passes` input), FLOORS (the fleet's floors file; none: no pass),
+# Env: REPO (owner/name), FLOORS (the fleet's floors file; none: no pass),
 # GH_TOKEN (may push and open pull requests there), and optionally TOLD (lib.sh, tell)
 # and MERGED_FILE (lib.sh, hand_on), CLIENT_ID and APP_KEY (lib.sh, fresh_token). NOW (seconds since the epoch) stands in for the clock in tests.
 set -euo pipefail
@@ -45,9 +45,10 @@ open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number,cre
 pr=${open%% *}
 
 changed=$(git status --porcelain)
-# floors.json alone fixes nothing here, and merging it would redeploy a service at whatever
-# hour a security pass runs by itself: the nightly's own run carries the file in.
-if [[ "${PASSES:-all}" == security && "${changed:3}" == floors.json ]]; then
+# floors.json alone fixes nothing here. A pull request for it would hold the bumps back while
+# it is open, every night a floor is new where a person merges, and would redeploy a service at
+# whatever hour a security pass runs by itself: the bumps' pull request carries the file in.
+if [[ "${changed:3}" == floors.json ]]; then
   git checkout -q -f "$branch" && git clean -qfd
   changed=""
 fi
