@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "The nightly opens no security pull request where only floors.json would change, so a repository's updates no longer wait for one; the updates' pull request brings the file along"
-}
