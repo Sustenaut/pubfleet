@@ -17,12 +17,12 @@ authors = [{ name = "David Schryer", email = "schryer@gmail.com" }]
 # floors.py, third_party.py; 0.29.1 is the first with the registries client). The pubrules floor is
 # the oldest pubrules pubfleet works with; tests/requirements.lock pins the one
 # it is tested with, and nightly.yml installs that one.
-dependencies = ["pubrules>=0.83.0", "pubint>=0.29.1"]
+dependencies = ["pubrules>=0.83.0", "pubint>=0.29.1", "pubdep>=0.4.1"]
 
 [project.optional-dependencies]
 # What `pubfleet third-party --read` opens archives with; third-party.yml takes it from
 # tests/requirements.lock.
-third-party = ["pubdep[external,source]>=0.4.0"]
+third-party = ["pubdep[external,source]>=0.4.1"]
 
 [project.urls]
 Repository = "https://github.com/Sustenaut/pubfleet"
