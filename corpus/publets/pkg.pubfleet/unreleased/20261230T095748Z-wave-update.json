@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "wave-update.yml (.github/nightly/wave.sh, wave-pubrules.sh, wave-report.sh): between two tiers of a release wave, each repository that is next moves to the versions the wave has just released, in one pull request that merges once CI passes or is closed, and the convergence engine is told what became of each. hand_on in lib.sh gives its merging half to merge_green, which adds no release label"
+}

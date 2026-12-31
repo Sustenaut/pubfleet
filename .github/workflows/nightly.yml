@@ -95,6 +95,10 @@ on:
         type: string
         default: ''
         description: "The fleet's advisory floors file itself, as JSON; empty: no security pass"
+      healing:
+        type: string
+        default: ''
+        description: "The fleet's healing rules themselves, as JSON; empty: what an update can't raise is only reported"
       passes:
         type: choice
         options: [all, security, updates]
@@ -118,6 +122,10 @@ on:
         type: string
         default: ''
         description: "The fleet's advisory floors file itself, as JSON (release-state's floors.json); empty: no security pass"
+      healing:
+        type: string
+        default: ''
+        description: "The fleet's healing rules themselves, as JSON (release-state's healing.json); empty: what an update can't raise is only reported"
       passes:
         type: string
         default: all
@@ -331,6 +339,14 @@ jobs:
           pubfleet floors --check "$RUNNER_TEMP/floors.json"
           echo "path=$RUNNER_TEMP/floors.json" >> "$GITHUB_OUTPUT"
         env: { FLOORS_JSON: '${{ inputs.floors }}' }
+      # The healing rules, from the input. Not checked here: what can't be used is warned of
+      # and only reported, and the floors go in as on any night.
+      - if: steps.token.outputs.present == 'true' && inputs.healing != ''
+        id: healing
+        run: |
+          printf '%s' "$HEALING_JSON" > "$RUNNER_TEMP/healing.json"
+          echo "path=$RUNNER_TEMP/healing.json" >> "$GITHUB_OUTPUT"
+        env: { HEALING_JSON: '${{ inputs.healing }}' }
       - if: steps.token.outputs.present == 'true'
         run: git clone --quiet "https://x-access-token:$GH_TOKEN@github.com/$REPO" repo
         env: { GH_TOKEN: '${{ steps.token.outputs.token }}' }
@@ -344,6 +360,7 @@ jobs:
           GH_TOKEN: '${{ steps.token.outputs.token }}'
           APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
           FLOORS: '${{ steps.floors.outputs.path }}'
+          HEALING: '${{ steps.healing.outputs.path }}'
       # A token lasts an hour, and the security pass may have waited that long.
       - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != '' && env.PASSES != 'security'"
         id: app-updates
@@ -367,6 +384,7 @@ jobs:
           APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
           PUBREL: '${{ steps.latest.outputs.pubrel }}'
           FLOORS: '${{ steps.floors.outputs.path }}'
+          HEALING: '${{ steps.healing.outputs.path }}'
       - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != ''"
         id: app-deploys
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
