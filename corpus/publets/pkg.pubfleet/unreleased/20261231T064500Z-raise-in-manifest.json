@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "A healing rule can raise a direct npm dependency in package.json (`raise-in-manifest`), where npm refuses the floor's override, and pubrules raises again after a repair; a repository that told a line nobody can read keeps its rows in the issue"
+}

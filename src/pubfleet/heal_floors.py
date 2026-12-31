@@ -12,11 +12,16 @@ npm itself left where it was, this looks for what holds it:
   same version of the package. They must move together, and CI may not notice when they
   don't, so no repair takes it.
 - `floors/direct-dependency`: package.json depends on the package itself, and npm refuses
-  an override of that (EOVERRIDE).
+  an override of that (EOVERRIDE), so none of the overrides the night adds goes in either.
+  `raise-in-manifest` raises what package.json asks for: a version stays a version, and a
+  range (`^` or `~`) a range.
 - `floors/unknown`: none of these. It is never guessed.
 
 The other causes are pubrules' own: `newer-major`, `requirement`, `too-new`, `audit`,
 `unresolved` and `old-pubrules`.
+
+A repair can free what pubrules could not raise before it, so pubrules raises again after
+one, and what is still left is looked at once more.
 
 It prints what moved, a line each, then `left: ` lines, as `pubrules floors apply` does, and
 writes the same to --out as JSON, with causes, each floor and the day it was added, for the
@@ -28,6 +33,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from pubrules.api import (
@@ -44,7 +50,7 @@ from pubrules.api import (
 )
 
 from .git import git
-from .healing import STOPS, Found, Outcome, Repair, Use, heal, read, reason
+from .healing import STOPS, Found, Outcome, Repair, Use, changed, heal, put_back, read, reason
 
 USE = "floors"
 FILE = "floors.json"
@@ -76,6 +82,10 @@ RECORD_FOLDERS = {"corpus", "node_modules", "unreleased"}
 CHOICES = {"makefile", ".tool-versions"}
 CHOICE_ENDS = {".yml", ".yaml", ".toml", ".json", ".jsonc", ".txt", ".tf", ".mk"}
 DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+# How package.json may ask for a package raise-in-manifest raises: a version, or `^` or `~` and one.
+ASKED = re.compile(r"([~^]?)(\d+)\.(\d+)\.(\d+)")
+# How often a run repairs, raises again and looks again: each time frees something, or it ends.
+ROUNDS = 5
 
 
 def manifest_of(lock: str) -> str:
@@ -128,19 +138,52 @@ def recognized(root: Path, copy: LockedCopy) -> str:
         return "unknown"
 
 
+NONE_READY = "no version it may go to is old enough yet"
+
+
+def override(config: dict, package: str, version: str) -> None:
+    """Raise the exact override. The range pubrules added beside it goes: the exact one holds
+    every copy. What a person wrote for some of its versions names one version, not a range,
+    and stays."""
+    kept = {k: v for k, v in config["overrides"].items()
+            if not (k.startswith((f"{package}@<", f"{package}@>")) and re.fullmatch(r">=\S+ <\S+", str(v)))}
+    config["overrides"] = kept | {package: version}
+
+
 def raise_override(root: Path, found: Found) -> str:
     below: CopyBelow = found.data[0]
     floors: list[dict] = found.data[1]
     package, version = below.copy.package, newest_fix(below)
     if version is None:
-        return "no version it may go to is old enough yet"
+        return NONE_READY
+    return change_npm(root, below.copy.lock, floors, lambda config: override(config, package, version))
+
+
+def raise_in_manifest(root: Path, found: Found) -> str:
+    """package.json asks for the fix itself. A peer dependency is what the package asks of those
+    who use it, so it stays as it is, and npm refuses the change when the two don't go together."""
+    below: CopyBelow = found.data[0]
+    floors: list[dict] = found.data[1]
+    package, version = below.copy.package, newest_fix(below)
+    if version is None:
+        return NONE_READY
+    config = json.loads((root / manifest_of(below.copy.lock)).read_text(encoding="utf-8"))
+    asked = {kind: ASKED.fullmatch(config[kind][package]) for kind in DEPENDENCIES
+             if kind != "peerDependencies" and package in config.get(kind, {})}
+    if not asked:
+        return "package.json names it as a peer dependency only"
+    to = tuple(map(int, version.split(".")))
+    for m in asked.values():
+        if m is None:
+            return "package.json asks for it as neither a version nor a ^ or ~ range"
+        if tuple(map(int, m.group(2, 3, 4))) >= to:
+            return "package.json asks for that version or a later one already"
 
     def edit(config: dict) -> None:
-        # The range pubrules added beside it goes: the exact one holds every copy. What a person
-        # wrote for some of its versions names one version, not a range, and stays.
-        kept = {k: v for k, v in config["overrides"].items()
-                if not (k.startswith((f"{package}@<", f"{package}@>")) and re.fullmatch(r">=\S+ <\S+", str(v)))}
-        config["overrides"] = kept | {package: version}
+        for kind, m in asked.items():
+            config[kind][package] = f"{m.group(1)}{version}"
+        if config.get("overrides", {}).get(package) == below.copy.version:  # npm wants the two alike
+            override(config, package, version)
 
     return change_npm(root, below.copy.lock, floors, edit)
 
@@ -163,19 +206,16 @@ def use(root: Path = Path(), raised: RaisedFloors | None = None) -> Use:
                              {"floor": b.floor["min"], "since": b.floor.get("added", "")}))
         return out
 
-    return Use(USE, CAUSES, {"raise-override": Repair(lambda f: raise_override(root, f))}, look,
+    return Use(USE, CAUSES, {"raise-override": Repair(lambda f: raise_override(root, f)),
+                             "raise-in-manifest": Repair(lambda f: raise_in_manifest(root, f))}, look,
                lambda f: [manifest_of(f.data[0].copy.lock), f.data[0].copy.lock], PASSING)
 
 
 USES = {USE: use()}
 
 
-def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Path | None) -> int:
-    rules, problems = read(rules_file, USES)
-    for p in problems:
-        print(f"::warning::healing: {p}", file=sys.stderr)
-    raised = raise_floors(root, floors)
-    moved = list(raised.moved)
+def healed(root: Path, raised: RaisedFloors, rules: Mapping[str, dict], trial: bool) -> Outcome:
+    """What the loop does about what pubrules left, and what is left after it."""
     # What is about no copy below a floor: a missing audit, or a pubrules too old for floors.
     apart = [Found(f"{USE}/{x.cause}", x.why.split()[0] if x.cause == "audit" else "pubrules", x.why)
              for x in raised.left if x.copy is None]
@@ -189,6 +229,36 @@ def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Pat
     else:
         done = heal(root, floor_use, rules, trial=trial)
     done.left = apart + done.left
+    return done
+
+
+def again(root: Path, floors: Path) -> RaisedFloors | None:
+    """What pubrules raises once a repair is in; None, with everything as it was, when it stops."""
+    before = changed(root)
+    try:
+        return raise_floors(root, floors)
+    except STOPS as e:
+        put_back(root, before, changed(root))
+        print(f"::warning::healing: nothing more could be raised after a repair: {reason(e)}", file=sys.stderr)
+        return None
+
+
+def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Path | None) -> int:
+    rules, problems = read(rules_file, USES)
+    for p in problems:
+        print(f"::warning::healing: {p}", file=sys.stderr)
+    raised = raise_floors(root, floors)
+    moved = list(raised.moved)
+    done = healed(root, raised, rules, trial)
+    new = done.repaired
+    for _ in range(ROUNDS):
+        if not (new and done.left and (more := again(root, floors))):
+            break
+        raised = more
+        moved += raised.moved
+        after = healed(root, raised, rules, trial)
+        new = after.repaired
+        done = Outcome(done.repaired + new, after.left)
     now = {(c.lock, c.where): c.version for c in locked_copies(root)} if done.repaired else {}
     for r in done.repaired:
         c = r.found.data[0].copy

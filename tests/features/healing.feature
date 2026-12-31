@@ -149,6 +149,58 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
     Then it says "raise-override was undone: no version it may go to is old enough yet"
     And package.json overrides {"tar": "8.1.12"}
 
+  Scenario Outline: What package.json asks for is raised in its own form: <asked>
+    Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with <manifest>
+    And the healing rule "floors/direct-dependency" to "raise-in-manifest" at "propose"
+    And the newest "tar" that may be taken is "8.2.2"
+    When the floors are healed by the rules
+    Then package.json is <after>
+    And the record has "tar" repaired at "propose"
+
+    Examples:
+      | asked                      | manifest                                                                             | after                                                                              |
+      | a version                  | {"dependencies": {"tar": "8.1.12"}}                                                  | {"dependencies": {"tar": "8.2.2"}}                                                 |
+      | a caret range              | {"dependencies": {"tar": "^8.1.0", "glob": "^15.0.0"}}                               | {"dependencies": {"tar": "^8.2.2", "glob": "^15.0.0"}}                             |
+      | a tilde range              | {"devDependencies": {"tar": "~8.1.12"}}                                              | {"devDependencies": {"tar": "~8.2.2"}}                                             |
+      | what its users bring stays | {"devDependencies": {"tar": "^8.1.0"}, "peerDependencies": {"tar": ">=8"}}           | {"devDependencies": {"tar": "^8.2.2"}, "peerDependencies": {"tar": ">=8"}}         |
+      | an override goes along     | {"dependencies": {"tar": "8.1.12"}, "overrides": {"tar": "8.1.12", "glob": "1.0.0"}} | {"dependencies": {"tar": "8.2.2"}, "overrides": {"tar": "8.2.2", "glob": "1.0.0"}} |
+
+  Scenario Outline: What package.json asks for stays when <when>
+    Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with <manifest>
+    And the healing rule "floors/direct-dependency" to "raise-in-manifest" at "heal"
+    And <newest>
+    When the floors are healed by the rules
+    Then it says "raise-in-manifest was undone: <why>"
+    And package.json is <manifest>
+
+    Examples:
+      | when                      | manifest                                    | newest                                         | why                                                                 |
+      | the form is another       | {"dependencies": {"tar": "8.x"}}            | the newest "tar" that may be taken is "8.2.2"  | package.json asks for it as neither a version nor a ^ or ~ range    |
+      | only its users bring it   | {"peerDependencies": {"tar": "^8.1.0"}}     | the newest "tar" that may be taken is "8.2.2"  | package.json names it as a peer dependency only                     |
+      | it asks for a later one   | {"dependencies": {"tar": "^8.3.0"}}         | the newest "tar" that may be taken is "8.2.2"  | package.json asks for that version or a later one already           |
+      | no fix is old enough yet  | {"dependencies": {"tar": "^8.1.0"}}         | no "tar" may be taken yet                      | no version it may go to is old enough yet                           |
+
+  Scenario: A repair frees what npm refused with it, so pubrules raises again
+    Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with {"dependencies": {"tar": "^8.1.0"}}
+    And it locks "ws" "8.1.0" below the floor "8.2.0" too, which pubrules raises once "tar" is repaired
+    And the healing rule "floors/direct-dependency" to "raise-in-manifest" at "heal"
+    And the newest "tar" that may be taken is "8.2.2"
+    When the floors are healed by the rules
+    Then it says "tar 8.1.12 -> 8.2.2"
+    And it says "ws 8.1.0 -> 8.2.0"
+    And nothing is left
+
+  Scenario: When pubrules can't raise again, the repair stays and the rest is left
+    Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with {"dependencies": {"tar": "^8.1.0"}}
+    And it locks "ws" "8.1.0" below the floor "8.2.0" too, which pubrules stops at once "tar" is repaired
+    And the healing rule "floors/direct-dependency" to "raise-in-manifest" at "heal"
+    And the newest "tar" that may be taken is "8.2.2"
+    When the floors are healed by the rules
+    Then it says "tar 8.1.12 -> 8.2.2"
+    And "ws" is left for "floors/unknown"
+    And it warns "healing: nothing more could be raised after a repair: SystemExit: no answer"
+    And package.json is {"dependencies": {"tar": "^8.2.2"}}
+
   Scenario: Rules that can't be used are warned of, and the floors go in all the same
     Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with {"overrides": {"tar": "8.1.12"}}
     And a file "healing.json" holding "{"
@@ -218,6 +270,7 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
       | updated    | nothing is held any more     | 0 opened, 1 updated, 0 closed |
       | left alone | the job of "o/a" stopped     | 0 opened, 0 updated, 0 closed |
       | left alone | the job of "o/a" left nothing | 0 opened, 0 updated, 0 closed |
+      | left alone | the job of "o/a" garbled it  | 0 opened, 0 updated, 0 closed |
       | closed     | the cause has a rule         | 0 opened, 0 updated, 1 closed |
       | opened     | a person closed it           | 1 opened, 0 updated, 0 closed |
 
