@@ -3,7 +3,7 @@
 # Run in its clone by the nightly workflow, before update.sh. See
 # .github/workflows/nightly.yml.
 #
-# It runs `pubrules floors apply FLOORS` on a branch made fresh from main every
+# It runs `pubfleet heal floors FLOORS` on a branch made fresh from main every
 # night, pubrules-security, and keeps one pull request there: the locked
 # copies the floors raised, and those it could not (a requirement that excludes
 # the floor, a crate cargo vet does not cover yet, a repository whose pinned
@@ -13,10 +13,13 @@
 # that the bumps are waiting on it. Each package pubrel releases gets a `security` change
 # row in the same commit (`pubrules record --category security`).
 #
-# A run of this pass alone (PASSES=security), which a new floor starts at any hour, leaves out
-# a repository where only floors.json itself would change.
+# A repair whose rule is on trial (mode propose, HEALING) makes the pull request a person's:
+# green or not, the nightly doesn't merge it, and the message says that it waits and since when.
 #
-# Env: REPO (owner/name), PASSES (the run's `passes` input), FLOORS (the fleet's floors file; none: no pass),
+# A repository where only floors.json itself would change gets no pull request here: the
+# bumps' own (update.sh) brings the file along.
+#
+# Env: REPO (owner/name), FLOORS (the fleet's floors file; none: no pass), HEALING (its healing rules; none: no repair),
 # GH_TOKEN (may push and open pull requests there), and optionally TOLD (lib.sh, tell)
 # and MERGED_FILE (lib.sh, hand_on), CLIENT_ID and APP_KEY (lib.sh, fresh_token). NOW (seconds since the epoch) stands in for the clock in tests.
 set -euo pipefail
@@ -37,17 +40,21 @@ set -E
 trap 'echo "$REPO: the security pass stopped before its pull request; the job log says why." >> "$summary"' ERR
 
 git checkout -q -B "$branch" origin/main
-report=$(pubrules floors apply "$FLOORS")
+report=$(raise_here)
+raised_here
 moved=$(grep -v '^left: ' <<<"$report" || true)
 left=$(grep '^left: ' <<<"$report" | sed 's/^left: //' || true)
 open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number,createdAt \
   --jq '.[0] // empty | "\(.number) \(.createdAt)"')
 pr=${open%% *}
+since=""
+[[ -z "$open" ]] || since=${open#* }
 
 changed=$(git status --porcelain)
-# floors.json alone fixes nothing here, and merging it would redeploy a service at whatever
-# hour a security pass runs by itself: the nightly's own run carries the file in.
-if [[ "${PASSES:-all}" == security && "${changed:3}" == floors.json ]]; then
+# floors.json alone fixes nothing here. A pull request for it would hold the bumps back while
+# it is open, every night a floor is new where a person merges, and would redeploy a service at
+# whatever hour a security pass runs by itself: the bumps' pull request carries the file in.
+if [[ "${changed:3}" == floors.json ]]; then
   git checkout -q -f "$branch" && git clean -qfd
   changed=""
 fi
@@ -55,7 +62,7 @@ fi
 if [[ -z "$changed" ]]; then
   if [[ -n "$left" ]]; then
     printf '%s: no locked copy moved; left:\n%s\n' "$REPO" "$left" >> "$summary"
-    tell person "advisory floors left without a pull request: ${left//$'\n'/; }"
+    only_left=true tell person "advisory floors left without a pull request: ${left//$'\n'/; }"
   else
     echo "$REPO: no locked copy is below a floor." >> "$summary"
   fi
@@ -89,7 +96,7 @@ fi
 
 body=$(mktemp)
 {
-  echo "The fleet's advisory floors, applied by \`pubrules floors apply\` on a branch made from main tonight."
+  echo "The fleet's advisory floors, applied by \`pubfleet heal floors\` on a branch made from main tonight."
   echo
   echo "## Raised"
   echo
@@ -99,6 +106,12 @@ body=$(mktemp)
     echo "## Left, for a person"
     echo
     sed 's/^/- /' <<<"$left"
+  fi
+  if [[ -n "$on_trial" ]]; then
+    echo
+    echo "## On trial"
+    echo
+    echo "A person merges this one: the rule for a repair in it is at \`propose\` ($on_trial)."
   fi
   echo
   echo "Recreated from main every night. While it is open, the nightly's bumps wait for it."
@@ -118,6 +131,18 @@ fi
 # The body is read whole before grep: `gh ... | grep -q` under pipefail fails when grep
 # stops at the match and gh, still writing, dies of SIGPIPE, so a match read as none.
 if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO" --json body --jq .body)"; then
+  if [[ -n "$on_trial" ]]; then
+    head=$(git rev-parse "origin/$branch")
+    red=$(ci_runs "$head" | jq -r '[.[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) | .url] | join(" ")')
+    if [[ -n "$red" ]]; then
+      tell failed "advisory floors fail, with a repair on trial ($on_trial): $red; the bumps wait on it since ${since%%T*}" "$pr"
+    elif ci_passed "$head"; then
+      tell person "advisory floors are green, with a repair on trial ($on_trial): merge it when you are ready; the bumps wait on it since ${since%%T*}" "$pr"
+    else
+      tell person "advisory floors carry a repair on trial ($on_trial), and its CI has not finished: merge it when it is green; the bumps wait on it since ${since%%T*}" "$pr"
+    fi
+    exit 0
+  fi
   if hand_on_open "$pr" "$branch"; then
     echo "$REPO: [#$pr](https://github.com/$REPO/pull/$pr) already carried tonight's floors: $handed." >> "$summary"
     [[ -z "$merged" ]] || waiting=""
@@ -143,6 +168,11 @@ echo "$REPO: [#$pr]($link), advisory floors." >> "$summary"
 trap - ERR
 
 if wait_ci "$head"; then
+  if [[ -n "$on_trial" ]]; then
+    echo "$REPO: [#$pr]($link) is green, with a repair on trial: a person merges it." >> "$summary"
+    tell person "advisory floors are green, with a repair on trial ($on_trial): merge it when you are ready; the bumps wait on it${since:+ since ${since%%T*}}" "$pr"
+    exit 0
+  fi
   hand_on "$pr" "$head"
   [[ -z "$merged" ]] || waiting=""
   echo "$REPO: [#$pr]($link) is green: $handed." >> "$summary"

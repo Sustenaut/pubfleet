@@ -1,0 +1,235 @@
+"""Steps for the healing loop (healing.py), on a use of the suite's own, and for the floors
+(heal_floors.py), with pubrules' calls that need npm's registry standing in."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+
+import pytest
+from pubfleet import heal_floors, healing
+from pubrules.api import FLOOR_CAUSES, LeftCopy, RaisedFloors, locked_copies
+from pytest_bdd import given, parsers, scenarios, then, when
+
+scenarios("healing.feature")
+
+
+def git(repo, *argv):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *argv], cwd=repo,
+                          check=True, capture_output=True, text=True).stdout
+
+
+def commit(repo):
+    git(repo, "init", "-q")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "first")
+
+
+@given(parsers.parse('the healing rule "{cause}" to "{repair}" at "{mode}"'))
+def rule(repo, cause, repair, mode):
+    (repo / "healing.json").write_text(json.dumps({"version": 1, "rules": {
+        cause: {"repair": repair, "within": "major", "mode": mode, "why": "it is known"}}}))
+
+
+# --- The loop, on things that are wrong until a repair takes them away --------------------
+
+
+@pytest.fixture
+def things():
+    return {"wrong": [], "rules": {}, "repair": None, "look": None}
+
+
+@given(parsers.parse('things are wrong: "{one}" and "{other}"'))
+def wrong(repo, things, one, other):
+    commit(repo)
+    things["wrong"] = [one, other]
+
+
+@given(parsers.parse('the file "{path}" is changed already'))
+def changed_already(repo, path):
+    (repo / path).write_text("already")
+
+
+@given(parsers.re(r'the rule for "(?P<cause>\w)" is at "(?P<mode>\w+)" and its repair writes "(?P<path>[^"]+)"'
+                  r'(?: and (?P<then>refuses|does not help|breaks "c"|raises \w+ in the \w+))?'))
+def rule_for(repo, things, cause, mode, path, then):
+    def run(found):
+        (repo / path).write_text("changed")
+        if then and then.startswith("raises"):
+            error = {"ValueError": ValueError, "SystemExit": SystemExit}[then.split()[1]]("no answer")
+            if then.endswith("repair"):
+                raise error
+            things["look"] = error
+        if then == "refuses":
+            return "refused"
+        if then != "does not help":
+            things["wrong"].remove(found.about)
+        if then == 'breaks "c"':
+            things["wrong"].append("c")
+        return ""
+
+    things["rules"] = {f"things/{cause}": {"repair": "fix", "mode": mode}}
+    things["repair"] = run
+
+
+@when(parsers.parse('the loop heals {trial} trials'), target_fixture="outcome")
+def loop(repo, things, trial):
+    def look():
+        error, things["look"] = things["look"], None
+        if error:
+            things["wrong"].insert(0, "a")
+            raise error
+        return [healing.Found(f"things/{t}", t, t) for t in things["wrong"]]
+
+    use = healing.Use("things", {}, {"fix": healing.Repair(things["repair"])},
+                      look,
+                      lambda f: [f"{f.about}.txt", "kept.txt"])
+    return healing.heal(repo, use, things["rules"], trial=trial == "with")
+
+
+@then(parsers.re(r'it repaired "(?P<repaired>[^"]*)" and left "(?P<left>[^"]*)"'))
+def repaired_and_left(outcome, repaired, left):
+    assert (", ".join(r.found.about for r in outcome.repaired), ", ".join(f.about for f in outcome.left)) \
+        == (repaired, left)
+
+
+@then(parsers.parse('what is left says "{why}"'))
+def left_says(outcome, why):
+    assert any(why in f.line for f in outcome.left), outcome.left
+
+
+@then("no file is changed")
+def none_changed(repo):
+    assert git(repo, "status", "--porcelain") == ""
+
+
+@then(parsers.parse('the only changed files are "{path}"'))
+def only_changed(repo, path):
+    assert git(repo, "status", "--porcelain") == f"?? {path}\n"
+
+
+@then(parsers.parse('"{path}" holds what it held'))
+def as_it_was(repo, path):
+    assert (repo / path).read_text() == "already"
+
+
+# --- The floors -----------------------------------------------------------------------------
+
+
+@when("the causes of the floors are read", target_fixture="causes")
+def causes_read():
+    return set(heal_floors.CAUSES)
+
+
+@then(parsers.parse('they have every one of pubrules\' own but "{one}" and "{other}"'))
+def has_causes(causes, one, other):
+    assert {f"floors/{c}" for c in FLOOR_CAUSES} - causes == {f"floors/{one}", f"floors/{other}"}
+
+
+def floors_of(package, least):
+    return [{"ecosystem": "npm", "package": package, "min": least, "added": "2026-12-30", "advisories": [
+        {"id": "GHSA-demo", "affected": [{"introduced": "0", "fixed": least}]}]}]
+
+
+@pytest.fixture
+def left():
+    """What pubrules says it left, for its stand-in to answer with."""
+    return []
+
+
+@given(parsers.re(r'an npm package that locks "(?P<name>\S+)" "(?P<version>\S+)" below the floor "(?P<least>\S+)", '
+                  r'with (?P<manifest>.+)'))
+def npm_package(repo, left, name, version, least, manifest):
+    (repo / "package.json").write_text(manifest)
+    (repo / "package-lock.json").write_text(json.dumps({"lockfileVersion": 3, "packages": {
+        "": {}, f"node_modules/{name}": {"version": version}}}))
+    (repo / "floors-in.json").write_text(json.dumps({"version": 1, "floors": floors_of(name, least)}))
+    left.append(LeftCopy("still-below", f"{name}: still below", locked_copies(repo)[0], least))
+
+
+@given(parsers.parse('the file "{path}" says "{text}"'))
+def file_says(repo, path, text):
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text(f"{text}\n")
+
+
+@given(parsers.parse('pubrules leaves "{line}" for "{cause}" and a copy of "{name}" for "{other}"'))
+def pubrules_leaves(repo, left, line, cause, name, other):
+    npm_package(repo, left, name, "7.0.0", "8.2.1", "{}")
+    left[:] = [LeftCopy(cause, line), LeftCopy(other, f"{name}: a newer major", left[0].copy, "8.2.1")]
+
+
+@given(parsers.parse('the newest "{name}" that may be taken is "{version}"'))
+def newest(monkeypatch, name, version):
+    monkeypatch.setattr(heal_floors, "newest_fix", lambda below: version)
+
+    def change(root, lock, _floors, edit):
+        config = json.loads((root / "package.json").read_text())
+        edit(config)
+        (root / "package.json").write_text(json.dumps(config))
+        block = json.loads((root / lock).read_text())
+        block["packages"][f"node_modules/{name}"]["version"] = version
+        (root / lock).write_text(json.dumps(block))
+        return ""
+
+    monkeypatch.setattr(heal_floors, "change_npm", change)
+
+
+@given("the copies below a floor can't be read")
+def no_look(monkeypatch):
+    def fails(_root, _floors):
+        raise ValueError("no answer")
+
+    monkeypatch.setattr(heal_floors, "copies_below", fails)
+
+
+@given(parsers.parse('no "{name}" may be taken yet'))
+def none_yet(monkeypatch, name):
+    monkeypatch.setattr(heal_floors, "newest_fix", lambda below: None)
+
+
+def healed(repo, monkeypatch, capsys, left, rules):
+    commit(repo)
+    floors = json.loads((repo / "floors-in.json").read_text())["floors"]
+    monkeypatch.setattr(heal_floors, "raise_floors",
+                        lambda _root, _path: RaisedFloors(left=list(left), floors=floors, waiting=["tar 8.2.3, until later"]))
+    out = repo.parent / "healed.json"
+    assert heal_floors.run(repo, repo / "floors-in.json", rules, True, out) == 0
+    said = capsys.readouterr()
+    assert "waits: tar 8.2.3, until later" in said.err
+    return {"out": said.out, "err": said.err, "record": json.loads(out.read_text())}
+
+
+@when("the floors are healed without rules", target_fixture="done")
+def heal_without(repo, monkeypatch, capsys, left):
+    return healed(repo, monkeypatch, capsys, left, None)
+
+
+@when("the floors are healed by the rules", target_fixture="done")
+def heal_by_rules(repo, monkeypatch, capsys, left):
+    return healed(repo, monkeypatch, capsys, left, repo / "healing.json")
+
+
+@then(parsers.parse('"{about}" is left for "{cause}"'))
+def is_left(done, about, cause):
+    assert [x["cause"] for x in done["record"]["left"] if x["about"] == about] == [cause], done
+
+
+@then(parsers.parse('it says "{text}"'))
+def it_says(done, text):
+    assert text in done["out"], done
+
+
+@then(parsers.parse('it warns "{text}"'))
+def it_warns(done, text):
+    assert f"::warning::{text}" in done["err"], done
+
+
+@then(parsers.parse("package.json overrides {block}"))
+def overrides_are(repo, block):
+    assert json.loads((repo / "package.json").read_text())["overrides"] == json.loads(block)
+
+
+@then(parsers.parse('the record has "{about}" repaired at "{mode}"'))
+def record_repaired(done, about, mode):
+    assert [(r["about"], r["mode"]) for r in done["record"]["repaired"]] == [(about, mode)], done

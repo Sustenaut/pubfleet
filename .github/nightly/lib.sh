@@ -5,7 +5,7 @@
 # of the bumps, and handing a green pull request on. Sourced, not run.
 #
 # Env: REPO, GH_TOKEN, TOLD (where `tell` writes; none: only the log), and optionally
-# FLOORS (the fleet's floors file), and CLIENT_ID and APP_KEY (the App's client id and
+# FLOORS (the fleet's floors file), HEALING (its healing rules), and CLIENT_ID and APP_KEY (the App's client id and
 # private key: fresh_token mints from them).
 
 # The key can make a token for every repository the App is on, so nothing the scripts
@@ -14,11 +14,32 @@ export -n APP_KEY
 
 # One line of the message the run ends with (message.sh): $1 is merged, person (left for
 # one) or failed, $2 what happened, $3 the pull request's number, where there is one.
-# Nothing is sent from here: a night is one message, not one for each repository.
+# Nothing is sent from here: a night is one message, not one for each repository. What
+# raise_here left below a floor goes with it, by cause, and since when ($since), so that the message can
+# say one cause once for every repository it holds; only_left=true says that the line itself
+# says no more than that, so the message leaves it out.
 tell() {
   echo "$1: $2"
   [[ -z "${TOLD:-}" ]] || jq -cn --arg repo "$REPO" --arg state "$1" --arg text "$2" --arg pr "${3:-}" \
-    '{$repo, $state, $text, $pr}' >> "$TOLD"
+    --arg since "${since:-}" --argjson left "${left_causes:-[]}" \
+    --argjson only_left "${only_left:-false}" \
+    '{$repo, $state, $text, $pr} + if $left == [] then {} else {$left, $since, $only_left} end' >> "$TOLD"
+}
+
+# Raises the clone to the fleet's floors, and repairs by the healing rules what an update
+# alone can't raise; with --no-trial, by no rule a person must merge. Prints what moved and
+# what was left. raised_here then reads what it wrote of the causes.
+healed=$(mktemp)
+raise_here() {
+  echo '{"repaired": [], "left": []}' > "$healed"
+  pubfleet heal floors "$FLOORS" ${HEALING:+--rules "$HEALING"} "$@" --out "$healed"
+}
+
+# Sets $left_causes to what was left, as JSON, and $on_trial to what the repairs a person
+# still merges were for (mode propose), empty when there is none.
+raised_here() {
+  left_causes=$(jq -c '[.left[] | {cause, says, about}] | unique' "$healed")
+  on_trial=$(jq -r '[.repaired[] | select(.mode == "propose") | "\(.about): \(.says)"] | unique | join("; ")' "$healed")
 }
 
 # The App's tokens last an hour, and a pass may wait on CI and the merge queue for longer.
@@ -93,15 +114,16 @@ wait_ci() {
 
 # The fleet's advisory floors, as one more commit on HEAD, "Advisory floors", with
 # a security change row where pubrel wants one. Returns 1 when there is no floors
-# file or nothing changed. Sets $floors_report to what `pubrules floors apply` said.
+# file or nothing changed. Sets $floors_report to what raise_here said. No repair on trial goes
+# in here (mode propose): this pull request merges by itself.
 # update.sh runs it after the bumps, so a repository whose pinned pubrules predated
 # floors gets them in the same pull request that moves the pin (the security pass
 # skips such a repository), and no update leaves a floored copy below its floor.
 floors_commit() {
   floors_report=""
   [[ -n "${FLOORS:-}" ]] && [[ -f "$FLOORS" ]] || return 1
-  if ! floors_report=$(pubrules floors apply "$FLOORS" 2>&1); then
-    echo "::warning::$REPO: pubrules floors apply failed: $(tail -n 1 <<<"$floors_report")"
+  if ! floors_report=$(raise_here --no-trial 2>&1); then
+    echo "::warning::$REPO: raising the floors failed: $(tail -n 1 <<<"$floors_report")"
     git checkout -q -- . && git clean -qfd
     floors_report=""
     return 1
