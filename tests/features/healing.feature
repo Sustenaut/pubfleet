@@ -182,6 +182,45 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
       | a minor below 1.0 differs | {"dependencies": {"tar": "~0.4.0"}}         | the newest "tar" that may be taken is "0.5.2"  | package.json asks for another major of it, so the copy is another package's |
       | no fix is old enough yet  | {"dependencies": {"tar": "^8.1.0"}}         | no "tar" may be taken yet                      | no version it may go to is old enough yet                           |
 
+  Scenario: The packages that bring a fix in a newer major are raised, each in its own form
+    Given an npm package that locks "tar" "7.5.1" below the floor "8.2.1", with {"dependencies": {"app": "^1.0.0", "ws": "8.1.0"}, "devDependencies": {"kit": "1.0.0"}}
+    And pubrules leaves it for a newer major, and names {"app": "1.4.0", "kit": "1.1.0"} as what brings the fix
+    And the healing rule "floors/parent-package" to "raise-parent" at "propose"
+    When the floors are healed by the rules
+    Then package.json is {"dependencies": {"app": "^1.4.0", "ws": "8.1.0"}, "devDependencies": {"kit": "1.1.0"}}
+    And it says "tar 7.5.1 -> 8.2.2 at node_modules/tar in package-lock.json: a newer version of the package that brings it brings the fix, in a newer major, so raise-parent changed package.json (propose)"
+    And nothing is left
+
+  Scenario Outline: A copy whose fix is in a newer major is left for "<cause>" when <when>
+    Given an npm package that locks "tar" "7.5.1" below the floor "8.2.1", with {"dependencies": {"app": "^1.0.0"}}
+    And pubrules leaves it for a newer major, and names <parents> as what brings the fix
+    And the file "<file>" says "<text>"
+    When the floors are healed without rules
+    Then "tar" is left for "floors/<cause>"
+    And it says "<said>"
+
+    Examples:
+      | when                              | cause          | parents          | file       | text                 | said                                                                    |
+      | package.json can bring it         | parent-package | {"app": "1.4.0"} | README.md  | app                  | left: tar 7.5.1 at node_modules/tar: its fix comes with app 1.4.0       |
+      | nothing package.json names can    | newer-major    | {}               | README.md  | app                  | left: tar: needs a requirement change                                   |
+      | another file names that package   | newer-major    | {"app": "1.4.0"} | Dockerfile | RUN npm i app@1.0.0  | left: tar: needs a requirement change                                   |
+
+  Scenario: What package.json asks for stays when a package that brings the fix has another form there
+    Given an npm package that locks "tar" "7.5.1" below the floor "8.2.1", with {"dependencies": {"app": "1.x"}}
+    And pubrules leaves it for a newer major, and names {"app": "1.4.0"} as what brings the fix
+    And the healing rule "floors/parent-package" to "raise-parent" at "heal"
+    When the floors are healed by the rules
+    Then it says "raise-parent was undone: app: package.json asks for it as neither a version nor a ^ or ~ range"
+    And package.json is {"dependencies": {"app": "1.x"}}
+
+  Scenario: When what brings a package can't be read, its fix is in a newer major, as pubrules said
+    Given an npm package that locks "tar" "7.5.1" below the floor "8.2.1", with {"dependencies": {"app": "^1.0.0"}}
+    And pubrules leaves it for a newer major, and names {"app": "1.4.0"} as what brings the fix
+    And what brings a package can't be read
+    When the floors are healed without rules
+    Then "tar" is left for "floors/newer-major"
+    And it warns "healing: what brings tar can't be told: ValueError: no answer"
+
   Scenario: A repair frees what npm refused with it, so pubrules raises again
     Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with {"dependencies": {"tar": "^8.1.0"}}
     And it locks "ws" "8.1.0" below the floor "8.2.0" too, which pubrules raises once "tar" is repaired

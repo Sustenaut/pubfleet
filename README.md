@@ -600,6 +600,7 @@ first use (`src/pubfleet/heal_floors.py`):
 | `floors/exact-override` | package.json overrides it at that very version | `raise-override` |
 | `floors/pinned-elsewhere` | another file names the same version; in a Dockerfile, a workflow or a manifest the version alone is enough | none: they move together |
 | `floors/direct-dependency` | package.json depends on it, and npm refuses an override | `raise-in-manifest`: a version stays a version, a `^` or `~` range a range |
+| `floors/parent-package` | its fix is only in a newer major, which a newer version of each package that brings it asks for; package.json names those | `raise-parent`, within `parent-major`: each stays in its own major, and only the copy crosses one |
 | `floors/unknown` | none of these | none |
 | `floors/newer-major`, `requirement`, `too-new`, `audit`, `unresolved`, `old-pubrules` | what pubrules said | none |
 
