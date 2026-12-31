@@ -204,10 +204,12 @@ def raise_in_manifest(root: Path, found: Found) -> str:
 
 def raise_parent(root: Path, found: Found) -> str:
     """package.json asks for the versions that bring the fix. The copy may come in a newer major
-    then, and nothing else may; a package that stays as it was still gets the major it had."""
+    then, and so may another held one that comes with the same package; a package that stays as it was still gets the major it had."""
     below: CopyBelow = found.data[0]
     floors: list[dict] = found.data[1]
-    parents: dict[str, str] = found.data[2]
+    brought: dict[LockedCopy, dict[str, str]] = found.data[2]
+    parents = brought[below.copy]
+    majors = {c.package for c, theirs in brought.items() if c.lock == below.copy.lock and theirs.keys() & parents.keys()}
     config = json.loads((root / manifest_of(below.copy.lock)).read_text(encoding="utf-8"))
     asked = {parent: asks(config, parent, version) for parent, version in parents.items()}
     for parent, one in asked.items():
@@ -218,7 +220,7 @@ def raise_parent(root: Path, found: Found) -> str:
         for parent, one in asked.items():
             ask(config, parent, parents[parent], one)
 
-    return change_npm(root, below.copy.lock, floors, edit, {below.copy.package})
+    return change_npm(root, below.copy.lock, floors, edit, majors)
 
 
 def asks(config: dict, package: str, version: str) -> dict[str, str] | str:
@@ -269,7 +271,7 @@ def use(root: Path = Path(), raised: RaisedFloors | None = None) -> Use:
                 if brought[c]:
                     cause = "parent-package"
                     line = f"{at}: its fix comes with {', '.join(f'{p} {v}' for p, v in brought[c].items())}"
-            out.append(Found(f"{USE}/{cause}", c.package, line, (b, raised.floors, brought.get(c, {})),
+            out.append(Found(f"{USE}/{cause}", c.package, line, (b, raised.floors, brought),
                              {"floor": b.floor["min"], "since": b.floor.get("added", "")}))
         return out
 

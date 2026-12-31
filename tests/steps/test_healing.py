@@ -178,7 +178,7 @@ def newest(monkeypatch, name, version):
 
 
 @given(parsers.parse('pubrules leaves it for a newer major, and names {parents} as what brings the fix'))
-def brought(repo, monkeypatch, left, parents):
+def brought(repo, monkeypatch, left, parents, heavier):
     """The parents, each held at 1.0.0; a change moves all of them and "tar" to 8.2.2."""
     them = json.loads(parents)
     path = repo / "package-lock.json"
@@ -189,15 +189,35 @@ def brought(repo, monkeypatch, left, parents):
     monkeypatch.setattr(heal_floors, "newest_parents", lambda _root, _below: them)
 
     def change(root, _lock, _floors, edit, majors):
-        assert majors == {"tar"}
+        assert majors == set(heavier)
         config = json.loads((root / "package.json").read_text())
         edit(config)
         (root / "package.json").write_text(json.dumps(config))
-        lock["packages"] |= {f"node_modules/{p}": {"version": v} for p, v in {**them, "tar": "8.2.2"}.items()}
+        lock = json.loads(path.read_text())
+        lock["packages"] |= {f"node_modules/{p}": {"version": v} for p, v in {**them, **dict.fromkeys(heavier, "8.2.2")}.items()}
         path.write_text(json.dumps(lock))
         return ""
 
     monkeypatch.setattr(heal_floors, "change_npm", change)
+
+
+@pytest.fixture
+def heavier():
+    """What may come in a newer major when the parents are raised, and does."""
+    return ["tar"]
+
+
+@given(parsers.parse('it locks "{name}" "{version}" below the floor "{least}" too, which comes with the same package'))
+def same_parent(repo, left, heavier, name, version, least):
+    file = repo / "floors-in.json"
+    path = repo / "package-lock.json"
+    lock, block = json.loads(path.read_text()), json.loads(file.read_text())
+    lock["packages"][f"node_modules/{name}"] = {"version": version}
+    path.write_text(json.dumps(lock))
+    file.write_text(json.dumps(block | {"floors": block["floors"] + floors_of(name, least)}))
+    copy = next(c for c in locked_copies(repo) if c.package == name)
+    left.append(LeftCopy("newer-major", f"{name}: needs a requirement change", copy, least))
+    heavier.append(name)
 
 
 @given("what brings a package can't be read")

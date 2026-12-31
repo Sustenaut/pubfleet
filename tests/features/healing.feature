@@ -191,6 +191,15 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
     And it says "tar 7.5.1 -> 8.2.2 at node_modules/tar in package-lock.json: a newer version of the package that brings it brings the fix, in a newer major, so raise-parent changed package.json (propose)"
     And nothing is left
 
+  Scenario: Two held packages that come with the same package are repaired together
+    Given an npm package that locks "tar" "7.5.1" below the floor "8.2.1", with {"dependencies": {"app": "^1.0.0"}}
+    And pubrules leaves it for a newer major, and names {"app": "1.4.0"} as what brings the fix
+    And it locks "ws" "7.1.0" below the floor "8.2.0" too, which comes with the same package
+    And the healing rule "floors/parent-package" to "raise-parent" at "propose"
+    When the floors are healed by the rules
+    Then package.json is {"dependencies": {"app": "^1.4.0"}}
+    And nothing is left
+
   Scenario Outline: A copy whose fix is in a newer major is left for "<cause>" when <when>
     Given an npm package that locks "tar" "7.5.1" below the floor "8.2.1", with {"dependencies": {"app": "^1.0.0"}}
     And pubrules leaves it for a newer major, and names <parents> as what brings the fix
