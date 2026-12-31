@@ -61,6 +61,8 @@ def held(told: Path, governed: set[str], uses: Mapping[str, Use]) -> tuple[dict[
     out: dict[str, set[Row]] = {}
     files = {p.stem for p in told.rglob("*.jsonl")}
     unknown = {r for r in governed if r.partition("/")[2] not in files}
+    # A file is named after its repository, which a line that can't be read doesn't say.
+    of = {r.partition("/")[2]: r for r in governed}
     said: set[str] = set()
     odd = 0
     for path in sorted(told.rglob("*.jsonl")):
@@ -73,6 +75,7 @@ def held(told: Path, governed: set[str], uses: Mapping[str, Use]) -> tuple[dict[
                 entries = [(x["cause"], x["about"], x.get("floor", ""), x.get("since", "")) for x in left]
             except (ValueError, KeyError, TypeError, AttributeError):
                 odd += 1
+                unknown |= {of[path.stem]} if path.stem in of else set()
                 continue
             for cause, about, floor, since in entries:
                 if not all(isinstance(v, str) for v in (repo, cause, about, floor, since)) or repo not in governed \

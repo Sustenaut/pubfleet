@@ -189,11 +189,46 @@ def none_yet(monkeypatch, name):
     monkeypatch.setattr(heal_floors, "newest_fix", lambda below: None)
 
 
-def healed(repo, monkeypatch, capsys, left, rules):
+@given(parsers.re(r'it locks "(?P<name>\S+)" "(?P<version>\S+)" below the floor "(?P<least>\S+)" too, '
+                  r'which pubrules (?P<does>raises|stops at) once "tar" is repaired'))
+def freed(repo, left, later, name, version, least, does):
+    path, file = repo / "package-lock.json", repo / "floors-in.json"
+    lock, block = json.loads(path.read_text()), json.loads(file.read_text())
+    lock["packages"][f"node_modules/{name}"] = {"version": version}
+    path.write_text(json.dumps(lock))
+    file.write_text(json.dumps(block | {"floors": block["floors"] + floors_of(name, least)}))
+    copy = next(c for c in locked_copies(repo) if c.package == name)
+    left.append(LeftCopy("still-below", f"{name}: still below", copy, least))
+
+    def raises(root):
+        lock = json.loads(path.read_text())
+        lock["packages"][f"node_modules/{name}"]["version"] = least
+        path.write_text(json.dumps(lock))
+        if does == "stops at":
+            raise SystemExit("no answer")
+        return [f"{name} {version} -> {least}"]
+
+    later.append(raises)
+
+
+@pytest.fixture
+def later():
+    """What pubrules does when it raises again after a repair."""
+    return []
+
+
+def healed(repo, monkeypatch, capsys, left, later, rules):
     commit(repo)
     floors = json.loads((repo / "floors-in.json").read_text())["floors"]
-    monkeypatch.setattr(heal_floors, "raise_floors",
-                        lambda _root, _path: RaisedFloors(left=list(left), floors=floors, waiting=["tar 8.2.3, until later"]))
+    asked = []
+
+    def raise_floors(root, _path):
+        asked.append(root)
+        first = len(asked) == 1
+        return RaisedFloors(moved=[] if first or not later else later[0](root), left=list(left) if first else [],
+                            floors=floors, waiting=["tar 8.2.3, until later"])
+
+    monkeypatch.setattr(heal_floors, "raise_floors", raise_floors)
     out = repo.parent / "healed.json"
     assert heal_floors.run(repo, repo / "floors-in.json", rules, True, out) == 0
     said = capsys.readouterr()
@@ -202,18 +237,28 @@ def healed(repo, monkeypatch, capsys, left, rules):
 
 
 @when("the floors are healed without rules", target_fixture="done")
-def heal_without(repo, monkeypatch, capsys, left):
-    return healed(repo, monkeypatch, capsys, left, None)
+def heal_without(repo, monkeypatch, capsys, left, later):
+    return healed(repo, monkeypatch, capsys, left, later, None)
 
 
 @when("the floors are healed by the rules", target_fixture="done")
-def heal_by_rules(repo, monkeypatch, capsys, left):
-    return healed(repo, monkeypatch, capsys, left, repo / "healing.json")
+def heal_by_rules(repo, monkeypatch, capsys, left, later):
+    return healed(repo, monkeypatch, capsys, left, later, repo / "healing.json")
 
 
 @then(parsers.parse('"{about}" is left for "{cause}"'))
 def is_left(done, about, cause):
     assert [x["cause"] for x in done["record"]["left"] if x["about"] == about] == [cause], done
+
+
+@then("nothing is left")
+def nothing_left(done):
+    assert done["record"]["left"] == [] and "left: " not in done["out"], done
+
+
+@then(parsers.parse("package.json is {block}"))
+def manifest_is(repo, block):
+    assert json.loads((repo / "package.json").read_text()) == json.loads(block)
 
 
 @then(parsers.parse('it says "{text}"'))
@@ -321,6 +366,8 @@ def job_ended(kept, repo, told):
     path = kept["told"] / f"{repo.split('/')[1]}.jsonl"
     if told == "left nothing":
         path.unlink()
+    elif told == "garbled it":
+        path.write_text("{\n")
     else:
         path.write_text(json.dumps({"repo": repo, "state": "failed", "text": "its job stopped; the log says why", "pr": ""}) + "\n")
 
