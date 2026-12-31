@@ -344,6 +344,12 @@ def held_is(repo, whys):
     assert _whys(repo, "held") == whys
 
 
+@then(parsers.re(r'of what is held, only (?P<package>\w+) names what it needs: "(?P<needs>[^"]*)"$'))
+def needs_named(repo, package, needs):
+    held = json.loads((repo / "wave.json").read_text())["held"]
+    assert {one["package"]: one["needs"] for one in held if "needs" in one} == {package: needs.split(", ")}
+
+
 @then("the wave is empty")
 def wave_empty(repo):
     assert _rows((repo / "wave.json").read_text()) == []
