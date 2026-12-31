@@ -67,7 +67,7 @@ holds it to, and which the installed pubrules.api must export:
   `pubrules.api.in_affected_range`, `pubrules.api.version_key` and
   `pubrules.api.fixes_waiting`, for `pubfleet floors`;
 - raising a repository to them, for `pubfleet heal floors`: `pubrules.api.raise_floors`,
-  `pubrules.api.copies_below`, `pubrules.api.newest_fix` and `pubrules.api.change_npm`, what
+  `pubrules.api.copies_below`, `pubrules.api.newest_fix`, `pubrules.api.newest_parents` and `pubrules.api.change_npm`, what
   they answer with (`pubrules.api.RaisedFloors`, `pubrules.api.LeftCopy`,
   `pubrules.api.CopyBelow`, `pubrules.api.LockedCopy`), and every cause a copy is left for,
   `pubrules.api.FLOOR_CAUSES`;
