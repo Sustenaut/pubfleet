@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "`raise-in-manifest` leaves a package alone when package.json asks for another major than the held copy's, and says so, before npm runs"
-}
