@@ -61,6 +61,10 @@
 # night is merged too. Any other is left for a person. After a merge that deploys, the
 # job waits for main's runs and fails when one does (.github/nightly/deploys.sh).
 #
+# The issues job keeps an issue in the issues input's repository, the private state repository,
+# for each cause that held something and has no rule in the healing input. Its token, the
+# App's, may write issues there and nothing else; the App needs that permission.
+#
 # The message job ends the run with one message for all of it (.github/nightly/message.sh):
 # what failed, what waits for a person, what merged. It DMs it when it has the notify
 # secrets, and gives it as the output `message` either way, for a control plane that
@@ -99,6 +103,10 @@ on:
         type: string
         default: ''
         description: "The fleet's healing rules themselves, as JSON; empty: what an update can't raise is only reported"
+      issues:
+        type: string
+        default: ''
+        description: "A private repository, OWNER/NAME, that gets an issue for each cause without a healing rule; empty: none"
       passes:
         type: choice
         options: [all, security, updates]
@@ -126,6 +134,10 @@ on:
         type: string
         default: ''
         description: "The fleet's healing rules themselves, as JSON (release-state's healing.json); empty: what an update can't raise is only reported"
+      issues:
+        type: string
+        default: ''
+        description: "A private repository, OWNER/NAME, that gets an issue for each cause without a healing rule; empty: none"
       passes:
         type: string
         default: all
@@ -413,6 +425,54 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'told-${{ steps.where.outputs.name }}', path: told/, retention-days: 1 }
+
+  # An issue in the state repository for each cause without a healing rule (pubfleet healing
+  # --issues). Its token may write issues there and nothing else, and is made in this job alone,
+  # which runs no repository's code: what the jobs told is read as data. The log has counts only.
+  issues:
+    needs: [report, update]
+    if: "!cancelled() && needs.report.result == 'success' && needs.report.outputs.repos != '[]' && inputs.healing != '' && inputs.issues != '' && inputs.passes != 'updates'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLIENT_ID: '${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}'
+      ISSUES: '${{ inputs.issues }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: '${{ env.PUBFLEET }}', ref: '${{ needs.report.outputs.tag }}', path: pubfleet, persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: pubfleet/.github/nightly/install.sh "$TAG"
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.report.outputs.tag }}' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: 'told-*', path: told }
+      - id: where
+        run: |
+          echo "owner=${ISSUES%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${ISSUES#*/}" >> "$GITHUB_OUTPUT"
+      # An App without the permission gets no token: said, and no reason to fail the night.
+      - if: env.CLIENT_ID != ''
+        id: app
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ env.CLIENT_ID }}'
+          private-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
+          owner: '${{ steps.where.outputs.owner }}'
+          repositories: '${{ steps.where.outputs.name }}'
+          permission-issues: write
+      - if: steps.app.outputs.token == ''
+        run: echo "::warning::No token for issues in the state repository. Does the nightly's App have the permission Issues, read and write, there?"
+      - if: steps.app.outputs.token != ''
+        run: |
+          mkdir -p told
+          printf '%s' "$HEALING_JSON" > healing.json
+          pubfleet healing --issues told --repo "$ISSUES" --governed "$REPOS" healing.json | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          GH_TOKEN: '${{ steps.app.outputs.token }}'
+          HEALING_JSON: '${{ inputs.healing }}'
+          REPOS: '${{ needs.report.outputs.repos }}'
 
   # One message for the whole run, once every repository is done.
   message:

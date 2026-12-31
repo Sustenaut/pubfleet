@@ -7,7 +7,7 @@ import json
 import subprocess
 
 import pytest
-from pubfleet import heal_floors, healing
+from pubfleet import heal_floors, healing, healing_issues
 from pubrules.api import FLOOR_CAUSES, LeftCopy, RaisedFloors, locked_copies
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -233,3 +233,130 @@ def overrides_are(repo, block):
 @then(parsers.parse('the record has "{about}" repaired at "{mode}"'))
 def record_repaired(done, about, mode):
     assert [(r["about"], r["mode"]) for r in done["record"]["repaired"]] == [(about, mode)], done
+
+
+@then(parsers.parse('the record has "{about}" left below "{floor}" since "{since}"'))
+def record_left(done, about, floor, since):
+    assert [(x["about"], x["floor"], x["since"]) for x in done["record"]["left"]] == [(about, floor, since)], done
+
+
+# --- An issue for each cause without a rule --------------------------------------------------
+
+
+class Issues:
+    """The issues of one repository, asked as github.GitHub is."""
+
+    def __init__(self):
+        self.all, self.asked = [], []
+
+    def __call__(self, method, path, body=None):
+        self.asked.append((method, path, body))
+        where, _, query = path.partition("?")
+        if method == "GET":
+            assert where == "repos/o/state/issues" and "state=open" in query, path
+            page = int(query.rpartition("page=")[2])
+            return [i for i in self.all if i["state"] == "open"][(page - 1) * 100:page * 100]
+        if where == "repos/o/state/issues":
+            self.all.append({"number": len(self.all) + 1, "state": "open", **body})
+            return self.all[-1]
+        number = int(where.split("/")[4])
+        if not where.endswith("/comments"):
+            self.all[number - 1].update(body)
+        return {}
+
+
+@pytest.fixture
+def kept(repo):
+    (repo / "told").mkdir()
+    (repo / "healing.json").write_text('{"version": 1, "rules": {}}')
+    return {"github": Issues(), "told": repo / "told", "rules": repo / "healing.json"}
+
+
+def tell(kept, repo, text):
+    with (kept["told"] / f"{repo.split('/')[1]}.jsonl").open("a") as f:
+        f.write(text + "\n")
+
+
+@given(parsers.re(r'"(?P<repo>[^"]+)" told that "(?P<about>[^"]*)" is held below "(?P<floor>[^"]*)" by "(?P<cause>[^"]*)" '
+                  r'since "(?P<since>[^"]*)"'))
+def told_held(kept, repo, about, floor, cause, since):
+    left = {"cause": cause, "says": "run this now", "about": about, "floor": floor} | ({"since": since} if since else {})
+    tell(kept, repo, json.dumps({"repo": repo, "state": "failed", "text": "run this now", "pr": "", "left": [left]}))
+
+
+@given(parsers.re(r'"(?P<repo>[^"]+)" told "(?P<text>[\[{].*)"'))
+def told_text(kept, repo, text):
+    tell(kept, repo, text)
+
+
+@given("nothing changed")
+def nothing_changed():
+    pass
+
+
+@given("another repository is held")
+def another_held(kept):
+    told_held(kept, "o/b", "tar", "8.2.1", "floors/unknown", "2026-12-30")
+
+
+@given("nothing is held any more")
+def none_held(kept):
+    (kept["told"] / "a.jsonl").write_text("")
+
+
+@given("the cause has a rule")
+def has_rule(kept):
+    kept["rules"].write_text(json.dumps({"version": 1, "rules": {"floors/unknown": {"mode": "report", "why": "a person looks"}}}))
+
+
+@given("a person closed it")
+def person_closed(kept):
+    kept["github"].all[-1]["state"] = "closed"
+
+
+@given("the repository has 100 older issues and pull requests that copy the marker")
+def older(kept):
+    mark = "<!-- pubfleet healing: floors/unknown -->"
+    kept["github"].all = [{"number": n + 1, "state": "open", **({"body": mark, "pull_request": {}} if n % 2 else {"body": None})}
+                          for n in range(100)]
+
+
+@given("the rules can't be read")
+def no_rules(kept):
+    kept["rules"].write_text("{")
+
+
+@given("the issues are kept")
+@when("the issues are kept", target_fixture="said")
+def keep(kept, capsys):
+    capsys.readouterr()
+    kept["github"].asked.clear()
+    healing_issues.run(kept["told"], kept["rules"], "o/state", {"o/a", "o/b"}, heal_floors.USES, kept["github"])
+    return capsys.readouterr()
+
+
+@then(parsers.parse('it opens the issue "{title}" with the rows:'))
+def opens_issue(kept, title, datatable):
+    [issue] = kept["github"].all
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in issue["body"].splitlines() if line.startswith("| `")]
+    assert (issue["title"], rows) == (title, [list(r) for r in datatable]), issue
+
+
+@then("the issue holds nothing a job wrote freely")
+def nothing_free(kept):
+    assert "run this now" not in json.dumps(kept["github"].asked)
+
+
+@then(parsers.parse('it prints only "{counts}"'))
+def prints_counts(said, counts):
+    assert said.out == f"Issues for causes without a healing rule: {counts}\n"
+
+
+@then(parsers.re(r"it warns that (?P<n>\d+) lines? (was|were) not understood"))
+def warns_odd(said, n):
+    assert f"{n} of the lines told were not understood" in said.err
+
+
+@then("GitHub is asked nothing")
+def asked_nothing(kept, said):
+    assert not kept["github"].asked and "no issue was opened or closed" in said.err

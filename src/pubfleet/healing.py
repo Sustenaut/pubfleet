@@ -19,6 +19,8 @@ The rules file (release-state's healing.json) says which repair and how far, nev
   own here in code. A run with `--no-trial` makes no repair at `propose`: what it changes
   merges by itself.
 - `within` is what the repair may cross, and only what the repair allows.
+- A rule at `report` may leave `repair` and `within` out: it records the decision that a
+  person handles this cause, and no issue asks for a rule any more (healing_issues.py).
 - `why` is one sentence, for a person. It names no repository: the nightly's logs are public.
 
 It has no conditions: what needs one is a cause of its own. The file can only take away.
@@ -46,17 +48,19 @@ STOPS = (Exception, SystemExit)
 MODES = ("report", "propose", "heal")
 KEYS = {"repair", "within", "mode", "why"}
 # owner/name, name#12 and an address: how a repository is named.
-REPOSITORY = re.compile(r"[\w.-]+/[\w.-]+|[\w-]#\d+|://")
+REPOSITORY = re.compile(r"[\w.-]/[\w.-]|[\w-]#\d|://")
 
 
 @dataclass(frozen=True)
 class Found:
     """One thing wrong: its cause by name, what it is about (a package), the line that says
-    it to a person, and whatever the use's repairs need to know of it."""
+    it to a person, whatever the use's repairs need to know of it, and the facts of it that
+    are recorded beside its cause (for floors, the floor and since when)."""
     cause: str
     about: str
     line: str
     data: Any = field(default=None, compare=False)
+    facts: Mapping[str, str] = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)
@@ -70,12 +74,14 @@ class Repair:
 @dataclass(frozen=True)
 class Use:
     """What a use brings: its causes, each with what it says to a person, its repairs, how
-    it looks, and the files a repair of what was found may change, from the root."""
+    it looks, the files a repair of what was found may change, from the root, and the causes
+    that go by themselves, which nobody needs to make a rule for."""
     name: str
     causes: Mapping[str, str]
     repairs: Mapping[str, Repair]
     look: Callable[[], list[Found]] = list
     files: Callable[[Found], list[str]] = lambda _: []
+    passing: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -93,7 +99,7 @@ class Outcome:
     def record(self, causes: Mapping[str, str]) -> dict:
         """What the scripts and the message read: names and lines, no data of the use's."""
         def said(f: Found) -> dict:
-            return {"cause": f.cause, "says": causes[f.cause], "about": f.about, "line": f.line}
+            return {"cause": f.cause, "says": causes[f.cause], "about": f.about, "line": f.line, **f.facts}
 
         return {"repaired": [said(r.found) | {"repair": r.repair, "mode": r.mode} for r in self.repaired],
                 "left": [said(f) for f in self.left]}
@@ -110,7 +116,9 @@ def rule_problems(cause: str, rule: Any, uses: Mapping[str, Use]) -> list[str]:
     mode, repair = rule.get("mode"), use.repairs.get(str(rule.get("repair")))
     if mode not in MODES:
         out.append(f"{cause}: mode is one of {', '.join(MODES)}")
-    if repair is None:
+    if mode == "report" and not {"repair", "within"} & set(rule):
+        pass  # a person handles it
+    elif repair is None:
         out.append(f"{cause}: {rule.get('repair')} is not a repair; {use.name} has {', '.join(sorted(use.repairs))}")
     else:
         if rule.get("within") not in repair.within:
@@ -233,7 +241,7 @@ def heal(root: Path, use: Use, rules: Mapping[str, dict], *, trial: bool = True)
             out.left.append(one)
             continue
         if why := attempt(root, use, one, use.repairs[rule["repair"]]):
-            out.left.append(Found(one.cause, one.about, f"{one.line}; {rule['repair']} was undone: {why}", one.data))
+            out.left.append(Found(one.cause, one.about, f"{one.line}; {rule['repair']} was undone: {why}", one.data, one.facts))
             continue
         out.repaired.append(Repaired(one, rule["repair"], rule["mode"]))
     return out

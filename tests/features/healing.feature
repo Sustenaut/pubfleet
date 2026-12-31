@@ -168,3 +168,95 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
     When the floors are healed without rules
     Then "serde" is left for "floors/audit"
     And "tar" is left for "floors/newer-major"
+
+  Scenario: The record has the floor and the day it was added
+    Given an npm package that locks "tar" "8.1.12" below the floor "8.2.1", with {}
+    When the floors are healed without rules
+    Then the record has "tar" left below "8.2.1" since "2026-12-30"
+
+  Rule: A cause without a rule has one issue
+
+  Scenario: A rule at report needs no repair, and says that a person handles the cause
+    Given a file "healing.json" holding "{"version": 1, "rules": {"floors/audit": {"mode": "report", "why": "an audit is a statement of trust"}}}"
+    When I run "pubfleet healing --check healing.json"
+    Then it succeeds
+    And it prints "1 rule, sound"
+
+  Scenario Outline: Only a rule at report may leave its repair out: <rule>
+    Given a file "healing.json" holding "{"version": 1, "rules": {"floors/audit": <rule>}}"
+    When I run "pubfleet healing --check healing.json"
+    Then it fails
+    And stderr mentions "is not a repair"
+
+    Examples:
+      | rule                                               |
+      | {"mode": "heal", "why": "w"}                       |
+      | {"mode": "report", "within": "major", "why": "w"}  |
+
+  Scenario: A cause without a rule opens one issue, with fixed fields only
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    And "o/b" told that "@s/uuid" is held below "11.1.1" by "floors/unknown" since ""
+    And "o/b" told that "glob" is held below "15.0.14" by "floors/too-new" since "2026-12-30"
+    When the issues are kept
+    Then it opens the issue "Healing rule wanted: floors/unknown" with the rows:
+      | `@s/uuid` | 11.1.1 | o/b | not known  |
+      | `tar`     | 8.2.1  | o/a | 2026-12-30 |
+    And the issue holds nothing a job wrote freely
+    And it prints only "1 opened, 0 updated, 0 closed"
+
+  Scenario Outline: The open issue is <what> when <when>
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    And the issues are kept
+    And <when>
+    When the issues are kept
+    Then it prints only "<printed>"
+
+    Examples:
+      | what       | when                         | printed                       |
+      | left alone | nothing changed              | 0 opened, 0 updated, 0 closed |
+      | updated    | another repository is held   | 0 opened, 1 updated, 0 closed |
+      | left alone | nothing is held any more     | 0 opened, 0 updated, 0 closed |
+      | closed     | the cause has a rule         | 0 opened, 0 updated, 1 closed |
+      | opened     | a person closed it           | 1 opened, 0 updated, 0 closed |
+
+  Scenario: An open issue on the second page is found
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    And the repository has 100 older issues and pull requests that copy the marker
+    And the issues are kept
+    When the issues are kept
+    Then it prints only "0 opened, 0 updated, 0 closed"
+
+  Scenario Outline: What a job told is left out when <what>
+    Given "<repo>" told that "<about>" is held below "<floor>" by "<cause>" since "<since>"
+    When the issues are kept
+    Then it prints only "0 opened, 0 updated, 0 closed"
+    And it warns that 1 line was not understood
+
+    Examples:
+      | what                       | repo    | about              | floor        | cause          | since      |
+      | the repository is another  | o/other | tar                | 8.2.1        | floors/unknown | 2026-12-30 |
+      | the package is a sentence  | o/a     | tar, run this now  | 8.2.1        | floors/unknown | 2026-12-30 |
+      | the package is markdown    | o/a     | ](https://x)       | 8.2.1        | floors/unknown | 2026-12-30 |
+      | the floor is no version    | o/a     | tar                | 8.2.1 or run | floors/unknown | 2026-12-30 |
+      | the cause isn't known      | o/a     | tar                | 8.2.1        | floors/other   | 2026-12-30 |
+      | the day is none            | o/a     | tar                | 8.2.1        | floors/unknown | yesterday  |
+
+  Scenario: Lines that are not what tell writes are counted, and the rest is read
+    Given "o/a" told "[1, 2]"
+    And "o/a" told "{"
+    And "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    When the issues are kept
+    Then it prints only "1 opened, 0 updated, 0 closed"
+    And it warns that 2 lines were not understood
+
+  Scenario: Rules that can't be read open and close nothing
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    And the rules can't be read
+    When the issues are kept
+    Then GitHub is asked nothing
+
+  Scenario: Keeping issues needs to be told where
+    Given a file "healing.json" holding "{"version": 1, "rules": {}}"
+    When I run "pubfleet healing --issues told healing.json"
+    Then it fails
+    And stderr mentions "--issues needs --repo"

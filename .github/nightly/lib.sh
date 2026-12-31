@@ -15,7 +15,8 @@ export -n APP_KEY
 # One line of the message the run ends with (message.sh): $1 is merged, person (left for
 # one) or failed, $2 what happened, $3 the pull request's number, where there is one.
 # Nothing is sent from here: a night is one message, not one for each repository. What
-# raise_here left below a floor goes with it, by cause, and since when ($since), so that the message can
+# raise_here left below a floor goes with it, by cause, each with the day its floor was added,
+# or else since when the pull request is open ($since), so that the message can
 # say one cause once for every repository it holds; only_left=true says that the line itself
 # says no more than that, so the message leaves it out.
 tell() {
@@ -38,7 +39,7 @@ raise_here() {
 # Sets $left_causes to what was left, as JSON, and $on_trial to what the repairs a person
 # still merges were for (mode propose), empty when there is none.
 raised_here() {
-  left_causes=$(jq -c '[.left[] | {cause, says, about}] | unique' "$healed")
+  left_causes=$(jq -c '[.left[] | {cause, says, about, floor, since} | with_entries(select((.value // "") != ""))] | unique' "$healed")
   on_trial=$(jq -r '[.repaired[] | select(.mode == "propose") | "\(.about): \(.says)"] | unique | join("; ")' "$healed")
 }
 

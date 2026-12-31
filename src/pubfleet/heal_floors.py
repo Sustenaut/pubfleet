@@ -19,7 +19,8 @@ The other causes are pubrules' own: `newer-major`, `requirement`, `too-new`, `au
 `unresolved` and `old-pubrules`.
 
 It prints what moved, a line each, then `left: ` lines, as `pubrules floors apply` does, and
-writes the same to --out as JSON, with causes, for the nightly's message.
+writes the same to --out as JSON, with causes, each floor and the day it was added, for the
+nightly's message and its issues (healing_issues.py).
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from pubrules.api import (
     FLOOR_CAUSES,
@@ -64,17 +65,32 @@ CAUSES = {f"{USE}/{cause}": says for cause, says in {
     "direct-dependency": "package.json depends on it directly, and npm refuses an override",
     "unknown": "what holds it is not known",
 }.items()}
-# Files that name versions without choosing one.
-RECORDS = re.compile(r"(^|/)(package-lock\.json|floors\.json|cublets\.json|CHANGELOG[^/]*|[^/]+\.(md|lock|publet))$"
-                     r"|(^|/)(corpus|node_modules|unreleased)/")
+# A fix that is not old enough yet, or needs something that is not: the next night tries again.
+PASSING = frozenset({f"{USE}/too-new"})
+# Files that name versions without choosing one, by name, by ending and by folder.
+RECORDS = {"package-lock.json", "floors.json", "cublets.json"}
+RECORD_ENDS = {".md", ".lock", ".publet"}
+RECORD_FOLDERS = {"corpus", "node_modules", "unreleased"}
 # Files that choose what runs: there the version alone is enough, since an image or an action
 # often has another name than the package, and a wrong guess only asks a person.
-CHOOSES = re.compile(r"(^|/)([^/]*(Dockerfile|Containerfile)[^/]*|Makefile|\.tool-versions|[^/]+\.(ya?ml|toml|json|jsonc|txt|tf|mk))$", re.I)
+CHOICES = {"makefile", ".tool-versions"}
+CHOICE_ENDS = {".yml", ".yaml", ".toml", ".json", ".jsonc", ".txt", ".tf", ".mk"}
 DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
 
 
 def manifest_of(lock: str) -> str:
     return (Path(lock).parent / MANIFEST).as_posix()
+
+
+def records(path: str) -> bool:
+    p = PurePosixPath(path)
+    return (p.name in RECORDS or p.suffix in RECORD_ENDS or p.name.startswith("CHANGELOG")
+            or not RECORD_FOLDERS.isdisjoint(p.parts[:-1]))
+
+
+def chooses(path: str) -> bool:
+    p = PurePosixPath(path.lower())
+    return p.name in CHOICES or p.suffix in CHOICE_ENDS or "dockerfile" in p.name or "containerfile" in p.name
 
 
 def named_elsewhere(root: Path, package: str, version: str, manifest: str) -> list[str]:
@@ -85,8 +101,8 @@ def named_elsewhere(root: Path, package: str, version: str, manifest: str) -> li
     names = re.compile(rf"(?<![\w.-]){re.escape(package)}(?:[_-]version)?[\"']?\s*(?:@|={{1,2}}|:|/|\s)\s*[\"']?[v^~]?"
                        rf"{re.escape(version)}(?![\w-]|\.\d)", re.I)
     said = git(root, "grep", "-lzIF", "-e", version)  # exits 1 when no file does
-    return [p for p in sorted(filter(None, said.text().split("\0"))) if p != manifest and not RECORDS.search(p)
-            and (alone if CHOOSES.search(p) else names).search((root / p).read_text(encoding="utf-8", errors="replace"))]
+    return [p for p in sorted(filter(None, said.text().split("\0"))) if p != manifest and not records(p)
+            and (alone if chooses(p) else names).search((root / p).read_text(encoding="utf-8", errors="replace"))]
 
 
 def what_holds(root: Path, copy: LockedCopy) -> str:
@@ -143,11 +159,12 @@ def use(root: Path = Path(), raised: RaisedFloors | None = None) -> Use:
             cause = said.cause if told else recognized(root, c)
             at = f"{c.package} {c.version} at {c.where or c.lock}" + (f" ({c.lock})" if "/" in c.lock and c.where else "")
             line = said.why if told else f"{at}: still below {b.floor['min']} after the update"
-            out.append(Found(f"{USE}/{cause}", c.package, line, (b, raised.floors)))
+            out.append(Found(f"{USE}/{cause}", c.package, line, (b, raised.floors),
+                             {"floor": b.floor["min"], "since": b.floor.get("added", "")}))
         return out
 
     return Use(USE, CAUSES, {"raise-override": Repair(lambda f: raise_override(root, f))}, look,
-               lambda f: [manifest_of(f.data[0].copy.lock), f.data[0].copy.lock])
+               lambda f: [manifest_of(f.data[0].copy.lock), f.data[0].copy.lock], PASSING)
 
 
 USES = {USE: use()}
@@ -172,7 +189,7 @@ def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Pat
     else:
         done = heal(root, floor_use, rules, trial=trial)
     done.left = apart + done.left
-    now = {(c.lock, c.where): c.version for c in locked_copies(root)}
+    now = {(c.lock, c.where): c.version for c in locked_copies(root)} if done.repaired else {}
     for r in done.repaired:
         c = r.found.data[0].copy
         moved.append(f"{c.package} {c.version} -> {now.get((c.lock, c.where), 'gone')} at {c.where} in {c.lock}: "
