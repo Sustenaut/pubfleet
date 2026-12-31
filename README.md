@@ -620,7 +620,8 @@ and only a person should merge a change to it.
 Where the `issues` input names a private repository (release-state), the issues job keeps
 one issue there for each cause that held something and has no rule: the packages, their
 floors, the repositories and since when, never a line from npm or pip. The next run updates
-it when what is held changed, and closes it once the file has a rule for the cause. A rule at
+it when what is held changed, and closes it once the file has a rule for the cause. A repository
+whose job failed keeps the rows it had, and a repository that isn't private gets no issue. A rule at
 `report` may leave `repair` and `within` out: it records that a person handles the cause.
 `floors/too-new` gets no issue, since it goes by itself. The job's token, the App's, may write
 issues in that repository and nothing else, so the App needs the permission Issues, read and

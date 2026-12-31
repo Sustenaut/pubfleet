@@ -1129,3 +1129,11 @@ def issues_apart(workflow):
     assert not any("git clone" in s.get("run", "") for s in steps)
     assert next(s for s in steps if s.get("id") == "app")["continue-on-error"] is True
     assert any("::warning::" in s.get("run", "") and s["if"] == "steps.app.outputs.token == ''" for s in steps)
+
+
+@given(parsers.parse('the job of "{repo}" says the floor was added "{day}"'))
+def odd_day(told, repo, day):
+    path = told["dir"] / f"told-{repo.split('/')[1]}" / f"{repo.split('/')[1]}.jsonl"
+    line = json.loads(path.read_text())
+    line["left"][0]["since"] = day
+    path.write_text(json.dumps(line) + "\n")

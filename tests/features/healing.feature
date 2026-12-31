@@ -215,9 +215,36 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
       | what       | when                         | printed                       |
       | left alone | nothing changed              | 0 opened, 0 updated, 0 closed |
       | updated    | another repository is held   | 0 opened, 1 updated, 0 closed |
-      | left alone | nothing is held any more     | 0 opened, 0 updated, 0 closed |
+      | updated    | nothing is held any more     | 0 opened, 1 updated, 0 closed |
+      | left alone | the job of "o/a" stopped     | 0 opened, 0 updated, 0 closed |
+      | left alone | the job of "o/a" left nothing | 0 opened, 0 updated, 0 closed |
       | closed     | the cause has a rule         | 0 opened, 0 updated, 1 closed |
       | opened     | a person closed it           | 1 opened, 0 updated, 0 closed |
+
+  Scenario: When nothing is held any more the issue says so
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    And the issues are kept
+    And nothing is held any more
+    When the issues are kept
+    Then the issue says "It holds nothing now." and has 0 rows
+
+  Scenario: A long table stops, and says how many more there are
+    Given "o/a" told of 153 packages held by "floors/unknown"
+    When the issues are kept
+    Then the issue says "And 3 more." and has 150 rows
+
+  Scenario: Nothing is written in a repository that isn't private
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    And the state repository is public
+    When the issues are kept
+    Then no issue is written
+    And it warns "isn't private" and nothing of what GitHub said
+
+  Scenario: A refused call is warned of by its status alone
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    And GitHub refuses
+    When the issues are kept
+    Then it warns "GitHub refused a call for the issues (403)" and nothing of what GitHub said
 
   Scenario: An open issue on the second page is found
     Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"

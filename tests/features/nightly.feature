@@ -829,6 +829,20 @@ Feature: The nightly keeps every governed repository current, through a pull req
       • :warning: uuid: its fix is only in a newer major, in 1 repository since 2026-12-21: d
       """
 
+  Scenario: A day that is none leaves the date out, and the message is sent
+    Given the jobs told:
+      | repo | state  | text                                  | pr |
+      | o/d  | person | advisory floors left, no pull request |    |
+    And the line of "o/d" says only that "uuid" is left for "floors/newer-major", "its fix is only in a newer major", with no pull request and a floor 9 days old
+    And the job of "o/d" says the floor was added "soon"
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 0 merged, 1 for you, 0 failed, 0 with nothing new. <https://run|The run>
+      *Held below an advisory floor*
+      • uuid: its fix is only in a newer major, in 1 repository: d
+      """
+
   Scenario: The issues job may write issues in the state repository, and nothing else
     When I parse the workflow "nightly.yml"
     Then the issues job's token is for the issues input's repository, with issues write alone

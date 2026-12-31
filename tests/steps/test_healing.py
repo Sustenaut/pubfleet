@@ -9,6 +9,7 @@ import subprocess
 import pytest
 from pubfleet import heal_floors, healing, healing_issues
 from pubrules.api import FLOOR_CAUSES, LeftCopy, RaisedFloors, locked_copies
+from integrations.clients.gh import GhRefused
 from pytest_bdd import given, parsers, scenarios, then, when
 
 scenarios("healing.feature")
@@ -243,15 +244,26 @@ def record_left(done, about, floor, since):
 # --- An issue for each cause without a rule --------------------------------------------------
 
 
+class Refused(GhRefused):
+    status = 403
+
+    def __init__(self):
+        Exception.__init__(self, "HTTP 403: secret words")
+
+
 class Issues:
     """The issues of one repository, asked as github.GitHub is."""
 
     def __init__(self):
-        self.all, self.asked = [], []
+        self.all, self.asked, self.private, self.refuses = [], [], True, False
 
     def __call__(self, method, path, body=None):
         self.asked.append((method, path, body))
         where, _, query = path.partition("?")
+        if self.refuses:
+            raise Refused
+        if path == "repos/o/state":
+            return {"private": self.private}
         if method == "GET":
             assert where == "repos/o/state/issues" and "state=open" in query, path
             page = int(query.rpartition("page=")[2])
@@ -302,6 +314,47 @@ def another_held(kept):
 @given("nothing is held any more")
 def none_held(kept):
     (kept["told"] / "a.jsonl").write_text("")
+
+
+@given(parsers.parse('the job of "{repo}" {told}'))
+def job_ended(kept, repo, told):
+    path = kept["told"] / f"{repo.split('/')[1]}.jsonl"
+    if told == "left nothing":
+        path.unlink()
+    else:
+        path.write_text(json.dumps({"repo": repo, "state": "failed", "text": "its job stopped; the log says why", "pr": ""}) + "\n")
+
+
+@given("the state repository is public")
+def public(kept):
+    kept["github"].private = False
+
+
+@given("GitHub refuses")
+def refuses(kept):
+    kept["github"].refuses = True
+
+
+@given(parsers.parse('"{repo}" told of {n:d} packages held by "{cause}"'))
+def told_many(kept, repo, n, cause):
+    for i in range(n):
+        told_held(kept, repo, f"p{i:04}", "1.0.0", cause, "2026-12-30")
+
+
+@then("no issue is written")
+def none_written(kept):
+    assert {m for m, _, _ in kept["github"].asked} <= {"GET"}
+
+
+@then(parsers.parse('it warns "{text}" and nothing of what GitHub said'))
+def warns_status(said, text):
+    assert text in said.err and "secret" not in said.err + said.out
+
+
+@then(parsers.parse('the issue says "{text}" and has {n:d} rows'))
+def issue_says(kept, text, n):
+    body = kept["github"].all[-1]["body"]
+    assert text in body and body.count("\n| `") == n and len(body) < 65536, body
 
 
 @given("the cause has a rule")
