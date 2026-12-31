@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.19.0 is released as v0.19.0 from commit 50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0.",
+      "content": "pubfleet 0.19.1 is released as v0.19.1 from commit c5338b18a1aceee89157ff4a8fb16d27e0e76cea.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.19.0",
+            "0.19.1",
             "pubfleet --version",
-            "pubfleet 0.19.0",
-            "v0.19.0",
-            "50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0"
+            "pubfleet 0.19.1",
+            "v0.19.1",
+            "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
           ]
         ]
       },
-      "scope": "the published release v0.19.0 of pubfleet",
+      "scope": "the published release v0.19.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0"
+          "revision": "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.19.0 was released on 2026-12-31 from commit 50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0 with these changes.",
+      "content": "pubfleet 0.19.1 was released on 2026-12-31 from commit c5338b18a1aceee89157ff4a8fb16d27e0e76cea with these changes.",
       "data": {
         "columns": [
           {
@@ -57,43 +57,89 @@
         ],
         "rows": [
           [
-            "changed",
-            "waves --next orders a wave by the code each package uses: pubdep's order over each report's `facts` (pubdep facts against the last release), each edge said in words; a report without facts is still due and its pins stand in, both ways, so a report of an older workflow gives the old order; in an approved wave a package that isn't released and has no facts still holds back what needs it. pubfleet now needs pubdep 0.4.1 or later"
-          ],
-          [
             "added",
-            "The nightly names what holds an npm copy below an advisory floor, repairs it by the rules of its new `healing` input (`pubfleet heal floors`, `pubfleet healing --check`), and says each cause once for every repository it holds"
-          ],
-          [
-            "added",
-            "wave-update.yml (.github/nightly/wave.sh, wave-pubrules.sh, wave-report.sh): between two tiers of a release wave, each repository that is next moves to the versions the wave has just released, in one pull request that merges once CI passes or is closed, and the convergence engine is told what became of each. hand_on in lib.sh gives its merging half to merge_green, which adds no release label"
-          ],
-          [
-            "added",
-            "`waves --next --wave` names in `needs` the repositories a held package waits for"
-          ],
-          [
-            "changed",
-            "The nightly opens no security pull request where only floors.json would change, so a repository's updates no longer wait for one; the updates' pull request brings the file along"
-          ],
-          [
-            "added",
-            "The nightly's new `issues` input names a private repository where each cause without a healing rule has one issue (`pubfleet healing --issues`); a rule at `report` may leave its repair out; what is held counts from the day its floor was added"
-          ],
-          [
-            "changed",
-            "The issue for a cause without a healing rule keeps the rows of a repository whose job failed, says when nothing is held, is written in a private repository only, and warns when GitHub refuses; a malformed day no longer stops the night's message"
+            "A healing rule can raise a direct npm dependency in package.json (`raise-in-manifest`), where npm refuses the floor's override, and pubrules raises again after a repair; a repository that told a line nobody can read keeps its rows in the issue"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.0 of pubfleet",
+      "scope": "the published release v0.19.1 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0"
+          "revision": "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+        }
+      ]
+    },
+    "security": {
+      "class": "archival",
+      "content": "pubfleet 0.19.1 passed these security checks before release on 2026-12-31.",
+      "data": {
+        "columns": [
+          {
+            "name": "kind"
+          },
+          {
+            "name": "name"
+          },
+          {
+            "name": "command"
+          },
+          {
+            "name": "tool"
+          },
+          {
+            "name": "result"
+          }
+        ],
+        "rows": [
+          [
+            "approval",
+            "approved_by",
+            "",
+            "",
+            "schryer"
+          ],
+          [
+            "approval",
+            "approval",
+            "",
+            "",
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52929163751"
+          ],
+          [
+            "approval",
+            "approved_plan",
+            "",
+            "",
+            "bfece03cdd52cf94873bffb3b8e331400d7049a4b9586908092fb675deda434e"
+          ],
+          [
+            "approval",
+            "approved_sha",
+            "",
+            "",
+            "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+          ],
+          [
+            "approval",
+            "cut_sha",
+            "",
+            "",
+            "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+          ]
+        ]
+      },
+      "depends": [
+        "#identity"
+      ],
+      "scope": "the published release v0.19.1 of pubfleet",
+      "sources": [
+        {
+          "ref": "pubfleet",
+          "revision": "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
         }
       ]
     }
@@ -113,6 +159,14 @@
       "items": [
         {
           "ref": "#release"
+        }
+      ]
+    },
+    {
+      "heading": "Security",
+      "items": [
+        {
+          "ref": "#security"
         }
       ]
     }
