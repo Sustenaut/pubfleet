@@ -202,14 +202,23 @@ def raise_in_manifest(root: Path, found: Found) -> str:
     return change_npm(root, below.copy.lock, floors, edit)
 
 
+def together(found: Found) -> list[LockedCopy]:
+    """The held copies that come with a package this one comes with, itself first; only itself
+    where no such package was looked for."""
+    copy: LockedCopy = found.data[0].copy
+    brought: dict[LockedCopy, dict[str, str]] = found.data[2]
+    parents = brought.get(copy, {})
+    return [copy, *(c for c, theirs in brought.items()
+                    if c != copy and c.lock == copy.lock and theirs.keys() & parents.keys())]
+
+
 def raise_parent(root: Path, found: Found) -> str:
     """package.json asks for the versions that bring the fix. The copy may come in a newer major
     then, and so may another held one that comes with the same package; a package that stays as it was still gets the major it had."""
     below: CopyBelow = found.data[0]
     floors: list[dict] = found.data[1]
-    brought: dict[LockedCopy, dict[str, str]] = found.data[2]
-    parents = brought[below.copy]
-    majors = {c.package for c, theirs in brought.items() if c.lock == below.copy.lock and theirs.keys() & parents.keys()}
+    parents: dict[str, str] = found.data[2][below.copy]
+    majors = {c.package for c in together(found)}
     config = json.loads((root / manifest_of(below.copy.lock)).read_text(encoding="utf-8"))
     asked = {parent: asks(config, parent, version) for parent, version in parents.items()}
     for parent, one in asked.items():
@@ -331,10 +340,11 @@ def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Pat
         done = Outcome(done.repaired + new, after.left)
     now = {(c.lock, c.where): c.version for c in locked_copies(root)} if done.repaired else {}
     for r in done.repaired:
-        c = r.found.data[0].copy
-        moved.append(f"{c.package} {c.version} -> {now.get((c.lock, c.where), 'gone')} at {c.where} in {c.lock}: "
-                     f"{CAUSES[r.found.cause]}, so {r.repair} changed {manifest_of(c.lock)} ({r.mode})")
-    for line in moved:
+        for c in together(r.found):
+            if (to := now.get((c.lock, c.where), "gone")) != c.version:
+                moved.append(f"{c.package} {c.version} -> {to} at {c.where} in {c.lock}: "
+                             f"{CAUSES[r.found.cause]}, so {r.repair} changed {manifest_of(c.lock)} ({r.mode})")
+    for line in dict.fromkeys(moved):  # two repairs of one parent say the same of what moved
         print(line)
     for f in done.left:
         print(f"left: {f.line}")

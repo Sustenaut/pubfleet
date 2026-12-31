@@ -198,6 +198,8 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
     And the healing rule "floors/parent-package" to "raise-parent" at "propose"
     When the floors are healed by the rules
     Then package.json is {"dependencies": {"app": "^1.4.0"}}
+    And it says "tar 7.5.1 -> 8.2.2 at node_modules/tar"
+    And it says "ws 7.1.0 -> 8.2.2 at node_modules/ws"
     And nothing is left
 
   Scenario Outline: A copy whose fix is in a newer major is left for "<cause>" when <when>
