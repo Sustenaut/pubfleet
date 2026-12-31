@@ -25,11 +25,12 @@ jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" \
     else "\(.repo | name) <https://github.com/\(.repo)/pull/\(.pr)|#\(.pr)>" end;
   def cut: if length > 400 then .[:399] + "…" else . end;
   def of(state): map(select(.state == state));
+  def day: if type == "string" and test("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])") then .[:10] else "" end;
   def held: (.left // []) != [];
   def own: .only_left != true;
-  def by_cause: [.[] | select(held) | . as $line | .left[] | {cause, says, about, since: (.since // $line.since // ""), line: $line}]
+  def by_cause: [.[] | select(held) | . as $line | .left[] | {cause, says, about, since: (.since // $line.since | day), line: $line}]
     | group_by([.cause, .about]) | map(
-        (map(.since[:10] | select(. != "")) | min) as $since
+        (map(.since | select(. != "")) | min) as $since
         | {n: (map(.line.repo) | unique | length), since: $since,
            old: ($since != null and $now - ("\($since)T00:00:00Z" | fromdate) >= 7 * 86400),
            text: "\(.[0].about): \(.[0].says)", links: (map(.line) | unique_by(.repo) | map(link) | join(", "))});
