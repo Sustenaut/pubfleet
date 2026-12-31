@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "The nightly names what holds an npm copy below an advisory floor, repairs it by the rules of its new `healing` input (`pubfleet heal floors`, `pubfleet healing --check`), and says each cause once for every repository it holds"
-}

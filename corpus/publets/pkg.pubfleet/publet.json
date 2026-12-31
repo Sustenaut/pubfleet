@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.18.0 is released as v0.18.0 from commit 9bdf159cf9f6a3482d1a6581bd4f70a6700e6df0.",
+      "content": "pubfleet 0.19.0 is released as v0.19.0 from commit 50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.18.0",
+            "0.19.0",
             "pubfleet --version",
-            "pubfleet 0.18.0",
-            "v0.18.0",
-            "9bdf159cf9f6a3482d1a6581bd4f70a6700e6df0"
+            "pubfleet 0.19.0",
+            "v0.19.0",
+            "50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0"
           ]
         ]
       },
-      "scope": "the published release v0.18.0 of pubfleet",
+      "scope": "the published release v0.19.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "9bdf159cf9f6a3482d1a6581bd4f70a6700e6df0"
+          "revision": "50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.18.0 was released on 2026-12-30 from commit 9bdf159cf9f6a3482d1a6581bd4f70a6700e6df0 with these changes.",
+      "content": "pubfleet 0.19.0 was released on 2026-12-31 from commit 50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0 with these changes.",
       "data": {
         "columns": [
           {
@@ -58,97 +58,47 @@
         "rows": [
           [
             "changed",
-            "A tier of the SLA block says how soon a service is expected back (recovery_minutes, block version 3) in place of how soon its failure is noticed (uptime_minutes); half of it is for noticing, so an older block's checks stay as they were, and OBSERVABILITY_SERVICES gives each service's recovery_seconds"
+            "waves --next orders a wave by the code each package uses: pubdep's order over each report's `facts` (pubdep facts against the last release), each edge said in words; a report without facts is still due and its pins stand in, both ways, so a report of an older workflow gives the old order; in an approved wave a package that isn't released and has no facts still holds back what needs it. pubfleet now needs pubdep 0.4.1 or later"
           ],
           [
             "added",
-            "waves --next --wave FILE finds the next tier of a wave approved as one list: each package is tried once, at the commit the list names, and only packages of the list hold others back"
+            "The nightly names what holds an npm copy below an advisory floor, repairs it by the rules of its new `healing` input (`pubfleet heal floors`, `pubfleet healing --check`), and says each cause once for every repository it holds"
+          ],
+          [
+            "added",
+            "wave-update.yml (.github/nightly/wave.sh, wave-pubrules.sh, wave-report.sh): between two tiers of a release wave, each repository that is next moves to the versions the wave has just released, in one pull request that merges once CI passes or is closed, and the convergence engine is told what became of each. hand_on in lib.sh gives its merging half to merge_green, which adds no release label"
+          ],
+          [
+            "added",
+            "`waves --next --wave` names in `needs` the repositories a held package waits for"
+          ],
+          [
+            "changed",
+            "The nightly opens no security pull request where only floors.json would change, so a repository's updates no longer wait for one; the updates' pull request brings the file along"
+          ],
+          [
+            "added",
+            "The nightly's new `issues` input names a private repository where each cause without a healing rule has one issue (`pubfleet healing --issues`); a rule at `report` may leave its repair out; what is held counts from the day its floor was added"
+          ],
+          [
+            "changed",
+            "The issue for a cause without a healing rule keeps the rows of a repository whose job failed, says when nothing is held, is written in a private repository only, and warns when GitHub refuses; a malformed day no longer stops the night's message"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.18.0 of pubfleet",
+      "scope": "the published release v0.19.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "9bdf159cf9f6a3482d1a6581bd4f70a6700e6df0"
-        }
-      ]
-    },
-    "security": {
-      "class": "archival",
-      "content": "pubfleet 0.18.0 passed these security checks before release on 2026-12-30.",
-      "data": {
-        "columns": [
-          {
-            "name": "kind"
-          },
-          {
-            "name": "name"
-          },
-          {
-            "name": "command"
-          },
-          {
-            "name": "tool"
-          },
-          {
-            "name": "result"
-          }
-        ],
-        "rows": [
-          [
-            "approval",
-            "approved_by",
-            "",
-            "",
-            "schryer"
-          ],
-          [
-            "approval",
-            "approval",
-            "",
-            "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52705357753"
-          ],
-          [
-            "approval",
-            "approved_plan",
-            "",
-            "",
-            "5c3022beec1aa99bb0e39d56dab5b730a6df1541f8dd107f8ba2e80294fc6a56"
-          ],
-          [
-            "approval",
-            "approved_sha",
-            "",
-            "",
-            "9bdf159cf9f6a3482d1a6581bd4f70a6700e6df0"
-          ],
-          [
-            "approval",
-            "cut_sha",
-            "",
-            "",
-            "9bdf159cf9f6a3482d1a6581bd4f70a6700e6df0"
-          ]
-        ]
-      },
-      "depends": [
-        "#identity"
-      ],
-      "scope": "the published release v0.18.0 of pubfleet",
-      "sources": [
-        {
-          "ref": "pubfleet",
-          "revision": "9bdf159cf9f6a3482d1a6581bd4f70a6700e6df0"
+          "revision": "50cf7186cb5fbf0ceb87502dd8cb6de6f89589a0"
         }
       ]
     }
   },
-  "created": "2026-12-30T00:00:00Z",
+  "created": "2026-12-31T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",
@@ -163,14 +113,6 @@
       "items": [
         {
           "ref": "#release"
-        }
-      ]
-    },
-    {
-      "heading": "Security",
-      "items": [
-        {
-          "ref": "#security"
         }
       ]
     }
