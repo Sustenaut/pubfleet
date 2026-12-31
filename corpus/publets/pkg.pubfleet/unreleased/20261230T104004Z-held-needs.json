@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`waves --next --wave` names in `needs` the repositories a held package waits for"
-}

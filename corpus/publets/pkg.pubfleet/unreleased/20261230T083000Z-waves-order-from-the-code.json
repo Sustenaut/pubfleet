@@ -1,4 +1,0 @@
-{
-  "category": "changed",
-  "change": "waves --next orders a wave by the code each package uses: pubdep's order over each report's `facts` (pubdep facts against the last release), each edge said in words; a report without facts is still due and its pins stand in, both ways, so a report of an older workflow gives the old order; in an approved wave a package that isn't released and has no facts still holds back what needs it. pubfleet now needs pubdep 0.4.1 or later"
-}
