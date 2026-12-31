@@ -176,7 +176,11 @@ def raise_in_manifest(root: Path, found: Found) -> str:
     for m in asked.values():
         if m is None:
             return "package.json asks for it as neither a version nor a ^ or ~ range"
-        if tuple(map(int, m.group(2, 3, 4))) >= to:
+        base = tuple(map(int, m.group(2, 3, 4)))
+        # npm reads a new minor below 1.0 as a new major.
+        if base[:1 if base[0] else 2] != to[:1 if base[0] else 2]:
+            return "package.json asks for another major of it, so the copy is another package's"
+        if base >= to:
             return "package.json asks for that version or a later one already"
 
     def edit(config: dict) -> None:

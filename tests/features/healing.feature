@@ -178,6 +178,8 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
       | the form is another       | {"dependencies": {"tar": "8.x"}}            | the newest "tar" that may be taken is "8.2.2"  | package.json asks for it as neither a version nor a ^ or ~ range    |
       | only its users bring it   | {"peerDependencies": {"tar": "^8.1.0"}}     | the newest "tar" that may be taken is "8.2.2"  | package.json names it as a peer dependency only                     |
       | it asks for a later one   | {"dependencies": {"tar": "^8.3.0"}}         | the newest "tar" that may be taken is "8.2.2"  | package.json asks for that version or a later one already           |
+      | it asks for another major | {"dependencies": {"tar": "^7.5.0"}}         | the newest "tar" that may be taken is "8.2.2"  | package.json asks for another major of it, so the copy is another package's |
+      | a minor below 1.0 differs | {"dependencies": {"tar": "~0.4.0"}}         | the newest "tar" that may be taken is "0.5.2"  | package.json asks for another major of it, so the copy is another package's |
       | no fix is old enough yet  | {"dependencies": {"tar": "^8.1.0"}}         | no "tar" may be taken yet                      | no version it may go to is old enough yet                           |
 
   Scenario: A repair frees what npm refused with it, so pubrules raises again
