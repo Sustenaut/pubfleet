@@ -331,7 +331,7 @@ def no_rules(kept):
 def keep(kept, capsys):
     capsys.readouterr()
     kept["github"].asked.clear()
-    assert healing_issues.run(kept["told"], kept["rules"], "o/state", {"o/a", "o/b"}, heal_floors.USES, kept["github"]) == 0
+    healing_issues.run(kept["told"], kept["rules"], "o/state", {"o/a", "o/b"}, heal_floors.USES, kept["github"])
     return capsys.readouterr()
 
 

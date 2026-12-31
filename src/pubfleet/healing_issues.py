@@ -90,12 +90,12 @@ def same(one: str, other: str) -> bool:
     return one.replace("\r\n", "\n").strip() == other.replace("\r\n", "\n").strip()
 
 
-def run(told: Path, rules_file: Path, repo: str, governed: set[str], uses: Mapping[str, Use], ask: Ask) -> int:
+def run(told: Path, rules_file: Path, repo: str, governed: set[str], uses: Mapping[str, Use], ask: Ask) -> None:
     rules, problems = read(rules_file, uses)
     if problems:
         # A cause whose rule can't be read looks as if it had none.
         print("::warning::healing: the rules have problems, so no issue was opened or closed", file=sys.stderr)
-        return 0
+        return
     causes = {c: says for u in uses.values() for c, says in u.causes.items() if c not in u.passing}
     found, odd = held(told, governed, uses)
     issues = open_issues(ask, repo)
@@ -119,4 +119,3 @@ def run(told: Path, rules_file: Path, repo: str, governed: set[str], uses: Mappi
     print(f"Issues for causes without a healing rule: {opened} opened, {updated} updated, {closed} closed")
     if odd:
         print(f"::warning::healing: {odd} of the lines told were not understood", file=sys.stderr)
-    return 0

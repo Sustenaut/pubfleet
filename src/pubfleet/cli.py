@@ -264,8 +264,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
             if not args.repo:
                 print("pubfleet healing: --issues needs --repo", file=sys.stderr)
                 return 2
-            return issues(confined(args.issues, "the --issues directory"), confined(args.file, "the rules file"),
-                          args.repo, set(args.governed), USES, GitHub())
+            issues(confined(args.issues, "the --issues directory"), confined(args.file, "the rules file"),
+                   args.repo, set(args.governed), USES, GitHub())
+            return 0
         return healing(confined(args.file, "the rules file"), USES)
     if args.command == "fleet-runs":
         from .fleet_runs import change, check as fleet_runs  # noqa: PLC0415
