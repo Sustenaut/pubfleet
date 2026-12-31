@@ -21,7 +21,9 @@
       "paths": [
         ".github/workflows/ci.yml",
         ".github/workflows/wheel.yml",
-        "src/pubfleet/board_publish.py"
+        "src/pubfleet/board_publish.py",
+        ".github/nightly/wave-report.sh",
+        ".github/workflows/wave-update.yml"
       ],
       "mode": "required"
     },
@@ -29,7 +31,8 @@
       "plugin": "github.app-token",
       "paths": [
         ".github/workflows/ci.yml",
-        ".github/workflows/nightly.yml"
+        ".github/workflows/nightly.yml",
+        ".github/workflows/wave-update.yml"
       ],
       "mode": "required"
     },
@@ -50,7 +53,10 @@
         ".github/nightly/update.sh",
         ".github/workflows/nightly.yml",
         ".github/workflows/wheel.yml",
-        "src/pubfleet/"
+        "src/pubfleet/",
+        ".github/nightly/wave-close.sh",
+        ".github/nightly/wave.sh",
+        ".github/workflows/wave-update.yml"
       ],
       "mode": "required"
     },
