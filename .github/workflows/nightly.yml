@@ -271,6 +271,7 @@ jobs:
       REPO: '${{ matrix.repo }}'
       # What the run's message says of this repository, and what it merged (lib.sh).
       TOLD: '${{ github.workspace }}/told.jsonl'
+      REPORTS: '${{ github.workspace }}/third-party.json'
       MERGED_FILE: '${{ github.workspace }}/merged'
       QUEUE_MARKED: '${{ contains(fromJSON(needs.report.outputs.queue), matrix.repo) }}'
       AUTOMERGE: '${{ needs.report.outputs.automerge }}'
@@ -397,6 +398,25 @@ jobs:
           PUBREL: '${{ steps.latest.outputs.pubrel }}'
           FLOORS: '${{ steps.floors.outputs.path }}'
           HEALING: '${{ steps.healing.outputs.path }}'
+      # What the reports on outside packages say of the night's pull requests, for the message.
+      # It reads what came from others' packages, so its token can only read, and without the
+      # app there is none for it.
+      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != ''"
+        id: app-reports
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ env.CLIENT_ID }}'
+          private-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
+          owner: '${{ steps.where.outputs.owner }}'
+          repositories: '${{ steps.where.outputs.name }}'
+          permission-actions: read
+          permission-pull-requests: read
+      - if: "!cancelled() && steps.app-reports.outputs.token != ''"
+        run: pubfleet/.github/nightly/reports.sh
+        timeout-minutes: 10
+        continue-on-error: true
+        env: { GH_TOKEN: '${{ steps.app-reports.outputs.token }}' }
       - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != ''"
         id: app-deploys
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -421,6 +441,7 @@ jobs:
             jq -cn --arg repo "$REPO" '{$repo, state: "failed", text: "its job stopped; the log says why", pr: ""}' >> "$TOLD"
           fi
           mkdir -p told && cp "$TOLD" "told/${REPO#*/}.jsonl"
+          [ ! -s "$REPORTS" ] || cp "$REPORTS" "told/${REPO#*/}.third-party.json"
         env: { STATUS: '${{ job.status }}' }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

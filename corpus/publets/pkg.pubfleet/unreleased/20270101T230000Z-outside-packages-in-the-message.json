@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The nightly's message says what the third-party reports on the night's pull requests found: how many versions are new, to look at and not read, the first ten to look at by name, and why a report is missing. `pubfleet third-party --told` reads a report for it"
+}

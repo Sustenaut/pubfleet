@@ -1137,3 +1137,89 @@ def odd_day(told, repo, day):
     line = json.loads(path.read_text())
     line["left"][0]["since"] = day
     path.write_text(json.dumps(line) + "\n")
+
+
+def _reports(told, repo, lines):
+    name = repo.split("/")[1]
+    folder = told["dir"] / f"told-{name}"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{name}.third-party.json").write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+
+def _version(says, what="look"):
+    return {"is": f"npm:{says}", "says": says, "look": what == "look", "unread": what == "unread"}
+
+
+@given("the reports on outside packages say:")
+def reports_say(told, datatable):
+    lines = {}
+    for repo, pr, run, version, what in datatable[1:]:
+        line = lines.setdefault(repo, {"repo": repo, "pr": int(pr), "run": int(run or 0)})
+        if what in ("pending", "failed", "unstarted", "unreadable"):
+            line |= {"why": what, "run": int(run) if run else None}
+            continue
+        line.setdefault("unnamed", {"new": 0, "look": 0, "unread": 0})
+        line.setdefault("versions", []).append(_version(version, what))
+    for repo, line in lines.items():
+        _reports(told, repo, [line])
+
+
+@given(parsers.parse("{versions:d} versions to look at, each in {repos:d} repositories"))
+def many_versions(told, versions, repos):
+    told["repos"] = [f"o/r{n}" for n in range(repos)]
+    for n, repo in enumerate(told["repos"]):
+        _reports(told, repo, [{"repo": repo, "pr": n + 1, "run": n + 10, "unnamed": {"new": 0, "look": 0, "unread": 0},
+                               "versions": [_version(f"package-{v:04} 1.0.0") for v in range(versions)]}])
+
+
+@given(parsers.parse('the reports on outside packages of "{repo}" are cut short'))
+def reports_cut(told, repo):
+    name = repo.split("/")[1]
+    (told["dir"] / f"told-{name}" / f"{name}.third-party.json").write_text('{"repo": "o/a", "ver')
+
+
+@then("the message has the lines:")
+def has_lines(message, docstring):
+    assert docstring in message, message
+
+
+def _outside(message):
+    lines = message.splitlines()
+    start = next(n for n, line in enumerate(lines) if line.startswith("*Outside packages*")) + 1
+    return [line for line in lines[start:] if line.startswith("• ")]
+
+
+@then(parsers.parse('the message has {versions:d} versions of outside packages, each with {links:d} links "{more}"'))
+def versions_named(message, versions, links, more):
+    named = [line for line in _outside(message) if ": " in line]
+    assert len(named) == versions and all(line.count("/actions/runs/") == links and line.endswith(more) for line in named), message
+
+
+@then(parsers.parse('the message ends its outside packages with "{text}"'))
+def outside_ends(message, text):
+    assert _outside(message)[-1] == text, message
+
+
+def _reports_step(workflow):
+    steps = _steps(workflow)
+    at = {name: n for n, s in enumerate(steps) for name in ("update.sh", "reports.sh", "deploys.sh") if name in s.get("run", "")}
+    return steps, at
+
+
+@then("the reports step runs after the updates and before the deploys, and fails nothing")
+def reports_between(workflow):
+    steps, at = _reports_step(workflow)
+    assert at["update.sh"] < at["reports.sh"] < at["deploys.sh"], at
+    assert steps[at["reports.sh"]]["continue-on-error"] is True and steps[at["reports.sh"]]["if"].startswith("!cancelled()")
+
+
+@then("the reports step's token may read and nothing else")
+def reports_token(workflow):
+    steps, at = _reports_step(workflow)
+    step = steps[at["reports.sh"]]
+    assert step["env"] == {"GH_TOKEN": "${{ steps.app-reports.outputs.token }}"}
+    assert step["if"] == "!cancelled() && steps.app-reports.outputs.token != ''"
+    made = next(s for s in steps if s.get("id") == "app-reports")
+    assert made["continue-on-error"] is True and made["with"]["repositories"] == "${{ steps.where.outputs.name }}"
+    asked = {k: v for k, v in made["with"].items() if k.startswith("permission-")}
+    assert asked == {"permission-actions": "read", "permission-pull-requests": "read"}

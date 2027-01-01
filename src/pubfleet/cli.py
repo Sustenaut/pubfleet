@@ -13,6 +13,7 @@
     pubfleet healing --check | --issues TOLD --repo OWNER/NAME --governed JSON [FILE]
     pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
     pubfleet third-party --locks BASE HEAD --out FILE | --read FILE --out DIR [--minutes M]
+        | --told ZIP --repo OWNER/NAME --pr N --run ID
     pubfleet sla --derive|--budget [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
 
 Each reads GitHub through `gh`, with a token the command's help names, and
@@ -189,9 +190,14 @@ def parser() -> argparse.ArgumentParser:
                       help="two checkouts: write the versions HEAD's locks have and BASE's don't to --out")
     what.add_argument("--read", type=Path, metavar="FILE",
                       help="what --locks wrote: fetch and read each version, and write summary.md and report.json to --out")
-    p.add_argument("--out", type=Path, required=True, help="the file --locks writes, or the directory --read does")
+    what.add_argument("--told", type=Path, metavar="ZIP",
+                      help="a third-party-report artifact: print what it says, for the nightly's message, as a line of JSON")
+    p.add_argument("--out", type=Path, help="the file --locks writes, or the directory --read does")
     p.add_argument("--minutes", type=float, default=15, metavar="M",
                    help="with --read: how long it may take; what it didn't reach is not read (default: 15)")
+    p.add_argument("--repo", metavar="OWNER/NAME", help="with --told: whose report it is")
+    p.add_argument("--pr", type=int, metavar="N", help="with --told: the pull request it is on")
+    p.add_argument("--run", type=int, metavar="ID", help="with --told: the workflow run that wrote it")
     p = commands.add_parser("freshness",
                             help="report which pinned pubrules and standard each repository meets")
     p.add_argument("--json", action="store_true", help="JSON rows instead of a Markdown table")
@@ -277,6 +283,14 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
         return fleet_runs(confined(args.file, "the fleet-runs file"), args.owner,
                           confined(args.workflows, "the --workflows directory") if args.workflows else None)
     if args.command == "third-party":
+        if args.told:
+            if not (args.repo and args.pr and args.run):
+                sys.exit("pubfleet: third-party --told takes --repo, --pr and --run")
+            from .third_party_told import told  # noqa: PLC0415
+            print(json.dumps(told(confined(args.told, "the --told file"), args.repo, args.pr, args.run)))
+            return 0
+        if not args.out:
+            sys.exit("pubfleet: third-party --locks and --read take --out")
         from .third_party import write_locks, write_report  # noqa: PLC0415
         out = confined(args.out, "the --out path")
         if args.read:

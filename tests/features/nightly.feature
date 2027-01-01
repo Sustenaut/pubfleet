@@ -843,6 +843,80 @@ Feature: The nightly keeps every governed repository current, through a pull req
       • uuid: its fix is only in a newer major, in 1 repository: d
       """
 
+  Scenario: The outside packages are counted once however many repositories take them, and those to look at are named
+    Given the jobs told:
+      | repo | state  | text                             | pr |
+      | o/a  | merged | updates are green (pins), merged | 1  |
+      | o/b  | merged | updates are green (pins), merged | 2  |
+      | o/c  | merged | updates are green (pins), merged | 3  |
+    And the reports on outside packages say:
+      | repo | pr | run | version       | what     |
+      | o/a  | 1  | 11  | undici 7.1.0  | look     |
+      | o/b  | 2  | 12  | undici 7.1.0  | look     |
+      | o/b  | 2  | 12  | semver 7.8.1  | new      |
+      | o/a  | 1  | 11  | semver 7.8.1  | new      |
+      | o/b  | 2  | 12  | tokio 1.60.0  | unread   |
+      | o/c  | 3  | 13  |               | failed   |
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 3 merged, 0 for you, 0 failed, 0 with nothing new. <https://run|The run>
+      *Outside packages*: 3 new versions, 1 to look at, 1 not read
+      • `undici 7.1.0`: a <https://github.com/o/a/actions/runs/11|#1>, b <https://github.com/o/b/actions/runs/12|#2>
+      *Reports on outside packages that failed*: c <https://github.com/o/c/actions/runs/13|#3>
+      *Merged*: a <https://github.com/o/a/pull/1|#1>, b <https://github.com/o/b/pull/2|#2>, c <https://github.com/o/c/pull/3|#3>
+      """
+
+  Scenario: Each reason why there is no report is a line of its own, once for all its repositories
+    Given the jobs told:
+      | repo | state  | text                             | pr |
+      | o/a  | merged | updates are green (pins), merged | 1  |
+    And the reports on outside packages say:
+      | repo | pr | run | version | what       |
+      | o/a  | 1  |     |         | pending    |
+      | o/b  | 2  | 12  |         | pending    |
+      | o/c  | 3  | 13  |         | failed     |
+      | o/d  | 4  | 14  |         | unstarted  |
+      | o/e  | 5  | 15  |         | unstarted  |
+      | o/f  | 6  |     |         | unreadable |
+    When the message is written
+    Then the message has the lines:
+      """
+      *Reports on outside packages not ready when the night ended*: a <https://github.com/o/a/pull/1|#1>, b <https://github.com/o/b/actions/runs/12|#2>
+      *Reports on outside packages that failed*: c <https://github.com/o/c/actions/runs/13|#3>
+      *No report on outside packages, because GitHub started no machine for it*: d <https://github.com/o/d/actions/runs/14|#4>, e <https://github.com/o/e/actions/runs/15|#5>
+      *Reports on outside packages that could not be read*: f <https://github.com/o/f/pull/6|#6>
+      """
+
+  Scenario: A version in many repositories links to five, and many versions to look at are cut at ten
+    Given 30 versions to look at, each in 7 repositories
+    When the message is written
+    Then the message has 10 versions of outside packages, each with 5 links "and 2 more"
+    And the message ends its outside packages with "• and 20 more, in the reports"
+
+  Scenario: Reports longer than a command line takes still make a message
+    Given 3000 versions to look at, each in 7 repositories
+    When the message is written
+    Then the message ends its outside packages with "• and 2990 more, in the reports"
+
+  Scenario: Reports that can't be read take nothing else out of the message
+    Given the jobs told:
+      | repo | state  | text                             | pr |
+      | o/a  | merged | updates are green (pins), merged | 1  |
+    And the reports on outside packages of "o/a" are cut short
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 1 merged, 0 for you, 0 failed, 0 with nothing new. <https://run|The run>
+      *Outside packages*: what the reports say could not be read.
+      *Merged*: a <https://github.com/o/a/pull/1|#1>
+      """
+
+  Scenario: The reports are gathered by a step that can fail nothing and may only read
+    When I parse the workflow "nightly.yml"
+    Then the reports step runs after the updates and before the deploys, and fails nothing
+    And the reports step's token may read and nothing else
+
   Scenario: The issues job may write issues in the state repository, and nothing else
     When I parse the workflow "nightly.yml"
     Then the issues job's token is for the issues input's repository, with issues write alone

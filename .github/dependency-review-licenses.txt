@@ -1,6 +1,7 @@
 # Written by `pubrules sync` from this repository's workflows. Do not edit:
 # the review job leaves these out of its license check, and no other.
 pkg:githubactions/Sustenaut/integrations/.github/workflows/scan.yml
+pkg:githubactions/Sustenaut/pubfleet/.github/workflows/third-party.yml
 pkg:githubactions/Sustenaut/pubrel/.github/workflows/release.yml
 pkg:githubactions/Sustenaut/pubrules/.github/workflows/python-ci.yml
 pkg:githubactions/Sustenaut/pubrules/.github/workflows/release.yml
