@@ -1,4 +1,4 @@
 {
   "category": "internal",
-  "change": "`release.json` lists wave-update.yml as code, as callers run it from a tag"
+  "change": "`release.json` lists third-party.yml and wave-update.yml as code, as callers run them from a tag"
 }

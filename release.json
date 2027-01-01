@@ -12,6 +12,7 @@
     "pyproject.toml",
     ".github/workflows/board.yml",
     ".github/workflows/nightly.yml",
+    ".github/workflows/third-party.yml",
     ".github/workflows/wave-update.yml",
     ".github/nightly/"
   ],
