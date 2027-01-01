@@ -8,7 +8,8 @@
 # nothing. What failed and what waits for a person come first, a line each. Then what one cause
 # holds below an advisory floor, once for every repository it holds, with a warning sign from
 # its seventh day; a line that says no more than that (only_left) is left out above. What merged
-# is a list of links. A repository whose job left no file did not get that far, so it failed.
+# is a list of links, and so are the open pull requests brought in step with main, and those that
+# conflict with it in more than versions (in-step.sh). A repository whose job left no file did not get that far, so it failed.
 #
 # Env: REPOS (the governed repositories, a JSON array of OWNER/NAME), RUN_URL, and
 # optionally CYCLES (the cycles job's result) and NOW (seconds since the epoch, for tests).
@@ -36,7 +37,8 @@ jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" \
            text: "\(.[0].about): \(.[0].says)", links: (map(.line) | unique_by(.repo) | map(link) | join(", "))});
   def listed(title): if length == 0 then empty
     else "*\(title)*", (.[] | "• \(link): \(.text | cut)") end;
-  ($lines + [$repos[] | select(name as $n | $ran | index($n) | not)
+  ($lines | map(select(.state | IN("stepped", "conflict") | not))) as $night
+  | ($night + [$repos[] | select(name as $n | $ran | index($n) | not)
     | {repo: ., state: "failed", text: "its job did not run to the end", pr: ""}]) as $all
   | ($all | of("failed")) as $failed
   | ($all | of("person")) as $person
@@ -52,4 +54,8 @@ jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" \
     ($person | map(select(own)) | listed("For you")),
     ($merged | map(select(.text | test("approve its release"))) | listed("Merged, with a release to approve")),
     ($merged | map(select(.text | test("approve its release") | not))
-      | if length == 0 then empty else "*Merged*: \(map(link) | join(", "))" end)'
+      | if length == 0 then empty else "*Merged*: \(map(link) | join(", "))" end),
+    ($lines | of("stepped") | if length == 0 then empty
+      else "*Open pull requests, now in step with main*: \(map(link) | join(", "))" end),
+    ($lines | of("conflict") | if length == 0 then empty
+      else "*Open pull requests that conflict with main in more than versions*: \(map(link) | join(", "))" end)'
