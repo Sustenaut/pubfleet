@@ -418,11 +418,12 @@ release.json give it. What it needs: pyproject.toml's `dependencies` and
 `dependencies`, `dev-dependencies` and `build-dependencies`, by name or git URL;
 package.json's `dependencies` and `devDependencies`, by name or GitHub URL.
 
-Two kinds of edge are left out, because every repository has them, the tools'
-own included, and counting them would make each a cycle with pubrules: the
-`pubrules` line pubrules' managed `tests/requirements-pubrules.txt` writes, and
-workflow `uses:` pins. A repository whose code imports pubrules declares it in
-pyproject.toml, and that edge counts. `tests/requirements.lock` is read too: a
+Three kinds of edge are left out, because they are the tools that build, check
+and deploy a repository, the tools' own repositories included, and counting them
+would make each tool a cycle with what it uses: the `pubrules` and `pubdep` lines
+pubrules' managed `tests/requirements-pubrules.txt` writes, the deploy providers'
+lines in the same file, and workflow `uses:` pins. A repository whose code imports
+one of them declares it in pyproject.toml, and that edge counts. `tests/requirements.lock` is read too: a
 listed repository's package it pins that nothing declared explains is reported
 as undeclared, but is not an edge. Each cycle prints as `a -> b -> a`, with the
 file and line of each edge; a cycle, or a file that could not be read, exits 1.

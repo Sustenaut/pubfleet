@@ -21,11 +21,12 @@ Three kinds of edge are left out, because they are the tools that build and
 deploy a repository rather than what it needs, the tools' own repositories
 included, and counting them makes a cycle of each tool and anything it uses:
 the toolchain line pubrules' managed requirements-pubrules.txt writes
-(`pubrules==`); the lines under its `# deploy.providers' packages` heading,
+(`pubrules==`) and its `pubdep==` line, the checker of a repository's cublets
+record, installed only so CI can run it; the lines under its `# deploy.providers' packages` heading,
 installed only so `pubrules sync --check` can read a deploy provider's need
 types (a service deployed by pubdeploy, which itself needs that service's
 library, is no cycle); and workflow `uses:` pins. A repository whose code
-imports pubrules or a provider declares it in pyproject.toml, and that edge
+imports pubrules, pubdep or a provider declares it in pyproject.toml, and that edge
 counts.
 
 tests/requirements.lock is read too: a package of these repositories in it
@@ -55,6 +56,9 @@ FILES = ("pyproject.toml", "Cargo.toml", "package.json", "release.json",
 # The toolchain line of pubrules' managed requirements file: every repository has it.
 MANAGED = "tests/requirements-pubrules.txt"
 TOOLCHAIN = "pubrules"
+# The checker pubrules pins in that file where a repository keeps a cublets record: CI runs
+# it, nothing imports it, and it needs libraries whose own tests need such repositories.
+CHECKER = "pubdep"
 # The heading pubrules writes above the deploy providers' packages in that file: the
 # lines after it, to the next comment, are tooling too.
 PROVIDERS = "# deploy.providers' packages"
@@ -87,7 +91,7 @@ class Repo:
     # (a package name, or "repo:OWNER/NAME" for one named by URL; where)
     needs: list[tuple[str, str]] = field(default_factory=list)
     locked: list[tuple[str, str]] = field(default_factory=list)
-    # What the managed file's deploy providers' lines name: tooling, not edges, but what
+    # What the managed file's checker and deploy providers' lines name: tooling, not edges, but what
     # it and they need may be in the lock.
     tooling: set[str] = field(default_factory=set)
     problems: list[str] = field(default_factory=list)
@@ -127,7 +131,7 @@ def read_requirements(r: Repo, path: str, text: str) -> None:
         target = requirement(line)
         if target is None or m is None:
             continue
-        if providers:
+        if providers or (path == MANAGED and normal(m["name"]) == CHECKER):
             r.tooling.add(target)
             continue
         if path == MANAGED and normal(m["name"]) == TOOLCHAIN:
