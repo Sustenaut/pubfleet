@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.19.1 is released as v0.19.1 from commit c5338b18a1aceee89157ff4a8fb16d27e0e76cea.",
+      "content": "pubfleet 0.19.2 is released as v0.19.2 from commit ab44248357a919c432f0fb0a9c7e34abfe416389.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.19.1",
+            "0.19.2",
             "pubfleet --version",
-            "pubfleet 0.19.1",
-            "v0.19.1",
-            "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+            "pubfleet 0.19.2",
+            "v0.19.2",
+            "ab44248357a919c432f0fb0a9c7e34abfe416389"
           ]
         ]
       },
-      "scope": "the published release v0.19.1 of pubfleet",
+      "scope": "the published release v0.19.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.19.1 was released on 2026-12-31 from commit c5338b18a1aceee89157ff4a8fb16d27e0e76cea with these changes.",
+      "content": "pubfleet 0.19.2 was released on 2026-12-31 from commit ab44248357a919c432f0fb0a9c7e34abfe416389 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "added",
-            "A healing rule can raise a direct npm dependency in package.json (`raise-in-manifest`), where npm refuses the floor's override, and pubrules raises again after a repair; a repository that told a line nobody can read keeps its rows in the issue"
+            "fixed",
+            "`raise-in-manifest` leaves a package alone when package.json asks for another major than the held copy's, and says so, before npm runs"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.1 of pubfleet",
+      "scope": "the published release v0.19.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.19.1 passed these security checks before release on 2026-12-31.",
+      "content": "pubfleet 0.19.2 passed these security checks before release on 2026-12-31.",
       "data": {
         "columns": [
           {
@@ -107,39 +107,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52929163751"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/52941518800"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "bfece03cdd52cf94873bffb3b8e331400d7049a4b9586908092fb675deda434e"
+            "13ba9e5cbb5a48c01c9f39bbfd4f4d103076ec9bb74ad5c410d1e6188ffa20f8"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+            "ab44248357a919c432f0fb0a9c7e34abfe416389"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+            "ab44248357a919c432f0fb0a9c7e34abfe416389"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.1 of pubfleet",
+      "scope": "the published release v0.19.2 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "c5338b18a1aceee89157ff4a8fb16d27e0e76cea"
+          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
         }
       ]
     }
