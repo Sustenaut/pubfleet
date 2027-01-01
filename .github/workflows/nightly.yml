@@ -61,7 +61,7 @@
 # night is merged too. Any other is left for a person. After a merge that deploys, the
 # job waits for main's runs and fails when one does (.github/nightly/deploys.sh).
 #
-# Then every open pull request of the repository that a person has is brought in step with the
+# Then, but in a security pass alone, every open pull request of the repository that a person has is brought in step with the
 # versions main moved to (.github/nightly/in-step.sh, `pubfleet in-step`): main is merged into its
 # branch, and what conflicts in versions alone is settled, the newer one staying. One that
 # conflicts in more is left as it is, and named in the message.
@@ -402,8 +402,9 @@ jobs:
           PUBREL: '${{ steps.latest.outputs.pubrel }}'
           FLOORS: '${{ steps.floors.outputs.path }}'
           HEALING: '${{ steps.healing.outputs.path }}'
-      # The open pull requests, whatever the passes did: main may have moved since last night too.
-      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != ''"
+      # The open pull requests, whatever the passes did: main may have moved since last night too. Not in a
+      # security pass alone, which runs at any hour: the next updates pass brings them what it moved.
+      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != '' && env.PASSES != 'security'"
         id: app-open
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
@@ -415,7 +416,7 @@ jobs:
           permission-pull-requests: write
           permission-workflows: write
           permission-actions: read
-      - if: "!cancelled() && steps.token.outputs.present == 'true'"
+      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.PASSES != 'security'"
         working-directory: repo
         run: |
           git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$REPO"

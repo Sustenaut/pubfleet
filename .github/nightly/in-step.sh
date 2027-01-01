@@ -7,7 +7,7 @@
 # moved main's versions since the two parted, and settles what conflicts in versions alone. So a
 # repository whose nightly pull request a person merges by day has its turn the night after. One
 # that conflicts in more is left as it is, and told. The result is pushed as one more commit, never
-# by force: where its author pushed meanwhile, it waits for the next night. Nothing waits for its
+# by force: where its author pushed meanwhile, it waits for the next night; where GitHub refuses, it is told. Nothing waits for its
 # CI, which judges it as after any other push.
 #
 # Left alone: one a bot opened (whoever made it makes it again from main), a release's (release/*,
@@ -62,7 +62,15 @@ while read -r pr branch; do
         echo "$REPO: $link is in step with main; $files settled by version." >> "$summary"
         tell stepped "in step with main" "$pr"
       else
-        echo "::warning::$REPO: #$pr was not pushed (its branch moved meanwhile, or GitHub refused): left for the next night"
+        was=$(git rev-parse "refs/remotes/origin/$branch")
+        now=$(git ls-remote origin "refs/heads/$branch" | cut -f1) || now=$was
+        if [[ "$now" != "$was" ]]; then
+          echo "::warning::$REPO: #$pr was not pushed, its branch moved meanwhile: left for the next night"
+        else # it would be refused the next night too
+          echo "$REPO: $link could not be pushed, GitHub refused; the job log says why." >> "$summary"
+          tell failed "could not be brought in step with main: GitHub refused the push; the log says why" "$pr"
+          wrong=1
+        fi
       fi ;;
   esac
 done <<<"$open"

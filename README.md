@@ -564,7 +564,7 @@ request an earlier night left open, green and with tonight's very change is merg
 After a merge that deploys, the job waits up to 90 minutes for the runs on the merge
 commit (`.github/nightly/deploys.sh`) and fails when one does. Nothing is rolled back.
 
-**Open pull requests.** Each night brings the repository's other open pull requests in step
+**Open pull requests.** Each night, but for a security pass alone, brings the repository's other open pull requests in step
 with the versions main has moved to, so they don't come to conflict with it
 (`.github/nightly/in-step.sh`). Where main has a commit of the nightly, or of a release
 wave's update, that the branch lacks, `pubfleet in-step` merges main into the branch and
@@ -577,10 +577,15 @@ settles what conflicts in versions alone:
   the other side's lines, with those versions. Where both moved the same one, the newer
   stays, with its checksum.
 
+Where either side took a version back, a person merges: the newer one would silently undo
+that.
+
 The branch's CI judges the result, and nothing waits for it. A pull request that conflicts
 in anything else is left as it is and named in the message. So are left, unnamed, a bot's,
 a release's (`release/*`), one from a fork, one onto another branch and one in the merge
-queue. The push is never forced. Before you push to a branch of yours, fetch it: it may
+queue. The push is never forced, and one that GitHub refuses is named as failed. A review
+still holds where the pull request's own change (`git diff origin/main...HEAD`) is the same
+before and after; the commit names the files it settled, which are the ones to look at. Before you push to a branch of yours, fetch it: it may
 have this commit.
 
 **One message.** Each repository's job writes down what it did (`tell` in `lib.sh`), and

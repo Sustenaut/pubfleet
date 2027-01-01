@@ -19,8 +19,9 @@ It settles the files that carry dependencies and no others, by what each side di
 - any other (a manifest, a workflow, a file pubrules writes) where one side changed only versions: the
   other side's lines, with those versions in them.
 
-Where both sides moved the same package, the newer version stays. Where that can't be told, or a file
-settled so can't be read any more, it is a conflict. The branch's CI then judges the whole.
+Where both sides moved the same package, the newer version stays. Where that can't be told, where one
+of them took a version back (a bad release, say, which the newer one would silently undo), or where a
+file settled so can't be read any more, it is a conflict. The branch's CI then judges the whole.
 
 It runs no code of the branch and asks no network. It prints one JSON object: `outcome`, and `files`,
 those settled or those that conflict.
@@ -48,7 +49,8 @@ WHO = ("-c", "user.name=pubfleet nightly", "-c", "user.email=noreply@github.com"
 TITLE = "Merge main: the versions the nightly moved to"
 
 # What a version or a checksum looks like, and what stands in its place when two lines are compared.
-TOKEN = re.compile(r"sha\d{3}-[A-Za-z0-9+/]+=*|(?<![0-9A-Za-z])[0-9a-f]{40}(?:[0-9a-f]{24})?(?![0-9A-Za-z])|\d+(?:\.\d+)+")
+SUM = re.compile(r"sha\d{3}-[A-Za-z0-9+/]+=*|(?<![0-9A-Za-z])[0-9a-f]{40}(?:[0-9a-f]{24})?(?![0-9A-Za-z])")
+TOKEN = re.compile(rf"{SUM.pattern}|\d+(?:\.\d+)+")
 VERSION = re.compile(r"\d+(?:\.\d+)+")
 # The files whose lines are settled by version. A number elsewhere may be anything.
 NAMES = re.compile(r"(?:requirements[\w.-]*|constraints)\.(?:txt|in|lock)|(?:pyproject|Cargo)\.toml|[\w.-]+\.lock|package\.json"
@@ -61,8 +63,21 @@ class Conflict(Exception):
     """The two sides differ in more than versions."""
 
 
-def newer(ours: str, mains: str) -> str:
-    """The side whose every version is at least the other's."""
+def taken_back(base: str, *sides: str) -> None:
+    """Raises Conflict where a side has a version below the base's, as who pins back a bad release
+    does, or where that can't be told."""
+    was = [version_key(v) for v in VERSION.findall(base)]
+    for side in sides if was else ():
+        now = [version_key(v) for v in VERSION.findall(side)]
+        if len(now) != len(was) or any(n < w for n, w in zip(now, was, strict=True)):
+            raise Conflict
+        if now == was and masked(side) != masked(base):  # the same numbers written another way, as 2.0.0rc1
+            raise Conflict
+
+
+def newer(ours: str, mains: str, base: str = "") -> str:
+    """The side whose every version is at least the other's, where neither took one back."""
+    taken_back(base, ours, mains)
     a, b = ([version_key(v) for v in VERSION.findall(text)] for text in (ours, mains))
     if len(a) == len(b) and a != b:
         if all(x >= y for x, y in zip(a, b, strict=True)):
@@ -78,7 +93,9 @@ def masked(text: str) -> str:
 
 # --- Lines ------------------------------------------------------------------------------------
 
-WORD = re.compile(rf"{TOKEN.pattern}|\n|[^\S\n]+|\w+|.")
+WORD = re.compile(rf"{TOKEN.pattern}|\n|[^\S\n]+|[^\W\d]+|\d+|.")
+# What says that a checksum's line pins something itself: a version, even `v7`, or an address' `@`.
+PINS = re.compile(r"(?<![\w.])v?\d+(?:\.\d+)*(?!\w)|@")
 Sides = tuple[list[str], list[str], list[str]]  # ours, the base's and main's, where both changed them
 
 
@@ -110,7 +127,13 @@ def settled(ours: str, base: str, mains: str) -> str:
     a version, the newer one stays, with the checksum it came with."""
     if masked(base) in (masked(ours), masked(mains)):
         found = pieces(*(WORD.findall(side) for side in (ours, base, mains)))
+        for piece in found:
+            if not isinstance(piece, str):
+                if len(piece[0]) != len(piece[1]):
+                    raise Conflict
+                taken_back(*("".join(side) for side in (piece[1], piece[0], piece[2])))
     elif masked(ours) == masked(mains):  # the same lines, which both wrote anew
+        taken_back(base, ours, mains)
         found = [o if o == m else ([o], [], [m]) for o, m in zip(WORD.findall(ours), WORD.findall(mains), strict=True)]
     else:
         raise Conflict
@@ -138,9 +161,13 @@ def settled(ours: str, base: str, mains: str) -> str:
             raise Conflict
     versions = dict(taken)
     for at in sums:
-        # `name-1.2.3.whl#sha256=...`, else `@<commit> # v1.2.3`, else one on the line below its version's.
+        # `name-1.2.3.whl#sha256=...`, else `@<commit> # v1.2.3`, else one on the line below its version's,
+        # where its own line pins nothing itself: a commit's version that can't be told isn't its neighbour's.
         same = {a: side for a, side in versions.items() if at_line[a] == at_line[at]}
         above = [side for a, side in versions.items() if at_line[a] == at_line[at] - 1]
+        own = ["".join(pair[n] for a, pair in enumerate(said) if at_line[a] == at_line[at]) for n in (0, 1)]
+        if any(PINS.search(SUM.sub("", line)) for line in own):
+            above = []
         near = [side for a, side in same.items() if a < at][-1:] or list(same.values())[:1] or above[-1:]
         if not near:
             raise Conflict
@@ -211,8 +238,8 @@ def pins(text: str) -> tuple[str, dict[tuple[str, str], str]]:
 
 
 def python_lock(base: str, ours: str, mains: str) -> str:
-    def both(_: str | None, our: str, main: str) -> str:
-        first = [text.split("--hash", 1)[0].split("\n", 1)[0] for text in (our, main)]
+    def both(was: str | None, our: str, main: str) -> str:
+        first = [text.split("--hash", 1)[0].split("\n", 1)[0] for text in (our, main, was or "")]
         # The same version: only the comments that say what needs it differ, and main's stand.
         return main if first[0] == first[1] else our if newer(*first) == first[0] else main
     (_, b), (_, o), (head, m) = pins(base), pins(ours), pins(mains)
@@ -236,8 +263,10 @@ def cargo_lock(base: str, ours: str, mains: str) -> str:
         if len(our) != 1 or len(main) != 1:
             raise Conflict
         said = [tomllib.loads(block)["package"][0] for block in (our[0], main[0])]
+        # Of several versions the base had, every one counts as taken back: it can't be told which.
+        before = " ".join(tomllib.loads(block)["package"][0]["version"] for block in was or ())
         newest = main if said[0]["version"] == said[1]["version"] else (
-            our if newer(*(s["version"] for s in said)) == said[0]["version"] else main)
+            our if newer(*(s["version"] for s in said), before) == said[0]["version"] else main)
         if said[0].get("source") or said[1].get("source"):
             if newest == main and said[0]["version"] == said[1]["version"]:
                 raise Conflict
@@ -273,10 +302,11 @@ def tree(base: Any, ours: Any, mains: Any) -> Any:
     """Two JSON values that both changed."""
     if isinstance(ours, dict) and isinstance(mains, dict):
         if "version" in ours and "version" in mains and "resolved" in ours and "resolved" in mains:  # a package
-            return ours if newer(ours["version"], mains["version"]) == ours["version"] else mains
+            was = base.get("version", "") if isinstance(base, dict) else ""
+            return ours if newer(ours["version"], mains["version"], was) == ours["version"] else mains
         return merged(base if isinstance(base, dict) else {}, ours, mains, tree)
     if isinstance(ours, str) and isinstance(mains, str) and masked(ours) == masked(mains):
-        return newer(ours, mains)
+        return newer(ours, mains, base if isinstance(base, str) else "")
     raise Conflict
 
 

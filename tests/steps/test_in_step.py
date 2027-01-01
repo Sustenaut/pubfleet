@@ -225,6 +225,12 @@ def crates(text):
     return cargo_lock(out)
 
 
+@given(parsers.parse('main and the branch had "{name}" in "{lock}" at "{base}", "{ours}" and "{mains}"'))
+def had_package(clone, name, lock, base, ours, mains):
+    write = {"Cargo.lock": lambda found: cargo_lock([crate(*one) for one in found.items()]), "package-lock.json": npm_lock}.get(lock, pip_lock)
+    clone.sides(lock, *(write({name: version}) for version in (base, ours, mains)))
+
+
 @given(parsers.parse('main and the branch had the crates "{base}" in Cargo.lock'))
 def had_crates(clone, base):
     clone.had("Cargo.lock", crates(base))
@@ -335,6 +341,10 @@ def open_pulls(clone, pulls, datatable):
             clone.write("src/secret_plan.py", "x = 3\n")
         clone.commit(branch)
         pulls["was"][branch] = clone.git("rev-parse", "HEAD").strip()
+        if how == "may not be pushed to":
+            hook = clone.remote / "hooks" / "update"
+            hook.write_text(f'#!/bin/sh\n[ "$1" != "refs/heads/{branch}" ]\n')
+            hook.chmod(0o755)
         if how == "has no branch":
             clone.git("push", "-q", "origin", "--delete", branch)
         pulls["nodes"].append({
@@ -409,7 +419,14 @@ def warns(ran, number):
 def in_order(workflow):
     at = {name: n for n, s in enumerate(_steps(workflow)) for name in ("update.sh", "in-step.sh", "deploys.sh") if name in s.get("run", "")}
     assert at["update.sh"] < at["in-step.sh"] < at["deploys.sh"]
-    assert _steps(workflow)[at["in-step.sh"]]["if"] == "!cancelled() && steps.token.outputs.present == 'true'"
+    assert _steps(workflow)[at["in-step.sh"]]["if"].startswith("!cancelled() && steps.token.outputs.present == 'true'")
+
+
+@then("not in a security pass alone, which would push each branch twice a night")
+def not_in_security(workflow):
+    for step in _steps(workflow):
+        if step.get("id") == "app-open" or "in-step.sh" in step.get("run", ""):
+            assert step["if"].endswith(" && env.PASSES != 'security'")
 
 
 @then("its token is its own, for that repository alone")

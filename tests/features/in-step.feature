@@ -51,6 +51,8 @@ Feature: Each open pull request is brought in step with the versions main moves 
       | a wheel's sum goes with its version                 | tests/requirements.txt | one @ h/one-1.0.0.whl#sha256={A}       | one @ h/one-1.2.0.whl#sha256={B}           | one @ h/one-1.1.0.whl#sha256={C}       | one @ h/one-1.2.0.whl#sha256={B}           |
       | a sum on the next line goes with its version        | pubrules.json          | {"w": "1.0.0", ⏎ "s": "{A}"}           | {"w": "1.1.0", ⏎ "s": "{B}"}               | {"w": "1.2.0", ⏎ "s": "{C}"}           | {"w": "1.2.0", ⏎ "s": "{C}"}               |
       | what both wrote anew, versions apart, is one        | pubrules.json          | {"w": "1.0.0"}                         | {"w": ⏎ "1.1.0"}                           | {"w": ⏎ "1.2.0"}                       | {"w": ⏎ "1.2.0"}                           |
+      | a major version's commit goes with it               | .github/workflows/w.yml | uses: o/w@{a} # v1.0.0                | uses: o/w@{b} # v1.1.0                     | uses: o/w@{c} # v2.0.0                 | uses: o/w@{c} # v2.0.0                     |
+      | a version only the branch took back stays so        | requirements.in        | one==2.0.0 ⏎ two==1.0.0                | one==1.9.0 ⏎ two==1.0.0                    | one==2.0.0 ⏎ two==1.1.0                | one==1.9.0 ⏎ two==1.1.0                    |
       | a version the branch's own change stands beside     | .github/workflows/w.yml | if: a ⏎ uses: o/w@{a} # v1.0.0        | if: b ⏎ uses: o/w@{a} # v1.0.0             | if: a ⏎ uses: o/w@{c} # v1.2.0         | if: b ⏎ uses: o/w@{c} # v1.2.0             |
 
   Scenario Outline: It is left for its author where <case>
@@ -67,6 +69,12 @@ Feature: Each open pull request is brought in step with the versions main moves 
       | both sides changed more than versions    | tests/requirements.txt | one==1.0.0                  | two==1.0.0                  | three==1.0.0                |
       | more changed right beside the version    | requirements.in        | one>=1.0.0                  | one>=1.2.0                  | one>=1.1.0,!=1.1.5          |
       | only the sums differ                     | tests/requirements.txt | one-1.0.0#sha256={A}        | one-1.0.0#sha256={B}        | one-1.0.0#sha256={C}        |
+      | the branch took a version back           | tests/requirements.txt | one==2.0.0                  | one==1.9.0                  | one==2.1.0                  |
+      | main took a version back                 | tests/requirements.txt | one==2.0.0                  | one==2.1.0                  | one==1.9.0                  |
+      | a line both wrote anew takes one back    | pubrules.json          | {"w": "2.0.0"}              | {"w": ⏎ "1.9.0"}            | {"w": ⏎ "2.1.0"}            |
+      | a lock's package went to a pre-release   | requirements.lock      | one==2.0.0                  | one==2.0.0rc1               | one==2.1.0                  |
+      | a commit's version can't be told         | .github/workflows/w.yml | uses: o/a@{a} # v1.0.0 ⏎ uses: o/b@{a} # v7 | uses: o/a@{b} # v1.0.1 ⏎ uses: o/b@{b} # v7 | uses: o/a@{c} # v1.0.2 ⏎ uses: o/b@{c} # v7 |
+      | a version's commit differs               | .github/workflows/w.yml | uses: o/a@{a} # v1.0.0 ⏎ uses: o/b@{a} # v3.0.0 | uses: o/a@{b} # v1.0.1 ⏎ uses: o/b@{b} # v3.0.1 | uses: o/a@{c} # v1.0.2 ⏎ uses: o/b@{c} # v3.0.1 |
       | what it settles can't be read any more   | pyproject.toml         | a = "1.0.0"                 | a = "1.0.0" ⏎ b             | a = "1.1.0"                 |
       | a lock has a line it does not know       | requirements.lock      | one==1.0.0 ⏎ -i x           | one==1.1.0 ⏎ -i x           | one==1.2.0 ⏎ -i x           |
       | a lock names a package twice             | requirements.lock      | one==1.0.0 ⏎ one==1.1.0     | one==1.0.0 ⏎ one==1.2.0     | one==1.0.0 ⏎ one==1.3.0     |
@@ -117,6 +125,21 @@ Feature: Each open pull request is brought in step with the versions main moves 
       | one     | 1.0.0 | 1.1.0  |       |
     When the branch is brought in step
     Then it is "conflict", with "tests/requirements.lock" named
+
+  Scenario Outline: A package that <who> took back in <lock> is left for its author
+    Given main and the branch had "one" in "<lock>" at "2.0.0", "<branch>" and "<main>"
+    When the branch is brought in step
+    Then it is "conflict", with "<lock>" named
+    And the branch is as it was
+
+    Examples:
+      | lock                    | who        | branch | main  |
+      | tests/requirements.lock | the branch | 1.9.0  | 2.1.0 |
+      | tests/requirements.lock | main       | 2.1.0  | 1.9.0 |
+      | Cargo.lock              | the branch | 1.9.0  | 2.1.0 |
+      | Cargo.lock              | main       | 2.1.0  | 1.9.0 |
+      | package-lock.json       | the branch | 1.9.0  | 2.1.0 |
+      | package-lock.json       | main       | 2.1.0  | 1.9.0 |
 
   Scenario: A Cargo.lock keeps what the branch's own crate needs beside main's versions
     Given main and the branch had a Cargo.lock whose crate "own" needs:
@@ -198,6 +221,16 @@ Feature: Each open pull request is brought in step with the versions main moves 
     And what is told is "stepped 2"
     And the log warns that #1 was not pushed
 
+  Scenario: One whose push GitHub refuses is told, and the others go on
+    Given the nightly moved "one" to "1.1.0" on main
+    And the open pull requests:
+      | number | branch  | how                     |
+      | 1      | refused | may not be pushed to    |
+      | 2      | clean   |                         |
+    When the open pull requests are brought in step, and one fails
+    Then "clean" are pushed, each with main merged in and "one" at "1.1.0"
+    And what is told is "failed 1, stepped 2"
+
   Scenario: One that fails is told, and the others go on
     Given the nightly moved "one" to "1.1.0" on main
     And the open pull requests:
@@ -217,6 +250,7 @@ Feature: Each open pull request is brought in step with the versions main moves 
   Scenario: The nightly does it after its own merges, and before it watches a deploy
     When I parse the workflow "nightly.yml"
     Then in-step.sh runs after update.sh and before deploys.sh, whatever they did
+    And not in a security pass alone, which would push each branch twice a night
     And its token is its own, for that repository alone
 
   Scenario: The night's message lists them, and doesn't count them
