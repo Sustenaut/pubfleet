@@ -745,6 +745,22 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the deploys are watched
     Then it fails and the message says "failed: deploy u-deploy. Nothing was rolled back"
 
+  Scenario: An image built ahead that fails is only noted when the deploy passed
+    Given the repository is a service
+    And the nightly merged
+    And the image built ahead failed
+    When the deploys are watched
+    Then it passes and the summary says "the image built ahead failed, and the deploy built its own: u-image"
+    And nothing is told of the repository
+
+  Scenario: An image built ahead that fails is told with a deploy that fails
+    Given the repository is a service
+    And the nightly merged
+    And the image built ahead failed
+    And the deploy fails
+    When the deploys are watched
+    Then it fails and the message says "failed: deploy u-deploy, image u-image. Nothing was rolled back"
+
   Scenario: Runs that never end are told
     Given the repository is a service
     And the nightly merged
