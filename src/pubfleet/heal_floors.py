@@ -54,7 +54,7 @@ from pubrules.api import (
 )
 
 from .git import git
-from .healing import STOPS, Found, Outcome, Repair, Use, changed, heal, put_back, read, reason
+from .healing import IN, STOPS, Column, Found, Outcome, Repair, Use, changed, heal, put_back, read, reason
 
 USE = "floors"
 FILE = "floors.json"
@@ -78,6 +78,10 @@ CAUSES = {f"{USE}/{cause}": says for cause, says in {
 }.items()}
 # A fix that is not old enough yet, or needs something that is not: the next night tries again.
 PASSING = frozenset({f"{USE}/too-new"})
+# What an issue for one of the causes says of each copy.
+COLUMNS = (Column("about", "Package", re.compile(r"(@[\w.-]{1,100}/)?[\w.-]{1,100}", re.A)),
+           Column("floor", "Floor", re.compile(r"\d[\w.+-]{0,60}", re.A), "none"), IN,
+           Column("since", "Since", re.compile(r"\d{4}-\d\d-\d\d"), "not known"))
 # Files that name versions without choosing one, by name, by ending and by folder.
 RECORDS = {"package-lock.json", "floors.json", "cublets.json"}
 RECORD_ENDS = {".md", ".lock", ".publet"}
@@ -287,7 +291,8 @@ def use(root: Path = Path(), raised: RaisedFloors | None = None) -> Use:
     return Use(USE, CAUSES, {"raise-override": Repair(lambda f: raise_override(root, f)),
                              "raise-in-manifest": Repair(lambda f: raise_in_manifest(root, f)),
                              "raise-parent": Repair(lambda f: raise_parent(root, f), (PARENTS,))}, look,
-               lambda f: [manifest_of(f.data[0].copy.lock), f.data[0].copy.lock], PASSING)
+               lambda f: [manifest_of(f.data[0].copy.lock), f.data[0].copy.lock], PASSING,
+               "It holds these below their floor:", COLUMNS)
 
 
 USES = {USE: use()}
@@ -322,8 +327,10 @@ def again(root: Path, floors: Path) -> RaisedFloors | None:
         return None
 
 
-def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Path | None) -> int:
-    rules, problems = read(rules_file, USES)
+def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Path | None,
+        uses: Mapping[str, Use] = USES) -> int:
+    """`uses` are those the rules file may have rules for, this one among them."""
+    rules, problems = read(rules_file, uses)
     for p in problems:
         print(f"::warning::healing: {p}", file=sys.stderr)
     raised = raise_floors(root, floors)

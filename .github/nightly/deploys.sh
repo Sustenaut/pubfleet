@@ -40,6 +40,7 @@ for _ in $(seq 90); do
 done
 if (( quiet < 3 )); then
   echo "$REPO: the runs on main's ${merged:0:7} had not ended after 90 minutes." >> "$summary"
+  name_causes "$merged" main
   tell failed "merged, but the runs on main's ${merged:0:7} had not ended after 90 minutes: https://github.com/$REPO/actions"
   exit 1
 fi
@@ -53,6 +54,7 @@ failed=$(jq -r '[.[] | select(.conclusion | IN("success", "skipped", "neutral") 
   | "\(.workflowName) \(.url)"] | join(", ")' <<<"$runs")
 if [[ -n "$failed" ]]; then
   echo "$REPO: after the merge, main's ${merged:0:7} failed: $failed" >> "$summary"
+  name_causes "$merged" main
   tell failed "merged, but main's ${merged:0:7} failed: $failed. Nothing was rolled back"
   exit 1
 fi

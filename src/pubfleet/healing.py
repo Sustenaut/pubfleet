@@ -3,7 +3,7 @@
     pubfleet healing --check FILE
     pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--out FILE]
 
-One loop for every use (heal_floors.py is the first). A use looks and names what is wrong,
+One loop for every use: heal_floors.py, and nightly_causes.py, which repairs nothing. A use looks and names what is wrong,
 each by a cause of its own. The loop finds the cause's rule, runs the repair the rule
 names, looks again, and undoes the repair when what it was for is still there, something
 new is wrong, or a file outside the use's own changed. One repair at a time.
@@ -72,16 +72,35 @@ class Repair:
 
 
 @dataclass(frozen=True)
+class Column:
+    """One fact of what a cause holds, in an issue's table: where it is told, its heading, its
+    shape, and the words for it when it isn't known (none: it must be)."""
+    key: str
+    title: str
+    shape: re.Pattern[str]
+    empty: str = ""
+
+
+# The repository, which every use's table says.
+IN = Column("repo", "Repository", re.compile(r"[\w.-]{1,100}/[\w.-]{1,100}", re.A))
+
+
+@dataclass(frozen=True)
 class Use:
     """What a use brings: its causes, each with what it says to a person, its repairs, how
     it looks, the files a repair of what was found may change, from the root, and the causes
-    that go by themselves, which nobody needs to make a rule for."""
+    that go by themselves, which nobody needs to make a rule for. Then what its issues say
+    (healing_issues.py): the sentence above the table, the table's columns, and the causes
+    that want a name of their own here, not a rule, which would silence every later one."""
     name: str
     causes: Mapping[str, str]
     repairs: Mapping[str, Repair]
     look: Callable[[], list[Found]] = list
     files: Callable[[Found], list[str]] = lambda _: []
     passing: frozenset[str] = frozenset()
+    holds: str = "It holds these:"
+    columns: tuple[Column, ...] = ()
+    unnamed: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -110,6 +129,8 @@ def rule_problems(cause: str, rule: Any, uses: Mapping[str, Use]) -> list[str]:
     use = uses.get(cause.partition("/")[0])
     if use is None or cause not in use.causes:
         return [f"{cause}: no such cause"]
+    if cause in use.unnamed:
+        return [f"{cause}: it wants a name of its own in pubfleet, and a rule would silence every later one"]
     if not isinstance(rule, dict):
         return [f"{cause}: not an object"]
     out = [f"{cause}: {key} is not a setting" for key in sorted(set(rule) - KEYS)]
@@ -119,7 +140,7 @@ def rule_problems(cause: str, rule: Any, uses: Mapping[str, Use]) -> list[str]:
     if mode == "report" and not {"repair", "within"} & set(rule):
         pass  # a person handles it
     elif repair is None:
-        out.append(f"{cause}: {rule.get('repair')} is not a repair; {use.name} has {', '.join(sorted(use.repairs))}")
+        out.append(f"{cause}: {rule.get('repair')} is not a repair; {use.name} has {', '.join(sorted(use.repairs)) or 'none'}")
     else:
         if rule.get("within") not in repair.within:
             out.append(f"{cause}: within is one of {', '.join(repair.within)} for {rule['repair']}")

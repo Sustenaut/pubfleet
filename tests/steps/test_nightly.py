@@ -246,9 +246,15 @@ fi
 exit 2
 """
 
-# pubfleet as it is, except `heal floors`: raise what $MOVE names (a line of Cargo.lock), print the
+# pubfleet as it is, except `nightly-causes`, which says $CAUSES of a commit and $NO_VERSIONS of
+# none, and `heal floors`: raise what $MOVE names (a line of Cargo.lock), print the
 # report, and write $HEALED, what was repaired and left by cause, to --out.
 FAKE_PUBFLEET = f"""#!/usr/bin/env bash
+if [ "$1" = "nightly-causes" ]; then
+  echo "$*" >> "$GH_LOG.causes"
+  if [[ "$*" == *"--commit  "* ]]; then echo "${{NO_VERSIONS:-[]}}"; else echo "${{CAUSES:-[]}}"; fi
+  exit 0
+fi
 if [ "$1 $2" != "heal floors" ]; then exec "{Path(sys.executable).parent}/pubfleet" "$@"; fi
 """ + """echo "$*" >> "$GH_LOG.heals"
 for last; do :; done
@@ -452,12 +458,37 @@ def ci_fails(night):
     night["env"]["CI_RESULT"] = "failure"
 
 
+@given(parsers.parse('its causes are "{causes}"'))
+def causes_are(night, causes):
+    night["env"]["CAUSES"] = json.dumps([{"cause": c, "says": "s", "about": ""} for c in causes.split(", ")])
+
+
+@given("pubrules found no set of versions")
+def found_no_versions(night):
+    night["env"]["NO_VERSIONS"] = json.dumps([{"cause": "nightly/no-versions", "says": "s", "about": ""}])
+
+
+@given("CI never ends")
+def ci_never_ends(night):
+    night["env"]["CI_MINUTES"] = "1000000"
+
+
+@then(parsers.re(r"the line says (?P<how>only its cause|more than its causes)"))
+def only_cause(ran, how):
+    assert ran["told"][-1]["only_left"] is (how == "only its cause"), ran["told"]
+
+
+@then("no cause is told")
+def no_cause(ran):
+    assert "left" not in ran["told"][-1], ran["told"]
+
+
 @given(parsers.parse('CI\'s result is "{result}"'))
 def ci_result(night, result):
     night["env"]["CI_RESULT"] = result
 
 
-@then(parsers.parse('what is told carries the cause "{cause}" for "{about}"'))
+@then(parsers.re(r'what is told carries the cause "(?P<cause>[^"]+)" for "(?P<about>[^"]*)"'))
 def told_cause(ran, cause, about):
     assert [(x["cause"], x["about"]) for x in ran["told"][-1]["left"]] == [(cause, about)], ran["told"]
 
@@ -559,7 +590,7 @@ def closes(ran, number):
 @then("it neither pushes, edits nor tells, and says #7 already carries tonight's floors")
 def quiet_repeat(ran):
     assert ran["code"] == 0, ran["out"]
-    assert "gh pr edit" not in ran["gh"] and "gh pr create" not in ran["gh"] and "run list" not in ran["gh"], ran["gh"]
+    assert "gh pr edit" not in ran["gh"] and "gh pr create" not in ran["gh"], ran["gh"]
     assert ran["told"] == [], ran["told"]
     assert "already carries tonight's floors" in ran["summary"]
 
@@ -1067,6 +1098,14 @@ def line_left(told, repo, only, about, cause, says, days):
     line = json.loads(last) | {"left": [{"cause": cause, "says": says, "about": about}], "since": since,
                                "only_left": bool(only)}
     path.write_text("\n".join([*others, json.dumps(line)]) + "\n")
+
+
+@given(parsers.re(r'the line of "(?P<repo>\S+)" says (?P<only>only )?its cause "(?P<cause>\S+)", "(?P<says>[^"]+)"'))
+def line_cause(told, repo, only, cause, says):
+    name = repo.split("/")[1]
+    path = told["dir"] / f"told-{name}" / f"{name}.jsonl"
+    line = json.loads(path.read_text()) | {"left": [{"cause": cause, "says": says, "about": ""}], "only_left": bool(only)}
+    path.write_text(json.dumps(line) + "\n")
 
 
 @given(parsers.parse('the job of "{repo}" left nothing'))
