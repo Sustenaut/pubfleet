@@ -91,7 +91,7 @@ class Repo:
     # (a package name, or "repo:OWNER/NAME" for one named by URL; where)
     needs: list[tuple[str, str]] = field(default_factory=list)
     locked: list[tuple[str, str]] = field(default_factory=list)
-    # What the managed file's checker and deploy providers' lines name: tooling, not edges, but what
+    # What the managed file's toolchain, checker and deploy providers' lines name: tooling, not edges, but what
     # it and they need may be in the lock.
     tooling: set[str] = field(default_factory=set)
     problems: list[str] = field(default_factory=list)
@@ -131,10 +131,8 @@ def read_requirements(r: Repo, path: str, text: str) -> None:
         target = requirement(line)
         if target is None or m is None:
             continue
-        if providers or (path == MANAGED and normal(m["name"]) == CHECKER):
+        if providers or (path == MANAGED and normal(m["name"]) in (CHECKER, TOOLCHAIN)):
             r.tooling.add(target)
-            continue
-        if path == MANAGED and normal(m["name"]) == TOOLCHAIN:
             continue
         r.needs.append((target, f"{path}:{number}"))
 

@@ -204,6 +204,38 @@ Feature: pubfleet cycles fails on a dependency cycle among the listed repositori
     Then it fails
     And it prints "cycle: "
 
+  Scenario: What the toolchain needs, locked for the managed file, is not undeclared
+    Given the repository "example-org/pubrules" has "pyproject.toml":
+      """
+      [project]
+      name = "pubrules"
+      dependencies = ["clientlib>=0.29.0"]
+      """
+    And the repository "example-org/clientlib" has "pyproject.toml":
+      """
+      [project]
+      name = "clientlib"
+      """
+    And the repository "example-org/base" has "pyproject.toml":
+      """
+      [project]
+      name = "base"
+      """
+    And the repository "example-org/base" has "tests/requirements-pubrules.txt":
+      """
+      pubrules==0.86.0
+      """
+    And the repository "example-org/base" has "tests/requirements.lock":
+      """
+      pubrules==0.86.0 \
+          --hash=sha256:00
+      clientlib==1.0.0 \
+          --hash=sha256:00
+      """
+    When I check the listed repositories for cycles
+    Then it succeeds
+    And it does not print "undeclared"
+
   Scenario: The toolchain line of the managed requirements file is not an edge
     Given the repository "example-org/pubrules" has "pyproject.toml":
       """
