@@ -13,6 +13,9 @@ Feature: The reusable workflows parse as GitHub reads them
       | workflow    |
       | board.yml   |
       | nightly.yml |
+      | nightly-repository.yml |
+      | nightly-make.yml |
+      | nightly-land.yml |
       | wave-update.yml |
 
   Scenario: board.yml grades with the caller's token, keeps board.json and deploys nothing
@@ -29,6 +32,9 @@ Feature: The reusable workflows parse as GitHub reads them
       | workflow    |
       | board.yml   |
       | nightly.yml |
+      | nightly-repository.yml |
+      | nightly-make.yml |
+      | nightly-land.yml |
       | wave-update.yml |
       | wheel.yml   |
       | third-party.yml |

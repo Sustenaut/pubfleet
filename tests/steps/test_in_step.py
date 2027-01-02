@@ -419,20 +419,19 @@ def warns(ran, number):
 def in_order(workflow):
     at = {name: n for n, s in enumerate(_steps(workflow)) for name in ("update.sh", "in-step.sh", "deploys.sh") if name in s.get("run", "")}
     assert at["update.sh"] < at["in-step.sh"] < at["deploys.sh"]
-    assert _steps(workflow)[at["in-step.sh"]]["if"].startswith("!cancelled() && steps.token.outputs.present == 'true'")
+    assert _steps(workflow)[at["in-step.sh"]]["if"] == "!cancelled() && steps.app-open.outputs.token != ''"
 
 
 @then("not in a security pass alone, which would push each branch twice a night")
 def not_in_security(workflow):
-    for step in _steps(workflow):
-        if step.get("id") == "app-open" or "in-step.sh" in step.get("run", ""):
-            assert step["if"].endswith(" && env.PASSES != 'security'")
+    step = next(s for s in _steps(workflow) if s.get("id") == "app-open")
+    assert step["if"] == "!cancelled() && inputs.last && inputs.pass == 'updates'"
 
 
 @then("its token is its own, for that repository alone")
 def own_token(workflow):
     step = next(s for s in _steps(workflow) if "in-step.sh" in s.get("run", ""))
-    assert re.fullmatch(r"\$\{\{ steps\.app-open\.outputs\.token \|\| steps\.token\.outputs\.token \}\}", step["env"]["GH_TOKEN"])
+    assert step["env"]["GH_TOKEN"] == "${{ steps.app-open.outputs.token }}"
     asked = next(s for s in _steps(workflow) if s.get("id") == "app-open")["with"]
     assert asked["repositories"] == "${{ steps.where.outputs.name }}"
     assert {k for k, v in asked.items() if k.startswith("permission-") and v == "write"} == {

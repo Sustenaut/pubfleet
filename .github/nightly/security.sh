@@ -1,65 +1,42 @@
 #!/usr/bin/env bash
-# The nightly's first pass in one governed repository: the advisory floors.
-# Run in its clone by the nightly workflow, before update.sh. See
+# The nightly's first pass in one governed repository, the half that holds the App's key: the pull
+# request of the advisory floors. Run in its clone by the nightly workflow, before the bumps, on what
+# security-make.sh made in the job before. It runs none of the repository's code. See
 # .github/workflows/nightly.yml.
 #
-# It runs `pubfleet heal floors FLOORS` on a branch made fresh from main every
-# night, pubrules-security, and keeps one pull request there: the locked
-# copies the floors raised, and those it could not (a requirement that excludes
-# the floor, a crate cargo vet does not cover yet, a repository whose pinned
-# pubrules predates floors). A green one is merged where the nightly merges (hand_on in
-# lib.sh), and the bumps follow the same night; while it is open, update.sh leaves
-# them for another night. From its third night open, the night's message says
-# that the bumps are waiting on it. Each package pubrel releases gets a `security` change
-# row in the same commit (`pubrules record --category security`).
+# It keeps one pull request, on pubrules-security, made from main every night. A green one is merged
+# where the nightly merges (hand_on in
+# lib.sh), and the bumps follow the same night; while it is open, they wait
+# for another night. From its third night open, the night's message says
+# that the bumps are waiting on it.
 #
 # A repair whose rule is on trial (mode propose, HEALING) makes the pull request a person's:
 # green or not, the nightly doesn't merge it, and the message says that it waits and since when.
 #
-# A repository where only floors.json itself would change gets no pull request here: the
-# bumps' own (update.sh) brings the file along.
-#
-# Env: REPO (owner/name), FLOORS (the fleet's floors file; none: no pass), HEALING (its healing rules; none: no repair),
+# Env: REPO (owner/name), HANDOVER (lib.sh, take),
 # GH_TOKEN (may push and open pull requests there), and optionally TOLD (lib.sh, tell)
 # and MERGED_FILE (lib.sh, hand_on), CLIENT_ID and APP_KEY (lib.sh, fresh_token). NOW (seconds since the epoch) stands in for the clock in tests.
 set -euo pipefail
 
 branch=pubrules-security
+body=$(mktemp)
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 # The night from which an open pull request's line says the bumps wait on it.
 ESCALATE=3
 
 . "$(dirname "$0")/lib.sh"
 
-if [[ -z "${FLOORS:-}" ]] || [[ ! -f "$FLOORS" ]]; then
-  echo "$REPO: no floors file was handed in, so no security pass." >> "$summary"
-  exit 0
-fi
-
 set -E
 trap 'echo "$REPO: the security pass stopped before its pull request; the job log says why." >> "$summary"' ERR
 
-git checkout -q -B "$branch" origin/main
-report=$(raise_here)
-raised_here
-moved=$(grep -v '^left: ' <<<"$report" || true)
-left=$(grep '^left: ' <<<"$report" | sed 's/^left: //' || true)
+take
 open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number,createdAt \
   --jq '.[0] // empty | "\(.number) \(.createdAt)"')
 pr=${open%% *}
 since=""
 [[ -z "$open" ]] || since=${open#* }
 
-changed=$(git status --porcelain)
-# floors.json alone fixes nothing here. A pull request for it would hold the bumps back while
-# it is open, every night a floor is new where a person merges, and would redeploy a service at
-# whatever hour a security pass runs by itself: the bumps' pull request carries the file in.
-if [[ "${changed:3}" == floors.json ]]; then
-  git checkout -q -f "$branch" && git clean -qfd
-  changed=""
-fi
-
-if [[ -z "$changed" ]]; then
+if [[ -z "$made" ]]; then
   if [[ -n "$left" ]]; then
     printf '%s: no locked copy moved; left:\n%s\n' "$REPO" "$left" >> "$summary"
     only_left=true tell person "advisory floors left without a pull request: ${left//$'\n'/; }"
@@ -72,51 +49,6 @@ if [[ -z "$changed" ]]; then
   fi
   exit 0
 fi
-
-git add -A
-commit=(git -c user.name="pubrules nightly" -c user.email=noreply@github.com commit -q)
-"${commit[@]}" -m "Advisory floors" -m "$report"
-# The marker is the floors' own tree, taken before the change rows: a row's file is
-# named by the time it was written, so it differs every night for the same floors.
-tree=$(git rev-parse 'HEAD^{tree}')
-# A security row for each package pubrel says the commit needs one for, in the same
-# commit. This pubrules is the fleet's latest, whatever the repository pins.
-# A row that could not be recorded withholds no floor: the pull request still goes up,
-# its CI's pubrel check is red for the row, and the body says why.
-if ! recorded=$(PUBRULES_ANY_VERSION=1 pubrules record --category security \
-    "Raise locked dependencies to the fleet's advisory floors" 2>&1); then
-  why=$(tail -n 1 <<<"$recorded")
-  echo "::warning::$REPO: change row not recorded: $why"
-  git checkout -q -- . && git clean -qfd
-  left+="${left:+$'\n'}change row not recorded: $why"
-elif [[ -n "$(git status --porcelain)" ]]; then
-  git add -A
-  "${commit[@]}" --amend --no-edit
-fi
-
-body=$(mktemp)
-{
-  echo "The fleet's advisory floors, applied by \`pubfleet heal floors\` on a branch made from main tonight."
-  echo
-  echo "## Raised"
-  echo
-  sed 's/^/- /' <<<"$moved"
-  if [[ -n "$left" ]]; then
-    echo
-    echo "## Left, for a person"
-    echo
-    sed 's/^/- /' <<<"$left"
-  fi
-  if [[ -n "$on_trial" ]]; then
-    echo
-    echo "## On trial"
-    echo
-    echo "A person merges this one: the rule for a repair in it is at \`propose\` ($on_trial)."
-  fi
-  echo
-  echo "Recreated from main every night. While it is open, the nightly's bumps wait for it."
-} > "$body"
-printf '\n<!-- pubrules-security tree=%s -->\n' "$tree" >> "$body"
 
 nights=0
 if [[ -n "$open" ]]; then
@@ -161,8 +93,8 @@ if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO"
   exit 0
 fi
 
-head=$(git rev-parse HEAD)
-git push -q --force origin "$branch"
+head=$full
+git push -q --force origin "$head:refs/heads/$branch"
 if [[ -n "$pr" ]]; then
   gh pr edit "$pr" --repo "$REPO" --body-file "$body"
 else

@@ -3,7 +3,7 @@
 # repositories then move to (`pubrules nightly` moves a repository to the
 # pubrules it runs as). Run from the checkout of pubfleet at TAG.
 #
-#   install.sh vX.Y.Z
+#   install.sh vX.Y.Z [locked]
 #
 # It installs TAG's tests/requirements.lock, by hash, then pubrules' latest
 # release, checked against the sha256 GitHub gives for its wheel, and keeps it
@@ -12,6 +12,9 @@
 # lock pins, with a warning. So a pubrules release reaches governed
 # repositories the next night, with no pubfleet release in between, unless it
 # changed what pubfleet imports.
+#
+# locked installs pubfleet and its lock and no newer pubrules, for the jobs that hold the App's key:
+# they run `pubfleet merges` and its like, and never pubrules on a repository.
 #
 # PUBRULES_TAG, a pubrules release tag such as v0.33.1, installs that pubrules
 # instead, unchecked, for a fix that cannot wait. PUBFLEET is the repository
@@ -26,7 +29,9 @@ pip=(python -m pip install --quiet)
 "${pip[@]}" --only-binary ':all:' --require-hashes -r "$here/tests/requirements.lock"
 "${pip[@]}" --no-deps \
   "https://github.com/${PUBFLEET:-Sustenaut/pubfleet}/releases/download/$tag/pubfleet-${tag#v}-py3-none-any.whl"
-if [ -n "${PUBRULES_TAG:-}" ]; then
+if [ "${2:-}" = locked ]; then
+  :
+elif [ -n "${PUBRULES_TAG:-}" ]; then
   case $PUBRULES_TAG in
     v[0-9]*.[0-9]*.[0-9]*) ;;
     *) echo "install.sh: the pubrules input must be a release tag such as v0.33.1, not $PUBRULES_TAG" >&2; exit 2 ;;

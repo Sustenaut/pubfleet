@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "The nightly no longer runs updated packages in a job that holds its GitHub App's key. Each pass is two jobs: one makes the commits with a token that only reads the repository, and the next, which holds the key, takes them as data, pushes and merges. Each repository has its own jobs, so one that waits for its CI holds no other. Without the App the nightly only reports: PUBRULES_BUMP_TOKEN is no longer read"
+}

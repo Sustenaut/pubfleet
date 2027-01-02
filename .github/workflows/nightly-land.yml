@@ -1,0 +1,244 @@
+# One pass of the nightly in one governed repository, the half that holds the App's key: it pushes
+# what nightly-make.yml made, opens the pull request or updates it, waits for its CI and merges it.
+# The night's last pass then gathers the reports, brings the open pull requests in step and watches
+# the deploy. Called by nightly-repository.yml.
+#
+# No code of the repository, or of a package it moved, runs here, and no cache is restored, which
+# such code could have written. What was handed over is read as data (take in
+# .github/nightly/lib.sh): the branch, the label and whether it merges are decided here, from GitHub
+# and main's files. The open pull requests are brought in step here too, since `pubfleet in-step`
+# only merges with git and settles the files in Python of its own.
+name: nightly-land
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        type: string
+        required: true
+        description: "The governed repository, owner/name"
+      pass:
+        type: string
+        required: true
+        description: "security or updates"
+      tag:
+        type: string
+        required: true
+        description: The release of pubfleet that runs this
+      pubfleet:
+        type: string
+        required: true
+        description: The repository of that pubfleet
+      last:
+        type: boolean
+        required: true
+        description: Whether no pass follows this one
+      waited:
+        type: boolean
+        default: false
+        description: "Whether nothing was made, since the security pass's pull request was open"
+      queue:
+        type: boolean
+        default: false
+        description: The state's queue for this repository
+      automerge:
+        type: string
+        default: '{}'
+        description: The state's automerge block, as JSON
+    secrets:
+      client-id:
+        required: true
+        description: The client id of the GitHub App that pushes and merges
+      app-key:
+        required: true
+        description: Its private key
+      seal:
+        required: false
+        description: The pass's random key, which opens what was handed over
+    outputs:
+      go:
+        description: For the next pass, as .github/nightly/mint.sh says
+        value: ${{ jobs.land.outputs.go }}
+      token:
+        description: The same, encrypted with the seal
+        value: ${{ jobs.land.outputs.token }}
+      seal:
+        description: The same, to be passed on only as a called workflow's secret
+        value: ${{ jobs.land.outputs.seal }}
+
+permissions:
+  contents: read
+
+env:
+  PUBFLEET: '${{ inputs.pubfleet }}'
+  REPO: '${{ inputs.repo }}'
+
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    # Waits for the pull request's CI, fuzzing included.
+    timeout-minutes: 355
+    outputs:
+      go: ${{ steps.mint.outputs.go }}
+      token: ${{ steps.mint.outputs.token }}
+      seal: ${{ steps.mint.outputs.seal }}
+    env:
+      # What the run's message says of this repository, and what it merged (lib.sh).
+      TOLD: '${{ github.workspace }}/told.jsonl'
+      REPORTS: '${{ github.workspace }}/third-party.json'
+      MERGED_FILE: '${{ github.workspace }}/merged'
+      QUEUE_MARKED: '${{ inputs.queue }}'
+      AUTOMERGE: '${{ inputs.automerge }}'
+      CLIENT_ID: '${{ secrets.client-id }}'
+    steps:
+      # The app's token covers this repository alone: its owner and name.
+      - id: where
+        run: |
+          echo "owner=${REPO%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
+          : > "$TOLD"
+          # What pubrules found, as it was handed over, for lib.sh's name_causes. Here, since pubfleet
+          # takes no path outside the folder it runs in (repo/) but a temporary one, and a job's env
+          # can't say where that is.
+          echo "NIGHTLY_RESULT=$RUNNER_TEMP/result.json" >> "$GITHUB_ENV"
+      # What the pass before told and merged, so that the night ends with one file for this repository.
+      - if: inputs.pass == 'updates'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'earlier-${{ steps.where.outputs.name }}', path: earlier }
+      - if: inputs.pass == 'updates'
+        run: |
+          [ ! -f earlier/told.jsonl ] || jq -c . earlier/told.jsonl > "$TOLD" || : > "$TOLD"
+          if [ -f earlier/merged ] && grep -qxE '[0-9a-f]{40}' earlier/merged; then cp earlier/merged "$MERGED_FILE"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: '${{ env.PUBFLEET }}', ref: '${{ inputs.tag }}', path: pubfleet, persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: pubfleet/.github/nightly/install.sh "$TAG" locked
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ inputs.tag }}' }
+      # None when the job before stopped, or had nothing to do: the pass says which.
+      - continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'handover-${{ inputs.pass }}-${{ steps.where.outputs.name }}', path: handover }
+      - if: hashFiles('handover/handover.sealed') != ''
+        run: openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -in handover/handover.sealed -out "$RUNNER_TEMP/handover.json"
+        env: { SEAL: '${{ secrets.seal }}' }
+      # Minted after the tools, so the hour it lasts is the pass's.
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ env.CLIENT_ID }}'
+          private-key: '${{ secrets.app-key }}'
+          owner: '${{ steps.where.outputs.owner }}'
+          repositories: '${{ steps.where.outputs.name }}'
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+          permission-actions: read
+      - run: git clone --quiet "https://x-access-token:$GH_TOKEN@github.com/$REPO" repo
+        env: { GH_TOKEN: '${{ steps.app.outputs.token }}' }
+      - working-directory: repo
+        run: |
+          case "$PASS" in
+            security) ../pubfleet/.github/nightly/security.sh ;;
+            updates) ../pubfleet/.github/nightly/update.sh ;;
+            *) echo "::error::There is no pass '$PASS'."; exit 1 ;;
+          esac
+        env:
+          PASS: '${{ inputs.pass }}'
+          WAITED: '${{ inputs.waited }}'
+          GH_TOKEN: '${{ steps.app.outputs.token }}'
+          APP_KEY: '${{ secrets.app-key }}'
+          HANDOVER: '${{ runner.temp }}/handover.json'
+      # What the reports on outside packages say of the night's pull requests, for the message.
+      # Before the open ones are brought in step, whose checks then start again. It reads what came from others' packages, so its token can only read.
+      - if: "!cancelled() && inputs.last"
+        id: app-reports
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ env.CLIENT_ID }}'
+          private-key: '${{ secrets.app-key }}'
+          owner: '${{ steps.where.outputs.owner }}'
+          repositories: '${{ steps.where.outputs.name }}'
+          permission-actions: read
+          permission-pull-requests: read
+      - if: "!cancelled() && steps.app-reports.outputs.token != ''"
+        run: pubfleet/.github/nightly/reports.sh
+        timeout-minutes: 10
+        continue-on-error: true
+        env: { GH_TOKEN: '${{ steps.app-reports.outputs.token }}' }
+      # The open pull requests, whatever the passes did: main may have moved since last night too. Not in a
+      # security pass alone, which runs at any hour: the next updates pass brings them what it moved.
+      - if: "!cancelled() && inputs.last && inputs.pass == 'updates'"
+        id: app-open
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ env.CLIENT_ID }}'
+          private-key: '${{ secrets.app-key }}'
+          owner: '${{ steps.where.outputs.owner }}'
+          repositories: '${{ steps.where.outputs.name }}'
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+          permission-actions: read
+      - if: "!cancelled() && steps.app-open.outputs.token != ''"
+        working-directory: repo
+        run: |
+          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$REPO"
+          ../pubfleet/.github/nightly/in-step.sh
+        env:
+          GH_TOKEN: '${{ steps.app-open.outputs.token }}'
+          APP_KEY: '${{ secrets.app-key }}'
+      - if: "!cancelled() && inputs.last"
+        id: app-deploys
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: '${{ env.CLIENT_ID }}'
+          private-key: '${{ secrets.app-key }}'
+          owner: '${{ steps.where.outputs.owner }}'
+          repositories: '${{ steps.where.outputs.name }}'
+          permission-contents: read
+          permission-actions: read
+      # What the night's look at its images left for a person, where it has one. Before the wait for a
+      # deploy, which may outlive this token. Not in a security pass alone, which runs at any hour.
+      - if: "!cancelled() && inputs.last && inputs.pass == 'updates' && steps.app-deploys.outputs.token != ''"
+        working-directory: repo
+        run: ../pubfleet/.github/nightly/patches.sh
+        timeout-minutes: 10
+        continue-on-error: true
+        env: { GH_TOKEN: '${{ steps.app-deploys.outputs.token }}' }
+      - if: "!cancelled() && inputs.last && steps.app-deploys.outputs.token != ''"
+        working-directory: repo
+        run: ../pubfleet/.github/nightly/deploys.sh
+        env:
+          GH_TOKEN: '${{ steps.app-deploys.outputs.token }}'
+          APP_KEY: '${{ secrets.app-key }}'
+      # A job that failed before it said why still gets its line, whatever its images left, and its
+      # file goes to the message job, or to the next pass.
+      - if: always()
+        run: |
+          if [ "$STATUS" != success ] && ! jq -se 'any(.[]; .state == "failed" and .of != "images")' "$TOLD" > /dev/null; then
+            left=$(pubfleet nightly-causes --repo "$REPO" --stopped --result "$NIGHTLY_RESULT") || left="[]"
+            jq -cn --arg repo "$REPO" --argjson left "${left:-[]}" \
+              '{$repo, state: "failed", text: "its job stopped; the log says why", pr: "", $left}' >> "$TOLD"
+          fi
+          mkdir -p told && cp "$TOLD" "told/${REPO#*/}.jsonl"
+          [ ! -s "$REPORTS" ] || cp "$REPORTS" "told/${REPO#*/}.third-party.json"
+        env: { STATUS: '${{ job.status }}' }
+      - if: always() && inputs.last
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'told-${{ steps.where.outputs.name }}', path: told/, retention-days: 1 }
+      - if: always() && !inputs.last
+        run: |
+          mkdir -p earlier && cp "$TOLD" earlier/
+          [ ! -s "$MERGED_FILE" ] || cp "$MERGED_FILE" earlier/
+      - if: always() && !inputs.last
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'earlier-${{ steps.where.outputs.name }}', path: earlier/, retention-days: 1 }
+      # Whatever this pass did, the next one goes on. It is the last step, since GitHub masks nothing
+      # of it in this job.
+      - if: "!cancelled() && !inputs.last"
+        id: mint
+        run: pubfleet/.github/nightly/mint.sh updates
+        env: { APP_KEY: '${{ secrets.app-key }}' }

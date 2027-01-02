@@ -1,0 +1,146 @@
+# One pass of the nightly in one governed repository, the half that makes the commits. Called by
+# nightly-repository.yml.
+#
+# It runs the code of packages it has just moved (npm, cargo, pip), so nothing in it holds the App's
+# key, and nothing it makes is believed: it gets a token for an hour that reads this repository and
+# nothing else, and hands over its commits and what to say of them in one file, encrypted, since a
+# public control plane's artifacts are public. The job after it (nightly-land.yml) reads that as data.
+#
+# token and seal come from .github/nightly/mint.sh, run in a job that holds the key. GitHub masks
+# them here, as a called workflow's secrets.
+name: nightly-make
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        type: string
+        required: true
+        description: "The governed repository, owner/name"
+      pass:
+        type: string
+        required: true
+        description: "security or updates"
+      tag:
+        type: string
+        required: true
+        description: The release of pubfleet that runs this
+      pubfleet:
+        type: string
+        required: true
+        description: The repository of that pubfleet
+      pubrules:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+      pubdeploy:
+        type: string
+        required: true
+        description: "The release of pubdeploy that moves the pins of its own"
+      pubrel:
+        type: string
+        required: true
+        description: "The version of pubrel the repositories move to"
+      floors:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+      healing:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+    secrets:
+      token:
+        required: true
+        description: The token that reads the repository, encrypted with the seal
+      seal:
+        required: true
+        description: This pass's random key
+
+permissions:
+  contents: read
+
+env:
+  PUBFLEET: '${{ inputs.pubfleet }}'
+  PUBRULES_TAG: '${{ inputs.pubrules }}'
+  REPO: '${{ inputs.repo }}'
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # First, while the token is new: nothing of the repository has run yet.
+      - id: clone
+        run: |
+          token=$(printf %s "$SEALED" | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -a -A)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+          echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
+          git clone --quiet "https://x-access-token:$token@github.com/$REPO" repo
+        env: { SEALED: '${{ secrets.token }}', SEAL: '${{ secrets.seal }}' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: '${{ env.PUBFLEET }}', ref: '${{ inputs.tag }}', path: pubfleet, persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: |
+          pubfleet/.github/nightly/install.sh "$TAG"
+          # pubdeploy, whose sustenaut.bump hook `pubrules pins` calls: it moves
+          # deploy.providers and the uses of pubdeploy's workflows, as bump does.
+          python -m pip install --quiet \
+            "https://github.com/Sustenaut/pubdeploy/releases/download/$PUBDEPLOY/pubdeploy-${PUBDEPLOY#v}-py3-none-any.whl"
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ inputs.tag }}', PUBDEPLOY: '${{ inputs.pubdeploy }}' }
+      # Saved before any repository's code runs, so that none of it is in there.
+      - id: tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/bin/cargo-vet
+            ~/.cargo/bin/pubrel
+          key: nightly-tools-0.20.2-0.10.2-${{ inputs.pubrel }}-${{ runner.os }}
+      - run: |
+          command -v cargo-deny >/dev/null || cargo install --locked cargo-deny --version 0.20.2
+          command -v cargo-vet >/dev/null || cargo install --locked cargo-vet --version 0.10.2
+          command -v pubrel >/dev/null || cargo install --locked pubrel --version "$PUBREL"
+        env: { PUBREL: '${{ inputs.pubrel }}' }
+      - if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/bin/cargo-vet
+            ~/.cargo/bin/pubrel
+          key: nightly-tools-0.20.2-0.10.2-${{ inputs.pubrel }}-${{ runner.os }}
+      # The floors file, from the input, checked as pubrules will read it.
+      - if: inputs.floors != ''
+        id: floors
+        run: pubfleet/.github/nightly/floors.sh
+        env: { FLOORS_JSON: '${{ inputs.floors }}' }
+      # The healing rules, from the input. Not checked here: what can't be used is warned of
+      # and only reported, and the floors go in as on any night.
+      - if: inputs.healing != ''
+        id: healing
+        run: |
+          printf '%s' "$HEALING_JSON" > "$RUNNER_TEMP/healing.json"
+          echo "path=$RUNNER_TEMP/healing.json" >> "$GITHUB_OUTPUT"
+        env: { HEALING_JSON: '${{ inputs.healing }}' }
+      - working-directory: repo
+        run: |
+          case "$PASS" in
+            security) ../pubfleet/.github/nightly/security-make.sh ;;
+            updates) ../pubfleet/.github/nightly/update-make.sh ;;
+            *) echo "::error::There is no pass '$PASS'."; exit 1 ;;
+          esac
+        env:
+          PASS: '${{ inputs.pass }}'
+          GH_TOKEN: '${{ steps.clone.outputs.token }}'
+          PUBREL: '${{ inputs.pubrel }}'
+          FLOORS: '${{ steps.floors.outputs.path }}'
+          HEALING: '${{ steps.healing.outputs.path }}'
+          HANDOVER: '${{ runner.temp }}/handover.json'
+          NIGHTLY_RESULT: '${{ runner.temp }}/result.json'
+      - run: openssl enc -aes-256-cbc -pbkdf2 -pass env:SEAL -in "$RUNNER_TEMP/handover.json" -out handover.sealed
+        env: { SEAL: '${{ secrets.seal }}' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'handover-${{ inputs.pass }}-${{ steps.clone.outputs.name }}', path: handover.sealed, retention-days: 1 }

@@ -19,9 +19,11 @@
 # The cycles job reads every repository the input names and fails on a dependency
 # cycle among them, test time included (`pubfleet cycles`); the updates go ahead.
 #
-# The update job then keeps one pull request per repository, on its
-# pubrules-nightly branch, with up to four commits, which `pubrules nightly` makes
-# in its checkout (.github/nightly/update.sh):
+# The update job then runs nightly-repository.yml for each repository, which keeps one pull request
+# there, on its pubrules-nightly branch, with up to four commits. `pubrules nightly` makes them in a
+# job that has no key (nightly-make.yml, .github/nightly/update-make.sh), since it runs the code of
+# packages it has just moved; the next job, which has it, pushes them and waits for CI
+# (nightly-land.yml, .github/nightly/update.sh):
 #
 # 1. every outdated pub* pin: the installed pubrules (in any of its *-ci.yml
 #    workflows), pubrel's release workflow and pubrel-version,
@@ -39,7 +41,7 @@
 # false`; the pins always come. Its CI checks advisories on every run
 # either way.
 #
-# Before those, the security pass (.github/nightly/security.sh), when the
+# Before those, the security pass (.github/nightly/security-make.sh and security.sh), when the
 # floors input hands in the fleet's advisory floors (release-state's floors.json):
 # `pubrules floors apply` on a pubrules-security branch made fresh from main each
 # night, in one pull request titled "Security: advisory floors" that lists the
@@ -85,9 +87,8 @@
 # actions read, to wait for its CI), that expires within the hour: each pass, and the wait
 # for the deploy, has one of its own, and a wait that runs past half an hour mints the next
 # (fresh_token in .github/nightly/lib.sh). The app is installed on every owner whose
-# repositories the input marks. Without NIGHTLY_APP_CLIENT_ID it falls back,
-# with a warning, to PUBRULES_BUMP_TOKEN, a token that may push branches and
-# open pull requests there; with neither, the job only reports.
+# repositories the input marks. Without it the run only reports, with a warning. The job that makes
+# the commits has a token that only reads that repository, and no key (.github/nightly/mint.sh).
 # The secrets notify-token (a Slack bot's, chat:write) and notify-user, whom it
 # DMs, once; run by hand, SUSTENAUT_SLACK_BOT_TOKEN and SLACK_DM_USER_ID.
 name: nightly
@@ -183,6 +184,9 @@ jobs:
       queue: ${{ steps.report.outputs.queue }}
       automerge: ${{ steps.report.outputs.automerge }}
       tag: ${{ steps.wheel.outputs.tag }}
+      app: ${{ steps.app.outputs.app }}
+      pubdeploy: ${{ steps.latest.outputs.pubdeploy }}
+      pubrel: ${{ steps.latest.outputs.pubrel }}
     steps:
       # A passes value it doesn't know, or a security pass with no floors to apply, stops
       # the run here, before any repository is touched.
@@ -194,7 +198,14 @@ jobs:
             *) echo "::error::passes must be all, security or updates, not '$PASSES'."; exit 1 ;;
           esac
           echo "Passes: $PASSES" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$FLOORS" ] && [ "$PASSES" = all ]; then echo "No floors file was handed in, so no security pass." >> "$GITHUB_STEP_SUMMARY"; fi
         env: { FLOORS: '${{ inputs.floors }}' }
+      # Without the App the run only reports.
+      - id: app
+        run: |
+          echo "app=$([ -n "$CLIENT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          [ -n "$CLIENT_ID" ] || echo "::warning::No client-id or NIGHTLY_APP_CLIENT_ID: reporting only, no pull request. Set up the nightly's App (README, The nightly)."
+        env: { CLIENT_ID: '${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}' }
       - id: wheel
         run: echo "tag=$(gh release view --repo "$PUBFLEET" --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -206,6 +217,18 @@ jobs:
       # the one pubfleet was tested on, else its lock's, or the release the pubrules
       # input names.
       - run: pubfleet/.github/nightly/install.sh "${{ steps.wheel.outputs.tag }}"
+        env: { GH_TOKEN: '${{ github.token }}' }
+      # Asked once, so that every repository of the night gets the same.
+      - id: latest
+        run: |
+          # Up to three times, since one failed answer would stop the night for them all.
+          thrice() { "$@" || { sleep 20; "$@"; } || { sleep 60; "$@"; }; }
+          latest() { thrice gh release view --repo "$1" --json tagName --jq .tagName; }
+          pubdeploy=$(latest Sustenaut/pubdeploy)
+          tag=$(latest Sustenaut/pubrel)
+          # The newest pubrel crates.io has: a tag can come before its crate.
+          pubrel=$(pubfleet/.github/nightly/pubrel-version.sh "$tag")
+          { echo "pubdeploy=$pubdeploy"; echo "pubrel=$pubrel"; } >> "$GITHUB_OUTPUT"
         env: { GH_TOKEN: '${{ github.token }}' }
       - id: report
         run: |
@@ -265,235 +288,37 @@ jobs:
           REPOS: '${{ inputs.repos }}'
           GH_TOKEN: '${{ steps.app.outputs.token || github.token }}'
 
+  # One repository's passes, each at its own pace (nightly-repository.yml).
   update:
     needs: report
-    if: needs.report.outputs.repos != '[]'
-    runs-on: ubuntu-latest
-    # Waits for the pull request's CI, fuzzing included.
-    timeout-minutes: 355
+    if: needs.report.outputs.repos != '[]' && needs.report.outputs.app == 'true'
     strategy:
       fail-fast: false
       matrix:
         repo: ${{ fromJSON(needs.report.outputs.repos) }}
-    env:
-      REPO: '${{ matrix.repo }}'
-      # What the run's message says of this repository, and what it merged (lib.sh).
-      TOLD: '${{ github.workspace }}/told.jsonl'
-      REPORTS: '${{ github.workspace }}/third-party.json'
-      MERGED_FILE: '${{ github.workspace }}/merged'
-      QUEUE_MARKED: '${{ contains(fromJSON(needs.report.outputs.queue), matrix.repo) }}'
-      AUTOMERGE: '${{ needs.report.outputs.automerge }}'
-      CLIENT_ID: '${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}'
-    steps:
-      # The app's token covers this repository alone: its owner and name.
-      - id: where
-        run: |
-          echo "owner=${REPO%%/*}" >> "$GITHUB_OUTPUT"
-          echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
-          : > "$TOLD"
-          # What pubrules found, for lib.sh's name_causes. Here, since pubrules and pubfleet take
-          # no path outside the folder they run in (repo/) but a temporary one, and a job's env
-          # can't say where that is.
-          echo "NIGHTLY_RESULT=$RUNNER_TEMP/result.json" >> "$GITHUB_ENV"
-      - if: env.CLIENT_ID != ''
-        id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: '${{ env.CLIENT_ID }}'
-          private-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-          owner: '${{ steps.where.outputs.owner }}'
-          repositories: '${{ steps.where.outputs.name }}'
-          permission-contents: write
-          permission-pull-requests: write
-          permission-workflows: write
-          permission-actions: read
-      - id: token
-        run: |
-          if [ -n "$APP_TOKEN" ]; then
-            echo "::add-mask::$APP_TOKEN"
-            echo "token=$APP_TOKEN" >> "$GITHUB_OUTPUT"
-          elif [ -n "$BUMP_TOKEN" ]; then
-            echo "::warning::No client-id or NIGHTLY_APP_CLIENT_ID: falling back to PUBRULES_BUMP_TOKEN for $REPO. Set up the Sustenaut nightly app (README, The nightly)."
-            echo "token=$BUMP_TOKEN" >> "$GITHUB_OUTPUT"
-          else
-            echo "No client-id, NIGHTLY_APP_CLIENT_ID or PUBRULES_BUMP_TOKEN: reporting only, no pull request for $REPO." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "present=$([ -n "$APP_TOKEN$BUMP_TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-        env:
-          APP_TOKEN: '${{ steps.app.outputs.token }}'
-          BUMP_TOKEN: '${{ secrets.PUBRULES_BUMP_TOKEN }}'
-      - if: steps.token.outputs.present == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: '${{ env.PUBFLEET }}', ref: '${{ needs.report.outputs.tag }}', path: pubfleet, persist-credentials: false }
-      - if: steps.token.outputs.present == 'true'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: { python-version: '3.14' }
-      - if: steps.token.outputs.present == 'true'
-        id: latest
-        run: |
-          latest() { gh release view --repo "$1" --json tagName --jq .tagName; }
-          pubfleet/.github/nightly/install.sh "$TAG"
-          # pubdeploy, whose sustenaut.bump hook `pubrules pins` calls: it moves
-          # deploy.providers and the uses of pubdeploy's workflows, as bump does.
-          deploy=$(latest Sustenaut/pubdeploy)
-          python -m pip install --quiet \
-            "https://github.com/Sustenaut/pubdeploy/releases/download/$deploy/pubdeploy-${deploy#v}-py3-none-any.whl"
-          # The newest pubrel crates.io has: a tag can come before its crate.
-          pubrel=$(pubfleet/.github/nightly/pubrel-version.sh "$(latest Sustenaut/pubrel)")
-          echo "pubrel=$pubrel" >> "$GITHUB_OUTPUT"
-        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.report.outputs.tag }}' }
-      - if: steps.token.outputs.present == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/bin/cargo-deny
-            ~/.cargo/bin/cargo-vet
-            ~/.cargo/bin/pubrel
-          key: nightly-tools-0.20.2-0.10.2-${{ steps.latest.outputs.pubrel }}-${{ runner.os }}
-      - if: steps.token.outputs.present == 'true'
-        run: |
-          command -v cargo-deny >/dev/null || cargo install --locked cargo-deny --version 0.20.2
-          command -v cargo-vet >/dev/null || cargo install --locked cargo-vet --version 0.10.2
-          command -v pubrel >/dev/null || cargo install --locked pubrel --version "$PUBREL"
-        env: { PUBREL: '${{ steps.latest.outputs.pubrel }}' }
-      # The floors file, from the input, checked as pubrules will read it.
-      - if: steps.token.outputs.present == 'true' && inputs.floors != ''
-        id: floors
-        run: pubfleet/.github/nightly/floors.sh
-        env: { FLOORS_JSON: '${{ inputs.floors }}' }
-      # The healing rules, from the input. Not checked here: what can't be used is warned of
-      # and only reported, and the floors go in as on any night.
-      - if: steps.token.outputs.present == 'true' && inputs.healing != ''
-        id: healing
-        run: |
-          printf '%s' "$HEALING_JSON" > "$RUNNER_TEMP/healing.json"
-          echo "path=$RUNNER_TEMP/healing.json" >> "$GITHUB_OUTPUT"
-        env: { HEALING_JSON: '${{ inputs.healing }}' }
-      - if: steps.token.outputs.present == 'true'
-        run: git clone --quiet "https://x-access-token:$GH_TOKEN@github.com/$REPO" repo
-        env: { GH_TOKEN: '${{ steps.token.outputs.token }}' }
-      # The floors first: where their pull request merges, the bumps start from it; while it
-      # is open, update.sh waits. Each step runs whatever the one before did, and any
-      # that fails fails the job.
-      - if: steps.token.outputs.present == 'true' && env.PASSES != 'updates'
-        working-directory: repo
-        run: ../pubfleet/.github/nightly/security.sh
-        env:
-          GH_TOKEN: '${{ steps.token.outputs.token }}'
-          APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-          FLOORS: '${{ steps.floors.outputs.path }}'
-          HEALING: '${{ steps.healing.outputs.path }}'
-      # A token lasts an hour, and the security pass may have waited that long.
-      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != '' && env.PASSES != 'security'"
-        id: app-updates
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: '${{ env.CLIENT_ID }}'
-          private-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-          owner: '${{ steps.where.outputs.owner }}'
-          repositories: '${{ steps.where.outputs.name }}'
-          permission-contents: write
-          permission-pull-requests: write
-          permission-workflows: write
-          permission-actions: read
-      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.PASSES != 'security'"
-        working-directory: repo
-        run: |
-          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$REPO"
-          ../pubfleet/.github/nightly/update.sh
-        env:
-          GH_TOKEN: '${{ steps.app-updates.outputs.token || steps.token.outputs.token }}'
-          APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-          PUBREL: '${{ steps.latest.outputs.pubrel }}'
-          FLOORS: '${{ steps.floors.outputs.path }}'
-          HEALING: '${{ steps.healing.outputs.path }}'
-      # What the reports on outside packages say of the night's pull requests, for the message.
-      # Before the open ones are brought in step, whose checks then start again. It reads what came from others' packages, so its token can only read, and without the
-      # app there is none for it.
-      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != ''"
-        id: app-reports
-        continue-on-error: true
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: '${{ env.CLIENT_ID }}'
-          private-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-          owner: '${{ steps.where.outputs.owner }}'
-          repositories: '${{ steps.where.outputs.name }}'
-          permission-actions: read
-          permission-pull-requests: read
-      - if: "!cancelled() && steps.app-reports.outputs.token != ''"
-        run: pubfleet/.github/nightly/reports.sh
-        timeout-minutes: 10
-        continue-on-error: true
-        env: { GH_TOKEN: '${{ steps.app-reports.outputs.token }}' }
-      # The open pull requests, whatever the passes did: main may have moved since last night too. Not in a
-      # security pass alone, which runs at any hour: the next updates pass brings them what it moved.
-      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != '' && env.PASSES != 'security'"
-        id: app-open
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: '${{ env.CLIENT_ID }}'
-          private-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-          owner: '${{ steps.where.outputs.owner }}'
-          repositories: '${{ steps.where.outputs.name }}'
-          permission-contents: write
-          permission-pull-requests: write
-          permission-workflows: write
-          permission-actions: read
-      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.PASSES != 'security'"
-        working-directory: repo
-        run: |
-          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$REPO"
-          ../pubfleet/.github/nightly/in-step.sh
-        env:
-          GH_TOKEN: '${{ steps.app-open.outputs.token || steps.token.outputs.token }}'
-          APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.CLIENT_ID != ''"
-        id: app-deploys
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: '${{ env.CLIENT_ID }}'
-          private-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-          owner: '${{ steps.where.outputs.owner }}'
-          repositories: '${{ steps.where.outputs.name }}'
-          permission-contents: read
-          permission-actions: read
-      # What the night's look at its images left for a person, where it has one. Before the wait for a
-      # deploy, which may outlive this token. Not in a security pass alone, which runs at any hour.
-      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.PASSES != 'security'"
-        working-directory: repo
-        run: ../pubfleet/.github/nightly/patches.sh
-        timeout-minutes: 10
-        continue-on-error: true
-        env: { GH_TOKEN: '${{ steps.app-deploys.outputs.token || steps.token.outputs.token }}' }
-      - if: "!cancelled() && steps.token.outputs.present == 'true'"
-        working-directory: repo
-        run: ../pubfleet/.github/nightly/deploys.sh
-        env:
-          GH_TOKEN: '${{ steps.app-deploys.outputs.token || steps.token.outputs.token }}'
-          APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-      # A job that failed before it said why still gets its line, whatever its images left, and its file goes to the
-      # message job.
-      - if: always()
-        run: |
-          if [ "$STATUS" != success ] && ! jq -se 'any(.[]; .state == "failed" and .of != "images")' "$TOLD" > /dev/null; then
-            left=$(pubfleet nightly-causes --repo "$REPO" --stopped --result "$NIGHTLY_RESULT") || left="[]"
-            jq -cn --arg repo "$REPO" --argjson left "${left:-[]}" \
-              '{$repo, state: "failed", text: "its job stopped; the log says why", pr: "", $left}' >> "$TOLD"
-          fi
-          mkdir -p told && cp "$TOLD" "told/${REPO#*/}.jsonl"
-          [ ! -s "$REPORTS" ] || cp "$REPORTS" "told/${REPO#*/}.third-party.json"
-        env: { STATUS: '${{ job.status }}' }
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'told-${{ steps.where.outputs.name }}', path: told/, retention-days: 1 }
+    uses: ./.github/workflows/nightly-repository.yml
+    with:
+      repo: '${{ matrix.repo }}'
+      tag: '${{ needs.report.outputs.tag }}'
+      pubfleet: '${{ inputs.pubfleet || github.repository }}'
+      pubrules: '${{ inputs.pubrules }}'
+      pubdeploy: '${{ needs.report.outputs.pubdeploy }}'
+      pubrel: '${{ needs.report.outputs.pubrel }}'
+      floors: '${{ inputs.floors }}'
+      healing: '${{ inputs.healing }}'
+      passes: "${{ inputs.passes || 'all' }}"
+      queue: ${{ contains(fromJSON(needs.report.outputs.queue), matrix.repo) }}
+      automerge: '${{ needs.report.outputs.automerge }}'
+    secrets:
+      client-id: '${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}'
+      app-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
 
   # An issue in the state repository for each cause without a healing rule (pubfleet healing
   # issues). Its token may write issues there and nothing else, and is made in this job alone,
   # which runs no repository's code: what the jobs told is read as data. The log has counts only.
   issues:
     needs: [report, update]
-    if: "!cancelled() && needs.report.result == 'success' && needs.report.outputs.repos != '[]' && inputs.healing != '' && inputs.issues != ''"
+    if: "!cancelled() && needs.report.result == 'success' && needs.report.outputs.repos != '[]' && needs.report.outputs.app == 'true' && inputs.healing != '' && inputs.issues != ''"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -535,7 +360,7 @@ jobs:
   # One message for the whole run, once every repository is done.
   message:
     needs: [report, cycles, update]
-    if: "!cancelled() && needs.report.result == 'success' && needs.report.outputs.repos != '[]'"
+    if: "!cancelled() && needs.report.result == 'success' && needs.report.outputs.repos != '[]' && needs.report.outputs.app == 'true'"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:

@@ -101,10 +101,12 @@ def agreed(result):
     assert not silent, silent
 
 
-@then(parsers.parse('nightly.yml itself calls only "{paths}"'))
+@then(parsers.parse('nightly.yml and the workflows it calls themselves call only "{paths}"'))
 def outside_scripts(result, paths):
     known = commands(result)
-    assert {named(said, known) for _, said in calls(ROOT / ".github/workflows/nightly.yml")} == set(paths.split(", "))
+    files = sorted((ROOT / ".github/workflows").glob("nightly*.yml"))
+    assert len(files) == 4, files
+    assert {named(said, known) for file in files for _, said in calls(file)} == set(paths.split(", "))
 
 
 @then(parsers.parse('stdout is the one line "{text}"'))

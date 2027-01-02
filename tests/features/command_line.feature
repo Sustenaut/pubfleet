@@ -24,11 +24,11 @@ Feature: pubfleet's command line says what each command is for, and keeps what o
     Then each call in ".github/workflows" and ".github/nightly" names a command, its options and all it requires
     And each of them that changes something on GitHub or in storage says --yes
 
-  Scenario: No pubfleet command that the nightly changed the words of stands in nightly.yml itself
-    # A control plane runs nightly.yml at a commit of its own with the newest pubfleet, so words
+  Scenario: No pubfleet command that the nightly changed the words of stands in nightly.yml or the workflows it calls
+    # A control plane runs these files at a commit of its own with the newest pubfleet, so words
     # that change belong in the scripts, which come with that pubfleet.
     When I run "pubfleet --describe"
-    Then nightly.yml itself calls only "cycles, freshness, nightly-causes"
+    Then nightly.yml and the workflows it calls themselves call only "cycles, freshness, nightly-causes"
 
   Scenario: What a workflow puts in its outputs is one line of plain JSON
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": true}}}"
