@@ -6,7 +6,8 @@
 # Where hand_on merged a pull request and merging deploys, it waits, up to 90 minutes, for
 # every workflow run on the merge commit, main's CI and the deploy it starts, and says in
 # the summary which passed. One that fails is told and fails the job: nothing is
-# rolled back, so a person looks.
+# rolled back, so a person looks. A failed `image` run, which builds the deploy's image ahead
+# (pubdeploy's k8s-image.yml), is only noted when the deploy passed: it built its own.
 #
 # Env: REPO (owner/name), MERGED_FILE (the merge commit, written by hand_on; no file:
 # nothing merged), GH_TOKEN (reads its runs), and optionally TOLD (lib.sh,
@@ -41,6 +42,12 @@ if (( quiet < 3 )); then
   echo "$REPO: the runs on main's ${merged:0:7} had not ended after 90 minutes." >> "$summary"
   tell failed "merged, but the runs on main's ${merged:0:7} had not ended after 90 minutes: https://github.com/$REPO/actions"
   exit 1
+fi
+image=$(jq -r 'if any(.[]; .workflowName == "deploy" and .conclusion == "success")
+  then first(.[] | select(.workflowName == "image" and .conclusion != "success") | .url) else empty end' <<<"$runs")
+if [[ -n "$image" ]]; then
+  echo "$REPO: the image built ahead failed, and the deploy built its own: $image" >> "$summary"
+  runs=$(jq '[.[] | select(.workflowName != "image")]' <<<"$runs")
 fi
 failed=$(jq -r '[.[] | select(.conclusion | IN("success", "skipped", "neutral") | not)
   | "\(.workflowName) \(.url)"] | join(", ")' <<<"$runs")

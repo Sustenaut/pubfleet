@@ -562,7 +562,8 @@ merges in either kind until the state file's `automerge` block turns that on.
 Any other is left for a person, as is one GitHub refuses or the queue drops. A pull
 request an earlier night left open, green and with tonight's very change is merged too.
 After a merge that deploys, the job waits up to 90 minutes for the runs on the merge
-commit (`.github/nightly/deploys.sh`) and fails when one does. Nothing is rolled back.
+commit (`.github/nightly/deploys.sh`) and fails when one does. Nothing is rolled back. An
+image built ahead that fails is only noted when the deploy passed, since it built its own.
 
 **One message.** Each repository's job writes down what it did (`tell` in `lib.sh`), and
 once all are done the message job puts it in one message (`.github/nightly/message.sh`):
