@@ -111,7 +111,8 @@
       "plugin": "sonarcloud.read",
       "paths": [
         ".github/workflows/board.yml",
-        "src/pubfleet/board/"
+        "src/pubfleet/board/",
+        "src/pubfleet/cli.py"
       ],
       "mode": "required"
     },

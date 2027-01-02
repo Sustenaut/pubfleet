@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "A file is written to `--output`, which was `--out`, and `floors prune` and `floors advisories` take `--checkout DIR` once for each repository"
+}

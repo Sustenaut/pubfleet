@@ -78,7 +78,7 @@ Feature: A board is kept in storage only when something changed
         "two": {"board": true, "protect": false, "govern": true},
         "three": {"board": false, "protect": false, "govern": true}}}
       """
-    When I run "pubfleet state --repos-for board"
+    When I run "pubfleet state repos board"
     Then it succeeds
     And it prints the JSON:
       """
@@ -95,7 +95,7 @@ Feature: A board is kept in storage only when something changed
         "two": {"board": true, "protect": false, "govern": true},
         "three": {"board": false, "protect": false, "govern": true}}}
       """
-    When I run "pubfleet state --repos-for govern"
+    When I run "pubfleet state repos govern"
     Then it succeeds
     And it prints the JSON:
       """
@@ -106,10 +106,10 @@ Feature: A board is kept in storage only when something changed
 
   Scenario: A state file that is wrong is refused, saying why
     Given a file "state.json" holding "{"owner": "x"}"
-    When I run "pubfleet state --repos-for board"
+    When I run "pubfleet state repos board"
     Then it fails
     And stderr mentions ""repos" must be an object"
 
   Scenario: state takes a check or a role, not both
-    When I run "pubfleet state --check --repos-for board"
+    When I run "pubfleet state check --role board"
     Then it fails

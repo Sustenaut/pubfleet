@@ -17,13 +17,15 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from pubcli import ConfigError, NoInput, Unavailable, UsageError
 
 # Cloudflare refuses Python's default User-Agent (error 1010).
 AGENT = "pubfleet-board-publish"
@@ -106,29 +108,31 @@ class Storage:
             raise Refused(status, body)
 
 
-def run(url: str, tenant: str, file: Path) -> int:
+def run(url: str, tenant: str, file: Path, go: Callable[[str], bool]) -> int:
+    """Keep the board at `file` where it says something new, once `go` has said yes to it."""
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        sys.exit(f"pubfleet board-publish: --url must be an address, not {url}")
+        raise UsageError(f"--url must be an address, not {url}")
     if not TENANT.fullmatch(tenant):
-        sys.exit(f"pubfleet board-publish: --tenant must be lower case letters, digits and -, not {tenant}")
+        raise UsageError(f"--tenant must be lower case letters, digits and -, not {tenant}")
     try:
         board = file.read_bytes()
     except OSError as e:
-        sys.exit(f"pubfleet board-publish: {file}: {e.strerror}")
+        raise NoInput(f"{file}: {e.strerror}") from None
     for name in ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"):
         if not os.environ.get(name):
-            sys.exit(f"pubfleet board-publish: no {name}: the job needs the permission id-token: write")
+            raise ConfigError(f"no {name}: the job needs the permission id-token: write")
     storage = Storage(url, tenant, oidc_token(parsed.hostname))
     try:
         current, last = storage.latest()
         if not changed(board, last):
             print(f"{tenant}: nothing changed since {current}; nothing uploaded")
             return 0
+        if not go(f"Move {tenant}'s board head, now at {current or 'nothing'}, to this board?"):
+            return 0
         new = storage.upload(board)
         storage.move(new, current)
     except Refused as e:
-        print(f"{tenant}: {e}", file=sys.stderr)
-        return 1
+        raise Unavailable(f"{tenant}: {e}") from None
     print(f"{tenant}: the board head now points at {new}")
     return 0

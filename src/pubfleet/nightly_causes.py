@@ -27,13 +27,13 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
-import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from .github import GITHUB_FAILED, status
 from .healing import IN, Column, Use
+from .notes import note
 
 USE = "nightly"
 CAUSES = {f"{USE}/{cause}": says for cause, says in {
@@ -132,7 +132,7 @@ def entries(ask: Ask, repo: str, commit: str, where: str, pr: str, result: Path 
             found = failed_jobs(ask, repo, commit, now)
         except (*GITHUB_FAILED, KeyError, TypeError, ValueError) as e:
             code = status(e) if isinstance(e, GITHUB_FAILED) else None
-            print(f"::warning::{repo}: why the runs failed can't be read ({code or 'no answer that can be read'})", file=sys.stderr)
+            note(f"::warning::{repo}: why the runs failed can't be read ({code or 'no answer that can be read'})")
             found = [("unknown", OTHER)]
     if where == "pr" and no_versions(result):
         found = [("no-versions", ""), *(f for f in found if f[0] != "unknown")]

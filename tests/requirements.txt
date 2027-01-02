@@ -8,6 +8,8 @@ pubtestrules==0.9.4
 # integrations, with what recording needs: the recorder app's token (github-app) and
 # the test org's secrets, sealed (testing).
 pubint[github-app,testing]==0.30.0
+# What the command line is built with; `pubrules lock` doesn't read pyproject.toml's dependencies.
+pubcli==0.3.0
 # What third-party.yml reads archives with: the extra `third-party`.
 pubdep[external,source]==0.4.1
 -r requirements-pubrules.txt

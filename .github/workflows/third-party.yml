@@ -48,7 +48,7 @@ jobs:
       - id: locks
         run: |
           git -C head worktree add --quiet --detach ../base HEAD^1
-          python -I -m pubfleet.cli third-party --locks base head --out moved.json
+          python -I -m pubfleet.cli third-party locks base head --output moved.json
           echo "count=$(jq '(.moved | length) + (.notes | length)' moved.json)" >> "$GITHUB_OUTPUT"
       - if: steps.locks.outputs.count != '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -75,7 +75,7 @@ jobs:
         with: { name: third-party-moved, path: work }
       - working-directory: work
         run: |
-          python -I -m pubfleet.cli third-party --read moved.json --out report --minutes 15
+          python -I -m pubfleet.cli third-party read moved.json --output report --minutes 15
           cat report/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: third-party-report, path: work/report/, retention-days: 90, if-no-files-found: error }

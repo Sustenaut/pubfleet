@@ -1,6 +1,6 @@
 Feature: A state file says which repositories an owner has, and a repos file which pubfleet acts on
   How a repository is protected stays in its own pubrules.json. `pubfleet state
-  --check` is a state repository's fast check.
+  check` is a state repository's fast check.
 
   Background:
     Given a scratch directory
@@ -8,7 +8,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
 
   Scenario: The board grades what the repos file names, by each one's roles
     Given the build recording, and a repos file with projects
-    When I run "pubfleet board --out site --replay recorded.json --repos repos.json"
+    When I run "pubfleet board --output site --replay recorded.json --repos repos.json"
     Then it succeeds
     And stderr is empty
     And "site/board.json" lists "example-org/pubthing" in the project "pub"
@@ -19,7 +19,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
 
   Scenario: A repos file the board can't read is reported
     Given a file "repos.json" holding "nonsense"
-    When I run "pubfleet board --out site --replay repos.json --repos repos.json"
+    When I run "pubfleet board --output site --replay repos.json --repos repos.json"
     Then it fails
 
   Scenario: pubfleet freshness reports what the file governs, checked out or not
@@ -57,7 +57,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
     And it prints "2 repositories of o, all sound"
 
@@ -67,7 +67,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/two does not exist"
 
@@ -81,7 +81,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {"settings": {"renamed_from": "o/two"}}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/two is now o/moved"
 
@@ -95,7 +95,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/one has "protect" on, but its pubrules.json has no protect block"
 
@@ -109,7 +109,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/one has "protect" on, but its pubrules.json's protect block: tags are kept but no "release_app" is named"
 
@@ -123,7 +123,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\"}\n"}}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/two has "deploy" on, but its pubrules.json has no deploy block"
     And it does not print "o/one has"
@@ -134,7 +134,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/one has "deploy" on, but no pubrules.json on its default branch"
 
@@ -150,7 +150,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       {}
       """
     And the environment sets "GITHUB_REPOSITORY" to "o/fleet-state"
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
     And it prints "2 repositories of o, all sound"
 
@@ -166,7 +166,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/two has "protect" on, but no pubrules.json on its default branch"
 
@@ -181,27 +181,27 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/fleet-state has "protect" on, but no pubrules.json on its default branch"
 
   Scenario: The repos file for deploy lists the repositories the convergence engine walks
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "deploy": true}, "two": {"board": true, "protect": false, "govern": false}}}"
-    When I run "pubfleet state --repos-for deploy"
+    When I run "pubfleet state repos deploy"
     Then it succeeds
     And it prints "o/one"
     And it does not print "o/two"
 
   Scenario: The repos file marks the repositories whose deploying pull requests the nightly queues
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": true, "queue": true}, "two": {"board": true, "protect": false, "govern": true, "queue": false}}}"
-    When I run "pubfleet state --repos-for govern"
+    When I run "pubfleet state repos govern"
     Then it succeeds
     And it prints "{"repo":"o/one","protect":false,"govern":true,"queue":true}"
     And it prints "{"repo":"o/two","protect":false,"govern":true}"
 
   Scenario: The repos file for the board names the profiles its repositories are graded by
     Given a file "state.json" holding "{"owner": "o", "repos": {"one": {"board": true, "protect": false, "govern": false, "profile": "data"}, "two": {"board": true, "protect": false, "govern": true}}}"
-    When I run "pubfleet state --repos-for board"
+    When I run "pubfleet state repos board"
     Then it succeeds
     And it prints ""profiles":{"o/one":"data"}"
 
@@ -215,25 +215,25 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/two: gh api"
 
   Scenario: A state file may name a different path
     Given a file "other.json" holding "{"owner": "o", "repos": {}}"
-    When I run "pubfleet state --check other.json"
+    When I run "pubfleet state check other.json"
     Then it succeeds
     And it prints "0 repositories of o"
 
   Scenario: A state file may hold the access block, which pubdeploy checks
     Given a file "state.json" holding "{"owner": "o", "repos": {}, "access": {"version": 1}}"
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
     And it prints "0 repositories of o"
 
   Scenario Outline: A state file of the wrong shape is refused, without asking GitHub
     Given a file "state.json" holding "<text>"
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "<message>"
     And "github" was called 0 times
@@ -260,17 +260,17 @@ Feature: A state file says which repositories an owner has, and a repos file whi
 
   Scenario: The repos file carries the state's switches of what merges by itself
     Given a file "state.json" holding "{"owner": "o", "repos": {}, "automerge": {"terraform": true}}"
-    When I run "pubfleet state --repos-for govern"
+    When I run "pubfleet state repos govern"
     Then it succeeds
     And it prints "{"repositories":[],"automerge":{"terraform":true}}"
 
   Scenario: A state file that can't be read says so
     Given a file "state.json" holding "nonsense"
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
-    And stderr mentions "state.json: Expecting value"
+    And stderr mentions "state.json can't be read as JSON: Expecting value"
 
-  Scenario: state takes only --check
+  Scenario: state needs to be told what
     When I run "pubfleet state"
     Then it fails
 
@@ -284,7 +284,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
 
   Scenario: A check seen only on a recent pull request still counts
@@ -297,7 +297,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
 
   Scenario: A commit status counts as a check too
@@ -310,7 +310,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
 
   Scenario: A required check the repository never reports is refused
@@ -323,7 +323,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it fails
     And it prints "o/one requires the check "SonarCloud Code Analysis", which it hasn't reported lately"
 
@@ -337,7 +337,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
 
   Scenario: Checks that can't be read aren't held against a repository
@@ -354,7 +354,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {"message": "Not Found"}
       """
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
 
   Scenario: --discover adds the owner's repositories the state file lacks, by what each one's pubrules.json says
@@ -387,7 +387,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {"settings": {"fork_of": "octocat/Hello-World"}}
       """
-    When I run "pubfleet state --discover --body body.md"
+    When I run "pubfleet state discover --body body.md"
     Then it succeeds
     And it prints "3"
     And the state file lists only "five, four, one, three, two"
@@ -396,7 +396,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
     And the state file lists "five" as on the board with protect off, not governed
     And the file "body.md" includes "| three | public | on: its pubrules.json has a protect block |"
     And the file "body.md" includes "| five | public | off: no protect block in its pubrules.json |"
-    When I run "pubfleet state --check"
+    When I run "pubfleet state check"
     Then it succeeds
 
   Scenario: --discover names the listed repositories that are archived or gone, and keeps them
@@ -409,7 +409,7 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --discover --body body.md"
+    When I run "pubfleet state discover --body body.md"
     Then it prints "1"
     And the state file lists only "gone, new, one"
     And the file "body.md" includes "never removed by this): `gone`."
@@ -424,6 +424,6 @@ Feature: A state file says which repositories an owner has, and a repos file whi
       """
       {}
       """
-    When I run "pubfleet state --discover --body body.md"
+    When I run "pubfleet state discover --body body.md"
     Then it prints "0"
     And the file "body.md" does not exist

@@ -78,11 +78,11 @@ Feature: pubfleet merges says whether a green pull request merges by itself
   Scenario Outline: What can't be read is no answer
     Given a file "pubrules.json" holding "<config>"
     When I run "pubfleet merges --automerge <block>"
-    Then the exit code is 2
-    And stderr mentions "pubfleet merges: "
+    Then the exit code is <code>
+    And stderr mentions "pubfleet: "
 
     Examples:
-      | config   | block    |
-      | nonsense | {}       |
-      | {}       | nonsense |
-      | {}       | []       |
+      | config   | block    | code |
+      | nonsense | {}       | 65   |
+      | {}       | nonsense | 2    |
+      | {}       | []       | 2    |

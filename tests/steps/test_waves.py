@@ -1,4 +1,4 @@
-"""Steps for `pubfleet waves --next`: repositories served as recorded GitHub responses (as
+"""Steps for `pubfleet waves next`: repositories served as recorded GitHub responses (as
 `pubfleet cycles`' steps serve them), `pubrel ready` reports in a directory, and the command."""
 
 from __future__ import annotations
@@ -245,8 +245,8 @@ def _run(listed, reports, repo, pubtest_ctx, out, more="", needs=None, records=N
             report = {**report, "facts": facts(package_name, (needs or {}).get(package_name, []), record)}
         text = report if isinstance(report, str) else json.dumps(report)
         (repo / "ready" / f"{name.replace('/', '__')}.json").write_text(text, encoding="utf-8")
-    command = "pubfleet waves --next --repos repos.json --ready ready --replay recorded.json" + more
-    run_command(pubtest_ctx, command + (" --out wave.json" if out else ""), None)
+    command = "pubfleet waves next --repos repos.json --ready ready --replay recorded.json" + more
+    run_command(pubtest_ctx, command + (" --output wave.json" if out else ""), None)
     return Current(pubtest_ctx)
 
 
@@ -273,7 +273,7 @@ def find_printed(listed, needs, records, reports, repo, pubtest_ctx):
 
 @when(parsers.parse('I ask what a wave of "{package}" looks at'), target_fixture="result")
 def ask_scope(listed, repo, pubtest_ctx, package):
-    return with_options(listed, repo, pubtest_ctx, f"--scope {package}")
+    return with_options(listed, repo, pubtest_ctx, f"scope {package}")
 
 
 @when(parsers.parse('I run pubfleet waves with "{options}"'), target_fixture="result")
@@ -291,7 +291,7 @@ def looks_at(result, repositories):
 @then(parsers.parse('it is a usage error: "{why}"'))
 def usage_error(result, why):
     assert result.code == 2
-    assert result.stderr.splitlines()[-1] == f"pubfleet: error: {why}"
+    assert f"pubfleet: {why}" in result.stderr.splitlines()
 
 
 @then("nothing is printed")

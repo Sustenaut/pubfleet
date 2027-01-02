@@ -1,8 +1,8 @@
 """`pubfleet third-party`: what the third-party versions a pull request brings can do
 that the ones it replaces could not. It is a report for a person and blocks nothing.
 
-    pubfleet third-party --locks BASE HEAD --out moved.json
-    pubfleet third-party --read moved.json --out DIR [--minutes M]
+    pubfleet third-party locks BASE HEAD --output moved.json
+    pubfleet third-party read moved.json --output DIR [--minutes M]
 
 Two commands for two jobs (third-party.yml), so that a downloaded archive is never
 opened where a token or a private repository is:

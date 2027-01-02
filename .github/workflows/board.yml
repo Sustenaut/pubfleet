@@ -52,7 +52,7 @@ jobs:
       - shell: bash  # pipefail: a failed board fails the step, though tee succeeds
         run: |
           printf '%s' "$REPOS" > .pubrules-repos.json
-          args=(--out site --repos .pubrules-repos.json)
+          args=(--output site --repos .pubrules-repos.json)
           if [ -n "$RULES" ]; then args+=(--rules "$RULES"); fi
           pubfleet board "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
         env:

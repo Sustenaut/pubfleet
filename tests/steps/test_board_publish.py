@@ -112,7 +112,7 @@ def _publish(pubtest_ctx, monkeypatch, storage, tenant, content, job=True):
     else:
         monkeypatch.delenv("ACTIONS_ID_TOKEN_REQUEST_URL", raising=False)
         monkeypatch.delenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", raising=False)
-    run_command(pubtest_ctx, f"pubfleet board-publish --url {storage} --tenant {tenant}", None)
+    run_command(pubtest_ctx, f"pubfleet board-publish --url {storage} --tenant {tenant} --yes", None)
 
 
 @given(parsers.parse('storage has no board for "{tenant}"'))

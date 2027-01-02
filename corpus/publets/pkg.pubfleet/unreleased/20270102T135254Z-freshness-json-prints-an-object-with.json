@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "`freshness --json` prints an object with `repositories`, where it printed a list"
+}
