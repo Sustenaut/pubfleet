@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.19.2 is released as v0.19.2 from commit ab44248357a919c432f0fb0a9c7e34abfe416389.",
+      "content": "pubfleet 0.19.3 is released as v0.19.3 from commit cc52a5aed6e8066b9bb120e17f1a83ad0a132d90.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.19.2",
+            "0.19.3",
             "pubfleet --version",
-            "pubfleet 0.19.2",
-            "v0.19.2",
-            "ab44248357a919c432f0fb0a9c7e34abfe416389"
+            "pubfleet 0.19.3",
+            "v0.19.3",
+            "cc52a5aed6e8066b9bb120e17f1a83ad0a132d90"
           ]
         ]
       },
-      "scope": "the published release v0.19.2 of pubfleet",
+      "scope": "the published release v0.19.3 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
+          "revision": "cc52a5aed6e8066b9bb120e17f1a83ad0a132d90"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.19.2 was released on 2026-12-31 from commit ab44248357a919c432f0fb0a9c7e34abfe416389 with these changes.",
+      "content": "pubfleet 0.19.3 was released on 2027-01-02 from commit cc52a5aed6e8066b9bb120e17f1a83ad0a132d90 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,53 @@
         ],
         "rows": [
           [
+            "added",
+            "The healing cause `floors/parent-package` and its repair `raise-parent`: when a fix is only in a newer major, and a newer version of each package in package.json that brings the copy asks for it, those are raised, each within its own major. pubfleet needs pubrules 0.86.1 or later for it"
+          ],
+          [
             "fixed",
-            "`raise-in-manifest` leaves a package alone when package.json asks for another major than the held copy's, and says so, before npm runs"
+            "`pubfleet cycles` no longer counts the `pubdep==` line pubrules writes into tests/requirements-pubrules.txt as a dependency, which made a cycle of pubtest, pubdep and integrations"
+          ],
+          [
+            "fixed",
+            "The nightly no longer says main failed when only the image built ahead of the deploy did and the deploy passed; the summary notes it"
+          ],
+          [
+            "added",
+            "the nightly brings each open pull request in step with the versions main moved to: it merges main into the branch and settles what conflicts in versions alone (`pubfleet in-step`), and its message names the pull requests it moved and those that conflict in more"
+          ],
+          [
+            "added",
+            "The nightly names why an update failed (`pubfleet nightly-causes`): no set of versions, a job GitHub never started, one that waits for a runner, tests, or unknown, each once in the message for every repository and in an issue in the state repository. A red pull request that did not change since last night is named again, and the pins are not tried alone where no job began. healing.json takes `nightly/` rules at `report`"
+          ],
+          [
+            "added",
+            "The nightly's message says what the third-party reports on the night's pull requests found: how many versions are new, to look at and not read, the first ten to look at by name, and why a report is missing. `pubfleet third-party --told` reads a report for it"
+          ],
+          [
+            "added",
+            "`pubfleet fleet-runs --check --workflows` refuses a run whose workflow requires an input with no default that the run's `inputs` doesn't give, since GitHub would refuse to start it"
+          ],
+          [
+            "internal",
+            "`release.json` lists third-party.yml and wave-update.yml as code, as callers run them from a tag"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.2 of pubfleet",
+      "scope": "the published release v0.19.3 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
+          "revision": "cc52a5aed6e8066b9bb120e17f1a83ad0a132d90"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.19.2 passed these security checks before release on 2026-12-31.",
+      "content": "pubfleet 0.19.3 passed these security checks before release on 2027-01-02.",
       "data": {
         "columns": [
           {
@@ -107,44 +135,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52941518800"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/53251719905"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "13ba9e5cbb5a48c01c9f39bbfd4f4d103076ec9bb74ad5c410d1e6188ffa20f8"
+            "8c5b5fe24387d0985bec73023a930c228a56d38399f0c254cb9e5b38008f78a2"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "ab44248357a919c432f0fb0a9c7e34abfe416389"
+            "cc52a5aed6e8066b9bb120e17f1a83ad0a132d90"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "ab44248357a919c432f0fb0a9c7e34abfe416389"
+            "cc52a5aed6e8066b9bb120e17f1a83ad0a132d90"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.2 of pubfleet",
+      "scope": "the published release v0.19.3 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
+          "revision": "cc52a5aed6e8066b9bb120e17f1a83ad0a132d90"
         }
       ]
     }
   },
-  "created": "2026-12-31T00:00:00Z",
+  "created": "2027-01-02T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",

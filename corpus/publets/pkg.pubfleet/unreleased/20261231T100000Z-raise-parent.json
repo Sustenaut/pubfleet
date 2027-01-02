@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "The healing cause `floors/parent-package` and its repair `raise-parent`: when a fix is only in a newer major, and a newer version of each package in package.json that brings the copy asks for it, those are raised, each within its own major. pubfleet needs pubrules 0.86.1 or later for it"
-}

@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubfleet fleet-runs --check --workflows` refuses a run whose workflow requires an input with no default that the run's `inputs` doesn't give, since GitHub would refuse to start it"
-}
