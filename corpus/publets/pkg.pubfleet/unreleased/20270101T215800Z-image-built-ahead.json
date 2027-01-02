@@ -1,0 +1,4 @@
+{
+  "category": "fixed",
+  "change": "The nightly no longer says main failed when only the image built ahead of the deploy did and the deploy passed; the summary notes it"
+}

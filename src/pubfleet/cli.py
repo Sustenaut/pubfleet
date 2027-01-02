@@ -10,6 +10,7 @@
     pubfleet pubrules-api --check
     pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
     pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--out FILE]
+    pubfleet in-step
     pubfleet healing --check | --issues TOLD --repo OWNER/NAME --governed JSON [FILE]
     pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
     pubfleet third-party --locks BASE HEAD --out FILE | --read FILE --out DIR [--minutes M]
@@ -160,6 +161,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--rules", type=Path, metavar="FILE", help="the healing rules (none: nothing is repaired)")
     p.add_argument("--no-trial", action="store_true", help="make no repair a person must merge (mode propose)")
     p.add_argument("--out", type=Path, metavar="FILE", help="also write what was repaired and left, by cause, as JSON")
+    commands.add_parser("in-step", help="merge origin/main into the pull request's branch checked out here, once the "
+                                        "nightly has moved main's versions, settling what conflicts in versions alone")
     p = commands.add_parser("healing", help="check a state repository's healing rules, or keep its issues for causes without one")
     what = p.add_mutually_exclusive_group(required=True)
     what.add_argument("--check", action="store_true", help="fail on a rule the nightly can't use")
@@ -261,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
         return heal(Path(), confined(args.file, "the floors file"),
                     confined(args.rules, "the --rules file") if args.rules else None, not args.no_trial,
                     confined(args.out, "the --out file") if args.out else None)
+    if args.command == "in-step":
+        from .in_step import run as in_step  # noqa: PLC0415
+        return in_step(Path())
     if args.command == "healing":
         from .heal_floors import USES  # noqa: PLC0415
         from .healing import check as healing  # noqa: PLC0415

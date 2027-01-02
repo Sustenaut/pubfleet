@@ -188,8 +188,9 @@ def owner_problems(block: dict, owner: str) -> list[str]:
             for name, run in block["runs"].items() if run["workflow"].split("/")[0].lower() != owner.lower()]
 
 
-def declared(path: Path) -> set[str] | None:
-    """The inputs a workflow's workflow_dispatch declares; None when it has no workflow_dispatch."""
+def declared(path: Path) -> dict[str, bool] | None:
+    """The inputs a workflow's workflow_dispatch declares, each with whether GitHub refuses a
+    dispatch without it (required, and no default); None when it has no workflow_dispatch."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     # YAML 1.1 reads a bare `on` key as True.
     on = data.get("on", data.get(True)) if isinstance(data, dict) else None
@@ -200,7 +201,9 @@ def declared(path: Path) -> set[str] | None:
     if not isinstance(on, dict) or "workflow_dispatch" not in on:
         return None
     dispatch = on["workflow_dispatch"] or {}
-    return set((dispatch.get("inputs") or {}) if isinstance(dispatch, dict) else {})
+    inputs = (dispatch.get("inputs") or {}) if isinstance(dispatch, dict) else {}
+    return {name: isinstance(given, dict) and given.get("required") is True and given.get("default") is None
+            for name, given in inputs.items()}
 
 
 def input_problems(block: dict, workflows: Path) -> list[str]:
@@ -219,7 +222,11 @@ def input_problems(block: dict, workflows: Path) -> list[str]:
             found.append(f"run {name}: {run['workflow']} has no workflow_dispatch, so it can't be started")
             continue
         found += [f"run {name}: {run['workflow']} declares no input {key}"
-                  for key in sorted({*run.get("inputs", {}), *run.get("asks", {})} - inputs)]
+                  for key in sorted({*run.get("inputs", {}), *run.get("asks", {})} - inputs.keys())]
+        # What `asks` names may be left out too: by a run that starts by itself, or by the person.
+        found += [f"run {name}: {run['workflow']} requires the input {key} and gives it no default, so GitHub refuses "
+                  "to start it without: give it a default there, or a value under inputs"
+                  for key, needed in inputs.items() if needed and key not in run.get("inputs", {})]
     return found
 
 

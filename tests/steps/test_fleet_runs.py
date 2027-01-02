@@ -53,6 +53,14 @@ def declares(repo, workflow, where, names):
                                      f"  workflow_dispatch:\n    inputs:\n{inputs}jobs: {{}}\n")
 
 
+@given(parsers.re(r'the workflow "(?P<workflow>[^"]+)" in "(?P<where>[^"]+)" requires the input "(?P<name>[^"]+)"'
+                  r'(?:, with the default "(?P<default>[^"]*)")?$'))
+def requires(repo, workflow, where, name, default):
+    _workflow(repo, where, workflow, "name: x\non:\n  workflow_dispatch:\n    inputs:\n      passes: { type: string }\n"
+                                     f"      {name}:\n        type: string\n        required: true\n"
+                                     + (f'        default: "{default}"\n' if default is not None else "") + "jobs: {}\n")
+
+
 @given(parsers.parse('the workflow "{workflow}" in "{where}" runs only on a schedule'))
 def scheduled_only(repo, workflow, where):
     _workflow(repo, where, workflow, "name: x\non:\n  schedule: [{cron: '41 2 * * *'}]\njobs: {}\n")

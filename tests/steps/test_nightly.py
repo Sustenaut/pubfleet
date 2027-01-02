@@ -301,7 +301,8 @@ case "$1 $2" in
     sha=$(sed -n 's/.*--commit \\([^ ]*\\).*/\\1/p' <<<"$*")
     if [[ "$*" == *url,workflowName* ]]; then  # deploys.sh's look at main
       echo "[{\\"status\\": \\"completed\\", \\"conclusion\\": \\"success\\", \\"url\\": \\"u-ci\\", \\"workflowName\\": \\"ci\\"},
-        {\\"status\\": \\"${DEPLOY_STATUS:-completed}\\", \\"conclusion\\": \\"${DEPLOY:-success}\\", \\"url\\": \\"u-deploy\\", \\"workflowName\\": \\"deploy\\"}]"
+        {\\"status\\": \\"${DEPLOY_STATUS:-completed}\\", \\"conclusion\\": \\"${DEPLOY:-success}\\", \\"url\\": \\"u-deploy\\", \\"workflowName\\": \\"deploy\\"}
+        ${IMAGE_RUN:+, $IMAGE_RUN}]"
       exit 0
     fi
     if [ -n "${CI_MINUTES:-}" ] && [ "$(awk '{s += $1} END {print s}' "$SLEPT")" -lt $((CI_MINUTES * 60)) ]; then
@@ -1002,6 +1003,12 @@ def merged_nothing():
 @given("the deploy fails")
 def deploy_fails(night):
     night["env"]["DEPLOY"] = "failure"
+
+
+@given("the image built ahead failed")
+def image_fails(night):
+    night["env"]["IMAGE_RUN"] = json.dumps(
+        {"status": "completed", "conclusion": "failure", "url": "u-image", "workflowName": "image"})
 
 
 @given("the deploy never ends")

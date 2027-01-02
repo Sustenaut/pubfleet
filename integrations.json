@@ -51,6 +51,7 @@
         ".github/nightly/lib.sh",
         ".github/nightly/reports.sh",
         ".github/nightly/security.sh",
+        ".github/nightly/in-step.sh",
         ".github/nightly/update.sh",
         ".github/workflows/nightly.yml",
         ".github/workflows/wheel.yml",

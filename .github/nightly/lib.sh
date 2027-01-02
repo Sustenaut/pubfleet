@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What the nightly's scripts share (security.sh, update.sh, deploys.sh) and a release wave's
+# What the nightly's scripts share (security.sh, update.sh, in-step.sh, deploys.sh) and a release wave's
 # (wave.sh): what the run's
 # one message says of this repository, waiting for a commit's CI, the floors commit on top
 # of the bumps, and handing a green pull request on. Sourced, not run.
@@ -13,7 +13,7 @@
 export -n APP_KEY
 
 # One line of the message the run ends with (message.sh): $1 is merged, person (left for
-# one) or failed, $2 what happened, $3 the pull request's number, where there is one.
+# one) or failed, or of an open pull request stepped or conflict (in-step.sh), $2 what happened, $3 the pull request's number, where there is one.
 # Nothing is sent from here: a night is one message, not one for each repository. What
 # raise_here left below a floor goes with it, by cause, each with the day its floor was added,
 # or else since when the pull request is open ($since), so that the message can
