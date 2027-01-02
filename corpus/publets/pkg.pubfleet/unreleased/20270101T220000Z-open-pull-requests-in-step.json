@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "the nightly brings each open pull request in step with the versions main moved to: it merges main into the branch and settles what conflicts in versions alone (`pubfleet in-step`), and its message names the pull requests it moved and those that conflict in more"
-}
