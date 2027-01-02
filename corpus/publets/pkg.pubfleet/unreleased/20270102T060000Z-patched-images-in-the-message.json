@@ -1,0 +1,4 @@
+{
+  "category": "added",
+  "change": "The nightly's message says what a repository's patch.yml (pubdeploy's k8s-patch.yml) left for a person: a patched image that failed, a version not tried again for a week, a fix that has waited over a week, and a run that failed or never came (patches.sh)"
+}
