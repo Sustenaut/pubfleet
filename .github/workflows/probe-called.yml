@@ -11,5 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for v in "$TOKEN" "$LONG" "$SEAL"; do echo "value: $v, length ${#v}, starts with g: $([ "${v:0:1}" = g ] && echo yes || echo no)"; done
+          for v in "$TOKEN" "$LONG"; do
+            t=$(printf %s "$v" | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -a -A)
+            echo "::add-mask::$t"
+            echo "value: $t, length ${#t}, starts with g: $([ "${t:0:1}" = g ] && echo yes || echo no)"
+          done
         env: { TOKEN: '${{ secrets.token }}', LONG: '${{ secrets.long }}', SEAL: '${{ secrets.seal }}' }

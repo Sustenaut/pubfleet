@@ -11,9 +11,11 @@ jobs:
     steps:
       - id: m
         run: |
-          echo "token=ghs_$(openssl rand -hex 18)" >> "$GITHUB_OUTPUT"
-          echo "long=ghs_$(openssl rand -hex 260)" >> "$GITHUB_OUTPUT"
-          echo "seal=$(openssl rand -hex 32)" >> "$GITHUB_OUTPUT"
+          export SEAL=$(openssl rand -hex 32)
+          for n in token:18 long:260; do
+            echo "${n%:*}=$(printf 'ghs_%s' "$(openssl rand -hex ${n#*:})" | openssl enc -aes-256-cbc -pbkdf2 -pass env:SEAL -a -A)" >> "$GITHUB_OUTPUT"
+          done
+          echo "seal=$SEAL" >> "$GITHUB_OUTPUT"
       - run: echo "the sha is $(printf %s "$T" | sha256sum | cut -c1-12)"
         env: { T: '${{ github.run_id }}' }
   called:
