@@ -22,7 +22,7 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
   # --- The file --------------------------------------------------------------------------
 
   Scenario: A sound file passes, naming its runs
-    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    When I run "pubfleet fleet-runs check fleet-runs.json"
     Then it succeeds
     And it prints:
       """
@@ -31,7 +31,7 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
 
   Scenario Outline: A run a control plane couldn't start from fails the check
     Given the run "updates" in "fleet-runs.json" has <key> set to <value>
-    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    When I run "pubfleet fleet-runs check fleet-runs.json"
     Then it fails
     And stderr mentions "run updates: <says>"
 
@@ -53,19 +53,19 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
 
   Scenario: Two times closer together than the lateness allowed fail the check
     Given the run "updates" in "fleet-runs.json" has at set to ["02:41", "06:00"]
-    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    When I run "pubfleet fleet-runs check fleet-runs.json"
     Then it fails
     And stderr mentions "run updates: late_after_minutes (360) must be less than the shortest gap between two times (199 minutes)"
 
   Scenario: A run with neither times nor a trigger fails the check
     Given the run "updates" in "fleet-runs.json" has no at
-    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    When I run "pubfleet fleet-runs check fleet-runs.json"
     Then it fails
     And stderr mentions "run updates: needs at, when or both, or by_hand: nothing would start it"
 
   Scenario: A run that only a person starts needs neither, and is never due
     Given the run "wave" in "fleet-runs.json" is {"workflow": "Sustenaut/release-controlplane/.github/workflows/release-wave.yml", "by_hand": true}
-    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    When I run "pubfleet fleet-runs check fleet-runs.json"
     Then it succeeds
     And it prints:
       """
@@ -77,7 +77,7 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
   Scenario Outline: What says when a run starts has no place in one that only a person starts
     Given the run "wave" in "fleet-runs.json" is {"workflow": "Sustenaut/release-controlplane/.github/workflows/release-wave.yml", "by_hand": true}
     And the run "wave" in "fleet-runs.json" has <key> set to <value>
-    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    When I run "pubfleet fleet-runs check fleet-runs.json"
     Then it fails
     And stderr mentions "run wave: <says>"
 
@@ -89,56 +89,56 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
       | late_after_minutes | 60                 | by_hand means only a person starts it, so it takes no late_after_minutes |
       | by_hand            | false              | by_hand must be true, or left out                                        |
 
-  Scenario: --set gives a run that only a person starts no times
+  Scenario: `set` gives a run that only a person starts no times
     Given the run "wave" in "fleet-runs.json" is {"workflow": "Sustenaut/release-controlplane/.github/workflows/release-wave.yml", "by_hand": true}
-    When I run "pubfleet fleet-runs --set wave --at 03:00 fleet-runs.json"
+    When I run "pubfleet fleet-runs set wave --at 03:00 fleet-runs.json"
     Then it fails
     And stderr mentions "not written, fleet-runs.json would be refused"
 
   Scenario: A run name that isn't lower case fails the check
     Given the run "updates" in "fleet-runs.json" is renamed "Updates"
-    When I run "pubfleet fleet-runs --check fleet-runs.json"
+    When I run "pubfleet fleet-runs check fleet-runs.json"
     Then it fails
     And stderr mentions "run Updates: the name must be lower case letters, digits and -"
 
   Scenario: A file that is not JSON fails the check
     Given a file "bad.json" holding "{"
-    When I run "pubfleet fleet-runs --check bad.json"
+    When I run "pubfleet fleet-runs check bad.json"
     Then it fails
     And stderr mentions "bad.json can't be read as JSON"
 
   Scenario: A file of another version fails the check
     Given a file "bad.json" holding "{"version": 2, "runs": {}}"
-    When I run "pubfleet fleet-runs --check bad.json"
+    When I run "pubfleet fleet-runs check bad.json"
     Then it fails
     And stderr mentions "version must be 1"
 
   # --- The owner and the workflows -----------------------------------------------------
 
   Scenario: Another owner's workflow fails the check with --owner
-    When I run "pubfleet fleet-runs --check --owner schryer fleet-runs.json"
+    When I run "pubfleet fleet-runs check --owner schryer fleet-runs.json"
     Then it fails
     And stderr mentions "run security: Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml is not schryer's"
 
   Scenario: The owner's own workflows pass, whatever the case
-    When I run "pubfleet fleet-runs --check --owner sustenaut fleet-runs.json"
+    When I run "pubfleet fleet-runs check --owner sustenaut fleet-runs.json"
     Then it succeeds
 
   Scenario: A workflow that declares each input passes
     Given the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" declares the inputs "passes"
-    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    When I run "pubfleet fleet-runs check --workflows workflows fleet-runs.json"
     Then it succeeds
 
   Scenario: An input the workflow doesn't declare fails the check
     Given the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" declares the inputs "pubrules"
-    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    When I run "pubfleet fleet-runs check --workflows workflows fleet-runs.json"
     Then it fails
     And stderr mentions "run updates: Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml declares no input passes"
 
   Scenario Outline: What a run asks of the person who starts it is an input of the workflow too
     Given the run "updates" in "fleet-runs.json" has asks set to {"package": "due"}
     And the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" declares the inputs "<inputs>"
-    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    When I run "pubfleet fleet-runs check --workflows workflows fleet-runs.json"
     Then it <ends>
 
     Examples:
@@ -149,7 +149,7 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
   Scenario Outline: An input the workflow requires, with no default, must have a value: <case>
     Given the run "updates" in "fleet-runs.json" has <part> set to <value>
     And the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" requires the input "package"<default>
-    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    When I run "pubfleet fleet-runs check --workflows workflows fleet-runs.json"
     Then it <ends>
     And stderr <says> "fleet-nightly.yml requires the input package and gives it no default"
 
@@ -163,25 +163,25 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
     Given the run "updates" in "fleet-runs.json" has inputs set to {"package": "x"}
     And the run "security" in "fleet-runs.json" has inputs set to {"package": "x"}
     And the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" requires the input "package"
-    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    When I run "pubfleet fleet-runs check --workflows workflows fleet-runs.json"
     Then it succeeds
 
   Scenario: A workflow that can't be dispatched fails the check
     Given the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" runs only on a schedule
-    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    When I run "pubfleet fleet-runs check --workflows workflows fleet-runs.json"
     Then it fails
     And stderr mentions "has no workflow_dispatch, so it can't be started"
 
   Scenario: A workflow the caller didn't fetch fails the check
     Given a directory "workflows"
-    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    When I run "pubfleet fleet-runs check --workflows workflows fleet-runs.json"
     Then it fails
     And stderr mentions "run security: Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml is not in the --workflows directory"
 
   # --- Changing when a run starts, as a person or a scheduler does ------------------------
 
-  Scenario: --set changes a run's times and writes the file in its one form
-    When I run "pubfleet fleet-runs --set updates --at 03:10,15:10 --late-after 120 fleet-runs.json"
+  Scenario: `set` changes a run's times and writes the file in its one form
+    When I run "pubfleet fleet-runs set updates --at 03:10,15:10 --late-after 120 fleet-runs.json"
     Then it succeeds
     And it prints:
       """
@@ -189,22 +189,32 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
       """
     And the run "updates" in "fleet-runs.json" starts at "03:10, 15:10"
     And "fleet-runs.json" is in its canonical form
-    And "pubfleet fleet-runs --check fleet-runs.json" still succeeds
+    And "pubfleet fleet-runs check fleet-runs.json" still succeeds
 
-  Scenario: --set narrows a run to some days, and every widens it again
-    When I run "pubfleet fleet-runs --set updates --days sat,sun fleet-runs.json"
-    And I run "pubfleet fleet-runs --set updates --days every fleet-runs.json"
+  Scenario: `set` narrows a run to some days, and every widens it again
+    When I run "pubfleet fleet-runs set updates --days sat,sun fleet-runs.json"
+    And I run "pubfleet fleet-runs set updates --days every fleet-runs.json"
     Then it succeeds
     And the run "updates" in "fleet-runs.json" has no days
 
-  Scenario: --set refuses what the check would, and writes nothing
-    When I run "pubfleet fleet-runs --set updates --at 02:41,04:00 fleet-runs.json"
+  Scenario: --check says that the file would change, and changes nothing
+    When I run "pubfleet fleet-runs set updates --at 03:10 --check fleet-runs.json"
+    Then the exit code is 1
+    And the run "updates" in "fleet-runs.json" starts at "02:41"
+
+  Scenario: --check ends with 0 when the file says it already
+    When I run "pubfleet fleet-runs set updates --at 03:10 fleet-runs.json"
+    And I run "pubfleet fleet-runs set updates --at 03:10 --check fleet-runs.json"
+    Then it succeeds
+
+  Scenario: `set` refuses what the check would, and writes nothing
+    When I run "pubfleet fleet-runs set updates --at 02:41,04:00 fleet-runs.json"
     Then it fails
     And stderr mentions "not written, fleet-runs.json would be refused"
     And the run "updates" in "fleet-runs.json" starts at "02:41"
 
-  Scenario: --set doesn't add a run
-    When I run "pubfleet fleet-runs --set sweep --at 03:00 fleet-runs.json"
+  Scenario: `set` doesn't add a run
+    When I run "pubfleet fleet-runs set sweep --at 03:00 fleet-runs.json"
     Then it fails
     And stderr mentions "has no run sweep; adding a run is a person's edit"
 

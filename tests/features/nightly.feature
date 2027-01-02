@@ -138,14 +138,14 @@ Feature: The nightly keeps every governed repository current, through a pull req
       -m pip install --quiet --no-deps https://github.com/Sustenaut/pubfleet/releases/download/v0.1.0/pubfleet-0.1.0-py3-none-any.whl
       -m pip install --quiet --no-deps */pubrules-0.51.0-py3-none-any.whl
       """
-    And "pubfleet" was run with "pubrules-api --check"
+    And "pubfleet" was run with "pubrules-api"
     And it does not print "::warning::"
 
   Scenario: A latest pubrules whose api changed goes back to the one pubfleet's lock pins, with a warning
     Given a stand-in "python"
     And a stand-in "pubfleet" that answers in turn:
       | args                 | exit | stderr                                       |
-      | pubrules-api --check | 1    | confined: tested on one shape, installed is another |
+      | pubrules-api | 1    | confined: tested on one shape, installed is another |
       | --version            | 0    |                                              |
     And a stand-in "pubrules"
     And a stand-in "gh" that answers in turn:

@@ -120,14 +120,14 @@ Feature: The nightly names why a repository's update failed
   Scenario: A rule can say that a person handles a cause
     Given a scratch directory
     And a file "healing.json" holding "{"version": 1, "rules": {"nightly/no-job": {"mode": "report", "why": "w"}}}"
-    When I run "pubfleet healing --check healing.json"
+    When I run "pubfleet healing check healing.json"
     Then it succeeds
     And it prints "1 rule, sound"
 
   Scenario Outline: A rule for <cause> at <mode> is refused
     Given a scratch directory
     And a file "healing.json" holding "{"version": 1, "rules": {"nightly/<cause>": {"mode": "<mode>", "why": "w"}}}"
-    When I run "pubfleet healing --check healing.json"
+    When I run "pubfleet healing check healing.json"
     Then it fails
     And stderr mentions "<says>"
 

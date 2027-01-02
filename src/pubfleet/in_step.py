@@ -37,6 +37,7 @@ from difflib import SequenceMatcher
 from pathlib import Path, PurePosixPath
 from typing import Any, TypeVar
 
+from pubcli import No
 from pubrules.api import version_key
 
 from .git import git
@@ -370,7 +371,7 @@ def step(root: Path) -> dict[str, Any]:
         return {"outcome": "stepped", "files": []}
     files = [f for f in git(root, "diff", "--name-only", "-z", "--diff-filter=U").text().split("\0") if f]
     if not files:
-        raise RuntimeError(f"git merge failed: {said.error_text().strip()}")
+        raise No(f"git merge failed: {said.error_text().strip()}")
     left = []
     for path in files:
         try:

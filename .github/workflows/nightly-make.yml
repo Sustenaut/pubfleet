@@ -115,10 +115,7 @@ jobs:
       # The floors file, from the input, checked as pubrules will read it.
       - if: inputs.floors != ''
         id: floors
-        run: |
-          printf '%s' "$FLOORS_JSON" > "$RUNNER_TEMP/floors.json"
-          pubfleet floors --check "$RUNNER_TEMP/floors.json"
-          echo "path=$RUNNER_TEMP/floors.json" >> "$GITHUB_OUTPUT"
+        run: pubfleet/.github/nightly/floors.sh
         env: { FLOORS_JSON: '${{ inputs.floors }}' }
       # The healing rules, from the input. Not checked here: what can't be used is warned of
       # and only reported, and the floors go in as on any night.

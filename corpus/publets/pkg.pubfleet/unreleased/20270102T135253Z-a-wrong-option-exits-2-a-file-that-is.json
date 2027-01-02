@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "A wrong option exits 2, a file that is missing 66, one that is wrong 65 and a service that does not answer 69. Exit 1 of `variables check` and `runners check` means a difference only"
+}

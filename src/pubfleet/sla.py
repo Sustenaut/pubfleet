@@ -1,7 +1,7 @@
 """The SLA block of a state file, and what pubfleet derives from it.
 
-    pubfleet sla --derive [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
-    pubfleet sla --budget [--state FILE] [--replicas SERVICE/SENDER=N ...]
+    pubfleet sla derive [--state FILE] [--replicas SERVICE/SENDER=N ...] [--offline]
+    pubfleet sla budget [--state FILE] [--replicas SERVICE/SENDER=N ...]
 
 The block holds the owner's tiers, once, each service's tiers for its senders and its
 address, and the two repositories it gives the whole to (block_problems, below, says
@@ -68,11 +68,14 @@ from __future__ import annotations
 import json
 import math
 import re
-import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from pubcli import BadData, UsageError
+
+from .files import read_json
 from .github import GitHub
+from .notes import problem
 
 
 BLOCK = "SLA"
@@ -492,18 +495,15 @@ def parse_replicas(given: list[str]) -> dict[str, int]:
     out = {}
     for item in given:
         if not (m := REPLICA.fullmatch(item)):
-            sys.exit(f"pubfleet sla: --replicas takes SERVICE/SENDER=N, not {item}")
+            raise UsageError(f"--replicas takes SERVICE/SENDER=N, not {item}")
         out[m.group(1)] = int(m.group(2))
     return out
 
 
 def run(path: Path, what: str, replicas: list[str], offline: bool, api: GitHub | None = None) -> int:
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        sys.exit(f"pubfleet sla: {path}: {e}")
+    state = read_json(path)
     if not isinstance(state, dict) or BLOCK not in state:
-        sys.exit(f"pubfleet sla: {path} has no {BLOCK} block")
+        raise BadData(f"{path} has no {BLOCK} block")
     try:
         if what == "budget":
             used = budget(numbers(read(state[BLOCK]), parse_replicas(replicas)))
@@ -511,8 +511,8 @@ def run(path: Path, what: str, replicas: list[str], offline: bool, api: GitHub |
             derived = derive(state, parse_replicas(replicas), None if offline else api or GitHub())
             used = derived["budget"]
     except SlaError as e:
-        sys.exit(f"pubfleet sla: {path}: its {BLOCK} block: {e}")
+        raise BadData(f"{path}: its {BLOCK} block: {e}") from None
     print(json.dumps(used if what == "budget" else derived, indent=2))
     for line in over(used):
-        print(f"pubfleet sla: {path}: {line}", file=sys.stderr)
+        problem(f"{path}: {line}")
     return 1 if over(used) else 0

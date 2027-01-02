@@ -70,7 +70,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
           "node_modules/alias": {"name": "@a/real", "version": "1.0.0", "integrity": "sha512-d="},
           "node_modules/linked": {"link": true, "resolved": "packages/linked"}}}
         """
-      When I run "pubfleet third-party --locks base head --out moved.json"
+      When I run "pubfleet third-party locks base head --output moved.json"
       Then it succeeds
       And it prints "6 new third-party versions"
       And the new versions are:
@@ -91,7 +91,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         """
         six==1.10.0 --hash=sha256:bb
         """
-      When I run "pubfleet third-party --locks base head --out moved.json"
+      When I run "pubfleet third-party locks base head --output moved.json"
       Then the new versions are:
         | ecosystem | name | version | hashes    | have             |
         | pypi      | six  | 1.10.0  | sha256:bb | 1.16.0 sha256:aa |
@@ -106,7 +106,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         pubrules==0.78.0 --hash=sha256:aa
         pubrules-helper==1.0.0 --hash=sha256:bb
         """
-      When I run "pubfleet third-party --locks base head --out moved.json"
+      When I run "pubfleet third-party locks base head --output moved.json"
       Then the new versions are:
         | ecosystem | name            | version | hashes    | have |
         | pypi      | pubrules-helper | 1.0.0   | sha256:bb | none |
@@ -155,7 +155,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         version = "1.0.0"
         source = { git = "https://github.com/a/right#abc" }
         """
-      When I run "pubfleet third-party --locks base head --out moved.json"
+      When I run "pubfleet third-party locks base head --output moved.json"
       Then it succeeds
       And there are no new versions
       And the notes are:
@@ -188,7 +188,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         odd===first --hash=sha256:aa
         exact===1.0 --hash=sha256:aa
         """
-      When I run "pubfleet third-party --locks base head --out moved.json"
+      When I run "pubfleet third-party locks base head --output moved.json"
       Then it succeeds
       And the new versions are:
         | ecosystem | name  | version | hashes    | have |
@@ -239,7 +239,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         type = "legacy"
         url = "https://example.org/simple"
         """
-      When I run "pubfleet third-party --locks base head --out moved.json"
+      When I run "pubfleet third-party locks base head --output moved.json"
       Then the new versions are:
         | ecosystem | name | version | hashes    | have |
         | pypi      | left | 1.0.0   | sha256:aa | none |
@@ -261,7 +261,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         """
         {"lockfileVersion": 1, "dependencies": {"right": {"version": "1.0.0"}}}
         """
-      When I run "pubfleet third-party --locks base head --out moved.json"
+      When I run "pubfleet third-party locks base head --output moved.json"
       Then the new versions are:
         | ecosystem | name | version | hashes    | have |
         | npm       | left | 1.0.0   | sha512-a= | none |
@@ -280,7 +280,7 @@ Feature: pubfleet third-party reports what the third-party versions a pull reque
         ruff>=0.1
         -r other.txt
         """
-      When I run "pubfleet third-party --locks base head --out moved.json"
+      When I run "pubfleet third-party locks base head --output moved.json"
       Then the new versions are:
         | ecosystem | name | version | hashes | have   |
         | pypi      | six  | 1.16.0  |        | 1.15.0 |

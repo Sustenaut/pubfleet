@@ -314,7 +314,7 @@ jobs:
       app-key: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
 
   # An issue in the state repository for each cause without a healing rule (pubfleet healing
-  # --issues). Its token may write issues there and nothing else, and is made in this job alone,
+  # issues). Its token may write issues there and nothing else, and is made in this job alone,
   # which runs no repository's code: what the jobs told is read as data. The log has counts only.
   issues:
     needs: [report, update]
@@ -351,11 +351,7 @@ jobs:
       - if: steps.app.outputs.token == ''
         run: echo "::warning::No token for issues in the state repository. Does the nightly's App have the permission Issues, read and write, there?"
       - if: steps.app.outputs.token != ''
-        run: |
-          mkdir -p told
-          printf '%s' "$HEALING_JSON" > healing.json
-          pubfleet healing --issues told --repo "$ISSUES" --governed "$REPOS" --passes "$PASSES" healing.json | tee -a "$GITHUB_STEP_SUMMARY"
-        shell: bash
+        run: pubfleet/.github/nightly/issues.sh
         env:
           GH_TOKEN: '${{ steps.app.outputs.token }}'
           HEALING_JSON: '${{ inputs.healing }}'

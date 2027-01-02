@@ -39,7 +39,7 @@ hand_over() {
 healed=$(mktemp)
 raise_here() {
   echo '{"repaired": [], "left": []}' > "$healed"
-  pubfleet heal floors "$FLOORS" ${HEALING:+--rules "$HEALING"} "$@" --out "$healed"
+  pubfleet heal floors "$FLOORS" ${HEALING:+--rules "$HEALING"} "$@" --output "$healed"
 }
 
 # Sets $left_causes to what was left, as JSON, and $on_trial to what the repairs a person

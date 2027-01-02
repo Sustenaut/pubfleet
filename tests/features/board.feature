@@ -206,7 +206,7 @@ Feature: The board grades every listed repository A to E
   Scenario: pubfleet board writes board.json and index.html from a recorded build
     Given a file "recorded.json" copied from "tests/fixtures/board/recorded.json"
     And a file "repos.json" copied from "tests/fixtures/board/repos.json"
-    When I run "pubfleet board --out site --replay recorded.json --repos repos.json"
+    When I run "pubfleet board --output site --replay recorded.json --repos repos.json"
     Then it succeeds
     And it prints "3 repos:"
     And "site/board.json" lists the repositories worst first

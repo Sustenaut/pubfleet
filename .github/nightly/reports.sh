@@ -5,7 +5,7 @@
 #
 # For each pull request the night told of it finds the third-party run on its head
 # (third-party.yml; a repository without that workflow is passed over) and writes to $REPORTS a
-# line of what its report says (pubfleet third-party --told): how many versions are new, and
+# line of what its report says (pubfleet third-party told): how many versions are new, and
 # which are to look at. Where there is none to read, the line says why:
 #
 #   pending     the run has not ended, or there is none on the head yet
@@ -50,7 +50,7 @@ one() {  # one PR
   read -r artifact size <<<"$found"
   if ! { [[ "$size" =~ ^[0-9]+$ ]] && ((size <= most)) \
       && gh api "repos/$REPO/actions/artifacts/$artifact/zip" > "$zip" \
-      && python -I -m pubfleet.cli third-party --told "$zip" --repo "$REPO" --pr "$pr" --run "$run" >> "$REPORTS"; }; then
+      && python -I -m pubfleet.cli third-party told "$zip" --repo "$REPO" --pr "$pr" --run "$run" >> "$REPORTS"; }; then
     none "$pr" "$run" unreadable
   fi
 }

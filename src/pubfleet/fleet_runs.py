@@ -1,8 +1,8 @@
 """`pubfleet fleet-runs`: a state repository's fleet-runs.json, the fleet-wide runs a
 control plane starts on a schedule (release-state's, which the convergence engine reads).
 
-    pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] [FILE]
-    pubfleet fleet-runs --set NAME [--at HH:MM,...] [--days DAY,...|every] [--late-after MINUTES] [FILE]
+    pubfleet fleet-runs check [--owner OWNER] [--workflows DIR] [FILE]
+    pubfleet fleet-runs set NAME [--at HH:MM,...] [--days DAY,...|every] [--late-after MINUTES] [FILE]
 
 A run is one named fleet-wide transformation: a workflow the engine dispatches, the
 inputs it hands it, and when. For example the nightly's two passes:
@@ -43,7 +43,7 @@ fetches the workflows.
 `--set` changes when an existing run starts, and nothing else, then writes the file
 back in its one canonical form (sorted keys, two-space indent): the writer a person
 or a scheduler uses, so a change committed to git is a one-line diff, and a file that
-would fail --check is never written. Adding or removing a run stays a person's edit.
+would fail `check` is never written. Adding or removing a run stays a person's edit.
 `slots` and `due` say when a run falls due, for whoever starts
 it and for the rule that notices a time that passed with no run.
 """
@@ -53,14 +53,16 @@ from __future__ import annotations
 import datetime
 import json
 import re
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from pubcli import BadData, UsageError
 import yaml
 
-NAME = "pubfleet fleet-runs"
+from .files import read_json
+from .notes import problem
+
 VERSION = 1
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 PLACES = ("due",)  # where the values of an input that `asks` names may come from
@@ -231,21 +233,20 @@ def input_problems(block: dict, workflows: Path) -> list[str]:
 
 
 def load(path: Path) -> dict:
-    try:
-        block = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        sys.exit(f"{NAME}: {path} can't be read as JSON: {e}")
-    found = problems(block)
-    if found:
-        sys.exit(f"{NAME}: {path}:\n" + "\n".join(f"  {p}" for p in found))
+    block = read_json(path)
+    if found := problems(block):
+        raise BadData(f"{path}: {'; '.join(found)}")
     return block
 
 
 def check(path: Path, owner: str | None, workflows: Path | None) -> int:
-    block = load(path)
-    found = (owner_problems(block, owner) if owner else []) + (input_problems(block, workflows) if workflows else [])
+    block = read_json(path)
+    found = problems(block) or ((owner_problems(block, owner) if owner else [])
+                                + (input_problems(block, workflows) if workflows else []))
+    for p in found:
+        problem(f"{path}: {p}")
     if found:
-        sys.exit(f"{NAME}: {path}:\n" + "\n".join(f"  {p}" for p in found))
+        return 1
     names = ", ".join(sorted(block["runs"])) or "none"
     print(f"{path.name}: {len(block['runs'])} runs ({names})")
     return 0
@@ -282,11 +283,13 @@ def dump(block: dict) -> str:
     return json.dumps(block, indent=2, sort_keys=True) + "\n"
 
 
-def change(path: Path, name: str, at: list[str] | None, days: list[str] | None, late: int | None) -> int:
-    """Set the times, days or lateness of the run `name`, refusing a result --check would."""
+def change(path: Path, name: str, at: list[str] | None, days: list[str] | None, late: int | None,
+           *, look: bool = False) -> int:
+    """Set the times, days or lateness of the run `name`, refusing a result `check` would. With `look`,
+    write nothing, and end with 1 when the file would change."""
     block = load(path)
     if name not in block["runs"]:
-        sys.exit(f"{NAME}: {path.name} has no run {name}; adding a run is a person's edit")
+        raise UsageError(f"{path.name} has no run {name}; adding a run is a person's edit")
     run = block["runs"][name]
     if at is not None:
         run["at"] = at
@@ -299,8 +302,10 @@ def change(path: Path, name: str, at: list[str] | None, days: list[str] | None, 
         run["late_after_minutes"] = late
     found = problems(block)
     if found:
-        sys.exit(f"{NAME}: not written, {path.name} would be refused:\n" + "\n".join(f"  {p}" for p in found))
-    path.write_text(dump(block), encoding="utf-8")
+        raise UsageError(f"not written, {path.name} would be refused: {'; '.join(found)}")
+    changes = dump(block) != path.read_text(encoding="utf-8")
+    if not look:
+        path.write_text(dump(block), encoding="utf-8")
     print(f"{path.name}: run {name} at {', '.join(run.get('at', [])) or 'no time'}"
           f"{' on ' + ', '.join(run['days']) if 'days' in run else ''}, late after {run['late_after_minutes']} minutes")
-    return 0
+    return 1 if look and changes else 0

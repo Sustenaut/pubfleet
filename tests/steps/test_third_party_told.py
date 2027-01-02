@@ -148,7 +148,7 @@ def gathered(night, capsys):
     lines = [json.loads(line) for line in (night["tmp"] / "reports.json").read_text().splitlines()]
     report = _at(night, ZIP)
     if lines and report.exists():  # the same answer from the command run in this process
-        assert cli.main(["third-party", "--told", str(report), "--repo", "o/a", "--pr", "7", "--run", "42"]) == 0
+        assert cli.main(["third-party", "told", str(report), "--repo", "o/a", "--pr", "7", "--run", "42"]) == 0
         here = json.loads(capsys.readouterr().out)
         assert here == lines[0] or "why" in lines[0], (here, lines, done.stderr)
     return lines
@@ -176,20 +176,19 @@ def is_none(lines, why, run):
     assert lines == [{"repo": "o/a", "pr": 7, "run": {"its run": 42, "no run": None}[run], "why": why}]
 
 
-def _stopped(*arguments):
-    with pytest.raises(SystemExit) as stopped:
-        cli.main(["third-party", *arguments])
-    return str(stopped.value)
+def _stopped(capsys, *arguments):
+    assert cli.main(["third-party", *arguments]) == 2
+    return capsys.readouterr().err
 
 
-@when("--told is run without the pull request", target_fixture="said")
-def told_bare():
-    return _stopped("--told", "report.zip")
+@when("told is run without the pull request", target_fixture="said")
+def told_bare(capsys):
+    return _stopped(capsys, "told", "report.zip")
 
 
-@when("--read is run without --out", target_fixture="said")
-def read_bare():
-    return _stopped("--read", "moved.json")
+@when("read is run without --output", target_fixture="said")
+def read_bare(capsys):
+    return _stopped(capsys, "read", "moved.json")
 
 
 @then(parsers.parse('it stops with "{text}"'))

@@ -1,4 +1,4 @@
-"""`pubfleet variables --check | --apply`: keep repositories' GitHub variables to a state file.
+"""`pubfleet variables check` and `set`: keep repositories' GitHub variables to a state file.
 
 A repository's pubrules.json names the variables it reads, never their values, and
 may name the workflow that takes them in, to run once one changes:
@@ -15,14 +15,14 @@ A string goes to GitHub as it is. Anything else is JSON, kept structured in the 
 so a diff shows the entry that changed, and sent compact, in the file's order. A JSON
 value matches what GitHub holds when that parses to the same thing, however spaced.
 
-`--check` changes nothing: it prints how each repository's variables differ from the
-state, and fails when one does. `--apply` sets those that differ, and then runs the
+`check` changes nothing: it prints how each repository's variables differ from the
+state, and fails when one does. `set` sets those that differ, and then runs the
 repository's `deploy` workflow on its default branch, once, if it set any. Neither
 touches a variable the state leaves out, nor removes one: dropping a variable is a
 deliberate step by hand. Each acts on every repository in the state with variables,
 or those named (NAME or OWNER/NAME), or those a repos file lists. It reads through
 `gh`, with a token that can read the repositories' pubrules.json and variables, and,
-for --apply, write their variables and run their workflows.
+for `set`, write their variables and run their workflows.
 
 A state with an SLA block (pubfleet.sla) also gives repositories the variables derived
 from it: each service's CALL_LOG_DEADLINE_SECONDS and CALL_LOG_METRIC_SECONDS, and observability's
@@ -43,10 +43,10 @@ from __future__ import annotations
 
 import difflib
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
+from pubcli import BadData, UsageError
 from pubrules.api import VARIABLES_BLOCK as BLOCK
 from pubrules.api import read_repos, variable_defaults, variable_name_problem
 from pubrules.api import variables_problems
@@ -148,7 +148,7 @@ def undeclared(block: dict, values: dict) -> list[str]:
 def derived(state: dict) -> dict[str, dict[str, Any]]:
     """The variables the state's SLA block gives each repository, by name. The monitoring
     repository is given none: its Terraform reads its selections, which `pubfleet sla
-    --derive` makes."""
+    derive` makes."""
     from . import sla  # noqa: PLC0415 - sla reads pubrules' block, which state checks first
 
     if sla.BLOCK not in state:
@@ -181,13 +181,13 @@ def chosen(state: dict, names: list[str], repos_file: Path | None) -> list[str]:
     for name in names:
         own, _, short = name.rpartition("/")
         if own and own.lower() != owner.lower():
-            sys.exit(f"pubfleet variables: {name} is not one of {owner}'s, as the state is")
+            raise UsageError(f"{name} is not one of {owner}'s, as the state is")
         if short not in state["repos"]:
-            sys.exit(f"pubfleet variables: the state names no repository {short}")
+            raise UsageError(f"the state names no repository {short}")
         if short in has:
             out.append(short)
         elif not repos_file:
-            sys.exit(f"pubfleet variables: the state gives {short} no variables")
+            raise UsageError(f"the state gives {short} no variables")
     return out
 
 
@@ -255,29 +255,26 @@ def one(api: GitHub, slug: str, values: dict, apply: bool, setter,
 
 
 def run(path: Path, names: list[str], apply: bool, repos_file: Path | None = None,
-        api: GitHub | None = None, setter=None) -> int:
-    from .state import shape  # noqa: PLC0415 - state reads this module's value_problems
+        api: GitHub | None = None, setter=None) -> tuple[bool, bool]:
+    """Print how each differs, set those with `apply`, and say whether any differs and whether
+    something failed."""
+    from .state import load  # noqa: PLC0415 - state reads this module's value_problems
     api = api or GitHub()
     setter = setter or api.set
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        sys.exit(f"pubfleet variables: {path}: {e}")
-    if bad := shape(state):
-        sys.exit(f"pubfleet variables: {path}: {'; '.join(bad)}")
+    state = load(path)
     repos = chosen(state, names, repos_file)
     if not repos:
         print(f"{path}: no repository of {state['owner']} has variables")
-        return 0
+        return False, False
     from .sla import SlaError  # noqa: PLC0415
     try:
         has = wanted(state)
     except SlaError as e:
-        sys.exit(f"pubfleet variables: {path}: its SLA block: {e}")
+        raise BadData(f"{path}: its SLA block: {e}") from None
     differs = failed = False
     for name in repos:
         values, names_derived = has[name]
         lines, d, f = one(api, f"{state['owner']}/{name}", values, apply, setter, names_derived)
         print("\n".join(lines))
         differs, failed = differs or d, failed or f
-    return 1 if failed or (differs and not apply) else 0
+    return differs, failed

@@ -303,7 +303,7 @@ exit 2
 
 # pubfleet as it is, except `nightly-causes`, which says $CAUSES of a commit and $NO_VERSIONS of
 # none, and `heal floors`: raise what $MOVE names (a line of Cargo.lock), print the
-# report, and write $HEALED, what was repaired and left by cause, to --out.
+# report, and write $HEALED, what was repaired and left by cause, to --output.
 FAKE_PUBFLEET = f"""#!/usr/bin/env bash
 if [ "$1" = "nightly-causes" ]; then
   echo "$*" >> "$GH_LOG.causes"
@@ -679,7 +679,7 @@ def floors_input(workflow):
     for trigger in ("workflow_call", "workflow_dispatch"):
         assert "floors" in workflow["data"][True][trigger]["inputs"]
     step = next(s for s in _make_steps() if s.get("id") == "floors")
-    assert 'pubfleet floors --check "$RUNNER_TEMP/floors.json"' in step["run"]
+    assert step["run"] == "pubfleet/.github/nightly/floors.sh"
 
 
 # --- The floors on top of the bumps (update.sh) ---------------------------------------
