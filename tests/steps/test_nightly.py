@@ -8,6 +8,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -25,6 +26,7 @@ GITHUB = Path(__file__).resolve().parents[2] / ".github"
 SCRIPT = GITHUB / "nightly" / "update.sh"
 SECURITY = GITHUB / "nightly" / "security.sh"
 UPDATE = GITHUB / "nightly" / "update.sh"
+MAKES = {SECURITY: GITHUB / "nightly" / "security-make.sh", UPDATE: GITHUB / "nightly" / "update-make.sh"}
 NOW = 1798617600  # 30 December 2026, 08:00 UTC: when the message scenarios are written
 
 
@@ -60,33 +62,45 @@ def updates_open(workflow):
 @then("its script re-tests the pins alone when CI fails")
 def retests(workflow):
     script = workflow["script"]
-    assert '"$pins:$branch"' in script and '"${commits[0]}" = pins' in script
-    assert script.index('wait_ci "$head"') < script.index('wait_ci "$pins"')
+    assert '"$alone:refs/heads/$branch"' in script
+    assert script.index('wait_ci "$head"') < script.index('wait_ci "$alone"')
+
+
+def _workflow(name):
+    return yaml.safe_load((GITHUB / "workflows" / name).read_text())
 
 
 def _steps(workflow):
-    return workflow["data"]["jobs"]["update"]["steps"]
+    """The steps of the job that holds the App's key, which is not the parsed workflow's own."""
+    return _land_steps()
+
+
+def _land_steps():
+    return _workflow("nightly-land.yml")["jobs"]["land"]["steps"]
+
+
+def _make_steps():
+    return _workflow("nightly-make.yml")["jobs"]["make"]["steps"]
 
 
 @then("each repository's token comes from the Sustenaut nightly app, for that repository alone")
 def app_token(workflow):
     app = next(s for s in _steps(workflow) if s.get("id") == "app")
     assert re.fullmatch(r"actions/create-github-app-token@[0-9a-f]{40}", app["uses"])
-    assert app["if"] == "env.CLIENT_ID != ''"
-    update_job = workflow["data"]["jobs"]["update"]
-    assert update_job["env"]["CLIENT_ID"] == "${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}"
+    handed = workflow["data"]["jobs"]["update"]["secrets"]
+    assert handed == {"client-id": "${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}",
+                      "app-key": "${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}"}
     given = app["with"]
     assert given["client-id"] == "${{ env.CLIENT_ID }}"
     assert "app-id" not in given
-    assert given["private-key"] == "${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}"
+    assert given["private-key"] == "${{ secrets.app-key }}"
     assert given["owner"] == "${{ steps.where.outputs.owner }}"
     assert given["repositories"] == "${{ steps.where.outputs.name }}"
-    update = next(s for s in _steps(workflow) if "update.sh" in s.get("run", ""))
     # Each script that waits can mint the next token.
-    for script in ("security.sh", "update.sh", "deploys.sh"):
+    for script, token in (("security.sh", "app"), ("update.sh", "app"), ("deploys.sh", "app-deploys")):
         step = next(s for s in _steps(workflow) if script in s.get("run", ""))
         assert step["env"]["APP_KEY"] == given["private-key"], script
-    assert update["env"]["GH_TOKEN"] == "${{ steps.app-updates.outputs.token || steps.token.outputs.token }}"
+        assert step["env"]["GH_TOKEN"] == f"${{{{ steps.{token}.outputs.token }}}}", script
 
 
 @then("the token may write only contents, pull requests and workflows, and read actions")
@@ -98,17 +112,19 @@ def app_permissions(workflow):
 
     write = {"permission-contents": "write", "permission-pull-requests": "write",
              "permission-workflows": "write", "permission-actions": "read"}
-    assert asked("app") == write and asked("app-updates") == write
+    assert asked("app") == write
     assert asked("app-deploys") == {"permission-contents": "read", "permission-actions": "read"}
 
 
-@then("without the app it falls back to PUBRULES_BUMP_TOKEN with a warning")
-def fallback(workflow):
-    token = next(s for s in _steps(workflow) if s.get("id") == "token")
-    assert token["env"]["BUMP_TOKEN"] == "${{ secrets.PUBRULES_BUMP_TOKEN }}"
-    assert "::warning::No client-id or NIGHTLY_APP_CLIENT_ID" in token["run"]
-    assert token["run"].index("APP_TOKEN") < token["run"].index("BUMP_TOKEN")
-    assert "GH_TOKEN" not in workflow["data"]["jobs"]["update"].get("env", {})
+@then("without the app it only reports, with a warning")
+def no_app(workflow):
+    jobs = workflow["data"]["jobs"]
+    asked = next(s for s in jobs["report"]["steps"] if s.get("id") == "app")
+    assert "::warning::No client-id or NIGHTLY_APP_CLIENT_ID" in asked["run"]
+    for job in ("update", "issues", "message"):
+        assert "needs.report.outputs.app == 'true'" in jobs[job]["if"], job
+    everything = "".join(f.read_text() for f in GITHUB.rglob("*") if f.is_file())
+    assert "BUMP_TOKEN" not in everything
 
 
 @then(parsers.parse('it can be called with the input "{name}" and the secrets "{secrets}"'))
@@ -116,7 +132,6 @@ def called(workflow, name, secrets):
     call = workflow["data"][True]["workflow_call"]
     assert call["inputs"][name]["required"] is True
     assert set(call["secrets"]) == set(secrets.split(", "))
-    assert "NIGHTLY_APP" not in workflow["data"]["jobs"]["update"]["env"]["REPO"]
 
 
 @then("run by hand it takes the same repos input")
@@ -139,19 +154,23 @@ def only_governed(workflow):
     report = next(s for s in workflow["data"]["jobs"]["report"]["steps"] if s.get("id") == "report")
     assert "select(.govern)" in report["run"]
     assert report["env"]["REPOS"] == "${{ inputs.repos }}"
-    assert workflow["data"]["jobs"]["update"]["if"] == "needs.report.outputs.repos != '[]'"
+    update = workflow["data"]["jobs"]["update"]
+    assert update["if"].startswith("needs.report.outputs.repos != '[]'")
+    assert update["strategy"]["matrix"]["repo"] == "${{ fromJSON(needs.report.outputs.repos) }}"
 
 
 @then("it takes pubfleet's script and wheel from the same latest release, whichever repository calls it")
 def same_release(workflow):
     assert workflow["data"]["env"]["PUBFLEET"] == "${{ inputs.pubfleet || github.repository }}"
-    for job, tag in (("report", "${{ steps.wheel.outputs.tag }}"), ("update", "${{ needs.report.outputs.tag }}")):
-        steps = workflow["data"]["jobs"][job]["steps"]
+    assert workflow["data"]["jobs"]["update"]["with"]["tag"] == "${{ needs.report.outputs.tag }}"
+    for steps, tag in ((workflow["data"]["jobs"]["report"]["steps"], "${{ steps.wheel.outputs.tag }}"),
+                       (_make_steps(), "${{ inputs.tag }}"), (_land_steps(), "${{ inputs.tag }}")):
         checkout = next(s for s in steps if s.get("with", {}).get("path") == "pubfleet")
         assert checkout["with"]["repository"] == "${{ env.PUBFLEET }}"
         assert checkout["with"]["ref"] == tag
         assert any("pubfleet/.github/nightly/install.sh" in s.get("run", "") for s in steps)
-    assert '$GITHUB_REPOSITORY' not in "".join(s.get("run", "") for s in _steps(workflow))
+    for name in ("nightly-make.yml", "nightly-land.yml", "nightly-repository.yml"):
+        assert "github.repository }}" not in (GITHUB / "workflows" / name).read_text(), name
 
 
 @then("the pubrules it installs is install.sh's choice, unless the pubrules input names one")
@@ -161,7 +180,7 @@ def pubrules_input(workflow):
         assert on[trigger]["inputs"]["pubrules"]["default"] == ""
     assert workflow["data"]["env"]["PUBRULES_TAG"] == "${{ inputs.pubrules }}"
     assert "releases/download" not in "".join(
-        s.get("run", "") for job in workflow["data"]["jobs"].values() for s in job["steps"]
+        s.get("run", "") for job in workflow["data"]["jobs"].values() for s in job.get("steps", [])
         if "pubrules-" in s.get("run", ""))
 
 
@@ -174,8 +193,8 @@ def ask_pubrel(pubtest_ctx, monkeypatch, tag):
 
 
 @then("it chooses pubrel with pubrel-version.sh, and installs that version")
-def chooses(workflow):
-    steps = _steps(workflow)
+def chooses():
+    steps = _make_steps()
     latest = next(s for s in steps if s.get("id") == "latest")
     assert 'pubrel=$(pubfleet/.github/nightly/pubrel-version.sh "$(latest Sustenaut/pubrel)")' in latest["run"]
     install = next(s for s in steps if "cargo install --locked pubrel" in s.get("run", ""))
@@ -184,12 +203,12 @@ def chooses(workflow):
 
 @when("I read the nightly's update script", target_fixture="script")
 def update_script():
-    return SCRIPT.read_text()
+    return MAKES[UPDATE].read_text()
 
 
 @then("it runs not-backwards.sh before pubrules nightly")
 def guard_first(script):
-    assert script.index("not-backwards.sh") < script.index("pubrules nightly")
+    assert script.index("/not-backwards.sh") < script.index("$(pubrules nightly")
 
 
 @then("its cycles job runs pubfleet cycles on the repos input")
@@ -230,7 +249,6 @@ if [ "$1" = "record" ]; then
   fi
   exit 0
 fi
-if [ -n "${APP_KEY:-}" ]; then echo "$1" >> "$GH_LOG.key-seen"; fi
 # nightly: one commit per word of $NIGHTLY (a file named by it), the body, and the
 # commits' names as its last line, as pubrules nightly prints them.
 if [ "$1" = "nightly" ]; then
@@ -334,14 +352,35 @@ echo $(( $(date +%s) + $(awk '{s += $1} END {print s}' "$SLEPT") ))
 """
 
 
+def _make(night, script):
+    """What the job before hands over: the other half of `script`, in a clone and with an environment
+    of its own, and then whatever the scenario does to it (night["tamper"])."""
+    made = night["tmp"] / "made"
+    shutil.rmtree(made, ignore_errors=True)
+    subprocess.run(["git", "clone", "-q", str(night["tmp"] / "remote.git"), str(made)], check=True)
+    handover = Path(night["env"]["HANDOVER"])
+    handover.unlink(missing_ok=True)
+    env = {k: v for k, v in night["env"].items() if k not in {"APP_KEY", "CLIENT_ID", "TOLD", "MERGED_FILE"}}
+    done = subprocess.run([str(MAKES[script])], cwd=made, env=env, capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    if "tamper" in night:
+        handed = json.loads(handover.read_text())
+        night["tamper"](handed, made)
+        handover.write_text(json.dumps(handed))
+    if night.get("nothing"):
+        handover.unlink()
+    return done.stdout + done.stderr
+
+
 def _run(night, script):
+    said = _make(night, script) if script in MAKES else ""
     result = subprocess.run([str(script)], cwd=night["clone"], env=night["env"],  # noqa: PLW1510 - its code is the result
                             capture_output=True, text=True, timeout=60)
 
     def text(name):
         return (night["tmp"] / name).read_text() if (night["tmp"] / name).exists() else ""
 
-    return {"code": result.returncode, "out": result.stdout + result.stderr, "gh": text("gh.log"),
+    return {"code": result.returncode, "out": said + result.stdout + result.stderr, "gh": text("gh.log"),
             "summary": text("summary.md"), "told": [json.loads(ln) for ln in text("told.jsonl").splitlines()],
             "merged": text("merged").strip(), "night": night}
 
@@ -370,7 +409,8 @@ def night(tmp_path, monkeypatch):
            "REPO": "o/r", "GH_TOKEN": "t",
            "GH_LOG": str(tmp_path / "gh.log"), "SLEPT": str(tmp_path / "slept"), "FLOORS": str(tmp_path / "floors.json"),
            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"), "TOLD": str(tmp_path / "told.jsonl"),
-           "MERGED_FILE": str(tmp_path / "merged"), "MOVE": "", "REPORT": ""}
+           "MERGED_FILE": str(tmp_path / "merged"), "HANDOVER": str(tmp_path / "handover.json"),
+           "NIGHTLY_RESULT": str(tmp_path / "result.json"), "MOVE": "", "REPORT": ""}
     return {"clone": clone, "env": env, "tmp": tmp_path}
 
 
@@ -413,9 +453,8 @@ def open_for(night, number, nights):
 
 @given(parsers.parse("last night's security pass opened #{number:d} with the same floors"))
 def same_last_night(night, number):
-    first = subprocess.run([str(SECURITY)], cwd=night["clone"], env=night["env"],  # noqa: PLW1510 - checked below
-                           capture_output=True, text=True, timeout=60)
-    assert first.returncode == 0, first.stdout + first.stderr
+    first = _run(night, SECURITY)
+    assert first["code"] == 0, first["out"]
     log = night["tmp"] / "gh.log"
     create = next(ln for ln in log.read_text().splitlines() if ln.startswith("gh pr create"))
     night["env"]["PR_BODY"] = Path(create.split("--body-file ", 1)[1].strip()).read_text()
@@ -512,22 +551,18 @@ def releases(night):
 def row(ran, category, text):
     assert ran["code"] == 0, ran["out"]
     clone = ran["night"]["clone"]
-    files = subprocess.run(["git", "-C", str(clone), "show", "--name-only", "--format=", "pubrules-security"],
+    files = subprocess.run(["git", "-C", str(clone), "show", "--name-only", "--format=", "origin/pubrules-security"],
                            capture_output=True, text=True, check=True).stdout.split()
     rows = [f for f in files if f.startswith("unreleased/")]
     assert len(rows) == 1, files
-    data = json.loads((clone / rows[0]).read_text())
+    data = json.loads(subprocess.run(["git", "-C", str(clone), "show", f"origin/pubrules-security:{rows[0]}"],
+                                     capture_output=True, text=True, check=True).stdout)
     assert data == {"category": category, "text": text}
 
 
 @given(parsers.parse('pubrules record fails, saying "{why}"'))
 def record_fails(night, why):
     night["env"]["RECORD_FAILS"] = why
-
-
-@given("no floors file is handed in")
-def no_floors(night):
-    night["env"]["FLOORS"] = ""
 
 
 @when("the security pass runs", target_fixture="ran")
@@ -595,33 +630,18 @@ def quiet_repeat(ran):
     assert "already carries tonight's floors" in ran["summary"]
 
 
-@then("it asks GitHub nothing and says so in the summary")
-def nothing(ran):
-    assert ran["code"] == 0 and ran["gh"] == "", ran
-    assert "no floors file was handed in" in ran["summary"]
-
-
 @then("the update script waits while the security pull request is open")
 def bumps_wait(workflow):
     script = workflow["script"]
     assert "--head pubrules-security --state open" in script
-    assert script.index("pubrules-security") < script.index("pubrules nightly")
-
-
-@then("the update job runs the security pass before the update script, both whatever the other does")
-def security_first(workflow):
-    steps = {name: (n, s) for n, s in enumerate(_steps(workflow))
-             for name in ("security.sh", "update.sh", "deploys.sh") if name in s.get("run", "")}
-    order = [steps[name][0] for name in ("security.sh", "update.sh", "deploys.sh")]
-    assert order == sorted(order)
-    assert all(steps[name][1]["if"].startswith("!cancelled()") for name in ("update.sh", "deploys.sh"))
+    assert script.index("pubrules-security") < script.index("\ntake\n")
 
 
 @then("the floors input is checked by pubfleet floors before the pass reads it")
 def floors_input(workflow):
     for trigger in ("workflow_call", "workflow_dispatch"):
         assert "floors" in workflow["data"][True][trigger]["inputs"]
-    step = next(s for s in _steps(workflow) if s.get("id") == "floors")
+    step = next(s for s in _make_steps() if s.get("id") == "floors")
     assert 'pubfleet floors --check "$RUNNER_TEMP/floors.json"' in step["run"]
 
 
@@ -693,10 +713,6 @@ def edited_body(ran, text, heading):
 # --- Passes ------------------------------------------------------------------------------
 
 
-def _workflow_steps(job):
-    return yaml.safe_load((GITHUB / "workflows" / "nightly.yml").read_text())["jobs"][job]["steps"]
-
-
 def _run_of(name):
     data = yaml.safe_load((GITHUB / "workflows" / "nightly.yml").read_text())
     for job in data["jobs"].values():
@@ -707,55 +723,78 @@ def _run_of(name):
 
 
 @pytest.fixture
-def passes_world(tmp_path):
-    return {"fail": set(), "dir": tmp_path}
+def repository_run():
+    """One repository's run of nightly-repository.yml, as far as its jobs' conditions go."""
+    return {"results": {}, "floors": "{}", "go": "true"}
+
+
+def _expression(text, known):
+    """A GitHub expression of this workflow's, evaluated: what `known` says of each name."""
+    text = text.removeprefix("${{ ").removesuffix(" }}").replace("!cancelled()", "True")
+    text = re.sub(r"[a-z]+(?:\.[a-z-]+)+", lambda m: repr(known(m[0])), text)
+    return eval(text.replace("&&", " and ").replace("||", " or "), {"__builtins__": {}})  # noqa: S307 - our own workflow
 
 
 @given("the security pass fails")
-def security_fails(passes_world):
-    passes_world["fail"].add("security.sh")
+def security_fails(repository_run):
+    repository_run["results"]["security"] = "failure"
 
 
-@when(parsers.parse('the update job runs with the passes "{passes}"'), target_fixture="ran_passes")
-def update_job(passes_world, passes):
-    """The update job's own steps for the passes, with both pass scripts stood in for."""
-    root = passes_world["dir"]
-    nightly = root / "pubfleet" / ".github" / "nightly"
-    nightly.mkdir(parents=True)
-    (root / "repo").mkdir()
-    subprocess.run(["git", "init", "-q", str(root / "repo")], check=True)
-    subprocess.run(["git", "-C", str(root / "repo"), "remote", "add", "origin", "x"], check=True)
-    for script in ("security.sh", "update.sh"):
-        code = 1 if script in passes_world["fail"] else 0
-        (nightly / script).write_text(f'#!/bin/sh\necho {script} >> "$LOG"\nexit {code}\n')
-        (nightly / script).chmod(0o755)
-    log = root / "log"
-    log.touch()
-    env = {**os.environ, "LOG": str(log), "GH_TOKEN": "t", "REPO": "o/r"}
-    codes = []
-    for step in _workflow_steps("update"):
-        script = next((s for s in ("security.sh", "update.sh") if s in step.get("run", "")), None)
-        if script is None:
-            continue
-        # The step's condition is on the passes alone here: a token is there, nothing is
-        # cancelled. A step without !cancelled() would not run after a failure.
-        off = re.search(r"env\.PASSES != '(\w+)'", step["if"])
-        assert off is not None, step["if"]
-        if off[1] == passes or (any(codes) and "!cancelled()" not in step["if"]):
-            continue
-        codes.append(subprocess.run(["bash", "-e", "-c", step["run"]], cwd=root / step["working-directory"], env=env,
-                                    capture_output=True, text=True, check=False).returncode)
-    return {"code": max(codes), "ran": log.read_text().split()}
+@given("the security pass's first half fails")
+def security_make_fails(repository_run):
+    repository_run["results"].update({"security-make": "failure", "security": "failure"})
 
 
-@then(parsers.parse('it ran "{scripts}"'))
-def ran_scripts(ran_passes, scripts):
-    assert ran_passes["ran"] == scripts.split(), ran_passes
+@given("its pull request is open")
+def security_open(repository_run):
+    repository_run["go"] = "false"
 
 
-@then("it failed")
-def it_failed(ran_passes):
-    assert ran_passes["code"] != 0
+@given("no floors file is handed in")
+def no_floors(repository_run):
+    repository_run["floors"] = ""
+
+
+@when(parsers.parse('a repository\'s jobs run with the passes "{passes}"'), target_fixture="ran_passes")
+def repository_jobs(repository_run, passes):
+    inputs = {"passes": passes, "floors": repository_run["floors"]}
+    results, told = {}, {}
+
+    def known(name):
+        kind, *rest = name.split(".")
+        if kind == "inputs":
+            return inputs[rest[0]]
+        job, what = rest[0], rest[1:]
+        if what == ["result"]:
+            return results[job]
+        return f"{job}'s" if what[1] != "go" and results[job] != "skipped" else repository_run["go"] if results[job] != "skipped" else ""
+
+    for name, job in _workflow("nightly-repository.yml")["jobs"].items():
+        needs = [job["needs"]] if isinstance(job.get("needs"), str) else job.get("needs", [])
+        condition = job.get("if", "True")
+        blocked = "!cancelled()" not in condition and any(results[n] != "success" for n in needs)
+        runs = not blocked and bool(_expression(condition, known))
+        results[name] = repository_run["results"].get(name, "success") if runs else "skipped"
+        if runs:
+            told[name] = {k: _expression(v, known) for k, v in {**job.get("secrets", {}), **job.get("with", {})}.items()
+                          if k in {"seal", "token", "waited", "last"} and isinstance(v, str)}
+    return {"ran": [n for n, r in results.items() if r != "skipped"], "told": told}
+
+
+@then(parsers.parse('it ran "{jobs}"'))
+def ran_jobs(ran_passes, jobs):
+    assert ran_passes["ran"] == ["open", *jobs.split()], ran_passes
+
+
+@then(parsers.parse('the second half of the updates is told that the first {waited}'))
+def told_waited(ran_passes, waited):
+    assert ran_passes["told"]["updates"]["waited"] is (waited == "waited"), ran_passes
+
+
+@then(parsers.parse('both halves of "{pass_}" have the seal that "{job}" minted'))
+def same_seal(ran_passes, pass_, job):
+    halves = [ran_passes["told"][name] for name in (f"{pass_}-make", pass_)]
+    assert [h["seal"] for h in halves] == [f"{job}'s"] * 2 and halves[0]["token"] == f"{job}'s", ran_passes
 
 
 @when(parsers.re(r'the passes check runs with the passes "(?P<passes>[^"]*)" and floors "(?P<floors>[^"]*)"'),
@@ -997,11 +1036,6 @@ def token_scope(ran, repo, permissions):
                        input=signed.encode(), check=True, capture_output=True)
 
 
-@then("pubrules never sees the App's key")
-def key_kept(ran):
-    assert not (ran["night"]["tmp"] / "gh.log.key-seen").exists()
-
-
 @then("it mints no token")
 def no_mint(ran):
     assert ran["code"] == 0 and "Bearer" not in ran["gh"], ran
@@ -1016,6 +1050,147 @@ def remembers(ran):
 @then("the run remembers no merge")
 def no_merge(ran):
     assert ran["merged"] == ""
+
+
+# --- Two jobs, and what the first hands the second ---------------------------------------
+
+
+@then("the job that runs updated code names no key, and may only read")
+def make_has_no_key():
+    data = _workflow("nightly-make.yml")
+    text = (GITHUB / "workflows" / "nightly-make.yml").read_text()
+    code = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+    assert set(data[True]["workflow_call"]["secrets"]) == {"token", "seal"}
+    assert set(re.findall(r"secrets\.([\w-]+)", code)) == {"token", "seal"}
+    assert not re.search(r"app-key|APP_KEY|private-key|client-id|create-github-app-token", code)
+    assert data["permissions"] == {"contents": "read"} and "permissions" not in data["jobs"]["make"]
+    # And the scripts that run that code are in no other job.
+    for other in ("nightly.yml", "nightly-land.yml", "nightly-repository.yml"):
+        assert "-make.sh" not in json.dumps(_workflow(other)), other
+
+
+@then("the job that holds the key restores no cache and runs no updated code")
+def land_is_clean():
+    steps = _land_steps()
+    assert not any("cache" in s.get("uses", "") or "cache" in s.get("with", {}) for s in steps)
+    runs = "\n".join(s.get("run", "") for s in steps)
+    assert 'install.sh "$TAG" locked' in runs
+    for name in ("security.sh", "update.sh", "in-step.sh", "deploys.sh", "reports.sh", "lib.sh", "mint.sh"):
+        runs += "\n".join(ln for ln in (GITHUB / "nightly" / name).read_text().splitlines() if not ln.lstrip().startswith("#"))
+    assert not re.search(r"^\s*(?:\./|make\b|npm\b|npx\b|cargo\b|pip\b|pubrel\b|pubrules\b)|\$\((?:pubrules|npm|cargo|pip)\b", runs, re.M)
+
+
+@then("what the key's job mints for the next is its last step, and no step of it is given that")
+def minted_last():
+    for name, job in (("nightly-land.yml", "land"), ("nightly-repository.yml", "open")):
+        steps = _workflow(name)["jobs"][job]["steps"]
+        assert steps[-1]["id"] == "mint" and "mint.sh" in steps[-1]["run"]
+        assert "steps.mint" not in json.dumps(steps), name
+    script = (GITHUB / "nightly" / "mint.sh").read_text()
+    assert not re.search(r"set -\w*x|^#!.*-x", script, re.M)
+
+
+@then("each repository's jobs wait for its own alone")
+def own_pace(workflow):
+    update = workflow["data"]["jobs"]["update"]
+    assert update["uses"] == "./.github/workflows/nightly-repository.yml" and update["strategy"]["fail-fast"] is False
+    jobs = _workflow("nightly-repository.yml")["jobs"]
+    assert not any("strategy" in job for job in jobs.values())
+
+
+def _git(at, *args):
+    return subprocess.run(["git", "-C", str(at), "-c", "user.name=t", "-c", "user.email=t@example.org", *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _bundled(handed, made, *refs):
+    _git(made, "bundle", "create", "-q", "b.bundle", *refs, "^origin/main")
+    handed["commits"] = base64.b64encode((made / "b.bundle").read_bytes()).decode()
+
+
+@given(parsers.re("what is handed over (?P<how>.+)"))
+def tampered(night, how):
+    def another(handed, made):
+        _git(made, "branch", "-f", "release/v9", "full")
+        _bundled(handed, made, "full", "release/v9")
+
+    def more(handed, made):
+        _git(made, "commit", "-q", "--allow-empty", "-m", "more")
+        _bundled(handed, made, "full")
+
+    def orphan(handed, made):
+        _git(made, "checkout", "-q", "--orphan", "other")
+        _git(made, "commit", "-q", "-m", "other")
+        _git(made, "branch", "-f", "full", "other")
+        _bundled(handed, made, "full")
+
+    def claims(handed, made):
+        (made / "pubrules.json").write_text(json.dumps({"ci": {"release": {"uses": "local", "label": True}}}))
+        (made / "release.json").write_text(json.dumps({"name": "demo", "package": "pkg.demo"}))
+        (made / "unreleased").mkdir()
+        (made / "unreleased" / "1.json").write_text("{}")
+        _git(made, "add", "-A")
+        _git(made, "commit", "-q", "--amend", "--no-edit")
+        _bundled(handed, made, "full")
+
+    def garbled(handed, made):
+        handed["tree"] = "::set-output name=x::y"
+
+    if how == "is nothing":
+        night["nothing"] = True
+        return
+    night["tamper"] = {"names another branch": another, "has a commit more than it says": more, "is not on main": orphan,
+                       "says in its own files that it merges by itself and has a label": claims,
+                       "has something else for a tree": garbled}[how]
+
+
+@then(parsers.parse('it fails before it pushes, and the log says "{text}"'))
+def refused(ran, text):
+    assert ran["code"] != 0 and text in ran["out"], ran["out"]
+    assert "gh pr create" not in ran["gh"] and "stopped before its pull request" in ran["summary"], ran
+    assert _git(ran["night"]["tmp"] / "remote.git", "for-each-ref", "--format=%(refname)") == "refs/heads/main"
+
+
+@given("GitHub's debug log is on")
+def debug_on(night):
+    night["env"]["RUNNER_DEBUG"] = "1"
+
+
+@when(parsers.parse('the key\'s job mints for the pass "{pass_}"'), target_fixture="minted")
+def mints(night, pass_):
+    output = night["tmp"] / "output"
+    output.touch()
+    done = subprocess.run([str(GITHUB / "nightly" / "mint.sh"), pass_], cwd=night["tmp"], capture_output=True, text=True,
+                          env={**night["env"], "GITHUB_OUTPUT": str(output)}, timeout=60, check=False)
+    return {"code": done.returncode, "out": done.stdout + done.stderr, "night": night, "gh": (night["tmp"] / "gh.log").read_text()
+            if (night["tmp"] / "gh.log").exists() else "",
+            "outputs": dict(ln.split("=", 1) for ln in output.read_text().splitlines())}
+
+
+@then(parsers.parse('the next job gets a token for "{repo}" alone, with "{permissions}", and nobody else can read it'))
+def sealed_token(minted, repo, permissions):
+    """Opened as nightly-make.yml opens it, and nothing of it in the log or in the output."""
+    given = minted["outputs"]
+    assert minted["code"] == 0 and given["go"] == "true" and re.fullmatch(r"[0-9a-f]{64}", given["seal"]), minted
+    opens = next(s for s in _make_steps() if s.get("id") == "clone")["run"].splitlines()[0]
+    token = subprocess.run(["bash", "-c", f'{opens}; printf %s "$token"'], capture_output=True, text=True, check=True,
+                           env={**os.environ, "SEALED": given["token"], "SEAL": given["seal"]}).stdout
+    assert re.fullmatch(r"token-\d+", token), token
+    assert "token-" not in given["token"] and token not in minted["out"] and given["seal"] not in minted["out"]
+    asked = [json.loads(ln) for ln in (minted["night"]["tmp"] / "gh.log.minted").read_text().splitlines()]
+    wanted = {"repositories": [repo.split("/")[1]], "permissions": dict(p.split(": ") for p in permissions.split(", "))}
+    assert asked[-1] == wanted, asked
+
+
+@then("it says that the bumps wait, and hands on no token")
+def minted_wait(minted):
+    assert minted["code"] == 0 and minted["outputs"] == {"go": "false"}, minted
+
+
+@then("it mints nothing, and says why")
+def minted_nothing(minted):
+    assert minted["code"] != 0 and minted["outputs"] == {} and "Bearer" not in minted["gh"], minted
+    assert "without debug logging" in minted["out"]
 
 
 # --- After a merge (deploys.sh) ------------------------------------------------------

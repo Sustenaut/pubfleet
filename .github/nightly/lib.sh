@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # What the nightly's scripts share (security.sh, update.sh, in-step.sh, deploys.sh) and a release wave's
 # (wave.sh): what the run's
-# one message says of this repository, waiting for a commit's CI, the floors commit on top
-# of the bumps, and handing a green pull request on. Sourced, not run.
+# one message says of this repository, waiting for a commit's CI, what the
+# job that made the commits handed over, and handing a green pull request on. Sourced, not run.
+# What runs beside it runs no code of the repository: its jobs hold the App's key.
 #
 # Env: REPO, GH_TOKEN, TOLD (where `tell` writes; none: only the log), and optionally
-# FLOORS (the fleet's floors file), HEALING (its healing rules), and CLIENT_ID and APP_KEY (the App's client id and
-# private key: fresh_token mints from them).
+# HANDOVER (take), and CLIENT_ID and APP_KEY (the App's client id and private key: fresh_token mints from them).
 
 # The key can make a token for every repository the App is on, so nothing the scripts
 # start (pubrules, cargo, npm) gets it in its environment.
@@ -15,7 +15,7 @@ export -n APP_KEY
 # One line of the message the run ends with (message.sh): $1 is merged, person (left for
 # one) or failed, or of an open pull request stepped or conflict (in-step.sh), $2 what happened, $3 the pull request's number, where there is one.
 # Nothing is sent from here: a night is one message, not one for each repository. What
-# raise_here left below a floor goes with it, by cause, each with the day its floor was added,
+# raise_here (make.sh) left below a floor goes with it, by cause, each with the day its floor was added,
 # or else since when the pull request is open ($since), so that the message can
 # say one cause once for every repository it holds; only_left=true says that the line itself
 # says no more than that, so the message leaves it out.
@@ -25,22 +25,6 @@ tell() {
     --arg since "${since:-}" --argjson left "${left_causes:-[]}" \
     --argjson only_left "${only_left:-false}" \
     '{$repo, $state, $text, $pr} + if $left == [] then {} else {$left, $since, $only_left} end' >> "$TOLD"
-}
-
-# Raises the clone to the fleet's floors, and repairs by the healing rules what an update
-# alone can't raise; with --no-trial, by no rule a person must merge. Prints what moved and
-# what was left. raised_here then reads what it wrote of the causes.
-healed=$(mktemp)
-raise_here() {
-  echo '{"repaired": [], "left": []}' > "$healed"
-  pubfleet heal floors "$FLOORS" ${HEALING:+--rules "$HEALING"} "$@" --out "$healed"
-}
-
-# Sets $left_causes to what was left, as JSON, and $on_trial to what the repairs a person
-# still merges were for (mode propose), empty when there is none.
-raised_here() {
-  left_causes=$(jq -c '[.left[] | {cause, says, about, floor, since} | with_entries(select((.value // "") != ""))] | unique' "$healed")
-  on_trial=$(jq -r '[.repaired[] | select(.mode == "propose") | "\(.about): \(.says)"] | unique | join("; ")' "$healed")
 }
 
 # Adds why this repository's update failed to $left_causes, by cause (pubfleet nightly-causes):
@@ -69,8 +53,7 @@ said_by_cause() {
 # Called at each look, it mints another once the one in use is half an hour old (counted from
 # the script's start, a while after the workflow minted the first), for this repository and
 # with the same permissions ($token_permissions), and puts it where gh and git read it.
-# Without the App's key (a PUBRULES_BUMP_TOKEN, or a caller's older workflow) it does
-# nothing. A mint that fails is warned of once and tried again at the next look.
+# Without the App's key it does nothing. A mint that fails is warned of once and tried again at the next look.
 token_permissions='{"contents": "write", "pull_requests": "write", "workflows": "write", "actions": "read"}'
 token_at=$(date +%s)
 token_warned=""
@@ -102,6 +85,66 @@ mint_token() {
   id=$(gh api "repos/$REPO/installation" -H "Authorization: Bearer $jwt" --jq .id) || return 1
   jq -cn --arg name "${REPO#*/}" --argjson permissions "$token_permissions" '{repositories: [$name], $permissions}' \
     | gh api -X POST "app/installations/$id/access_tokens" -H "Authorization: Bearer $jwt" --input - --jq '.token // error("no token")'
+}
+
+# Reads what the job that made the commits handed over, the file $HANDOVER (hand_over in make.sh),
+# and brings its commits into the clone. That job ran updated packages' code, so all of it is data:
+# nothing here checks a commit out, runs it or takes its word for a branch. It sets $made, $pins,
+# $skipped, $tree, $left, $left_causes and $on_trial, and $full and $alone to the two commits, and
+# writes the bodies to $body and $body.pins and pubrules' result to $NIGHTLY_RESULT. It fails when
+# there is no such file, or it holds anything but the commits it says, on main as GitHub has it.
+take() {
+  local data bundle heads
+  git fetch -q origin main
+  git checkout -q --detach origin/main  # merges_here and hand_on read main's files
+  [[ -s "${HANDOVER:-}" ]] || { echo "::error::$REPO: no commits were handed over"; return 1; }
+  data=$(mktemp)
+  bundle=$(mktemp)
+  jq -e 'def clean: strings | gsub("[\\x00-\\x1f\\x7f]+"; " ");
+    def names: strings | select(test("\\A([a-z0-9-]+( [a-z0-9-]+)*)?\\z"));
+    {made: (.made | names), pins: (.pins | names), skipped: (.skipped == true),
+     tree: (.tree | strings | select(test("\\A([0-9a-f]{40})?\\z"))),
+     left: (.left | strings | split("\n") | map(clean) | join("\n")),
+     left_causes: [.left_causes | arrays | .[] | {cause, says, about, floor, since}
+       | with_entries(select(.value | type == "string") | .value |= clean)],
+     on_trial: (.on_trial | clean), body: (.body | strings), pins_body: (.pins_body | strings),
+     result: .result, commits: (.commits | strings)}' "$HANDOVER" > "$data" \
+    || { echo "::error::$REPO: what was handed over can't be read"; return 1; }
+  made=$(jq -r .made "$data")
+  pins=$(jq -r .pins "$data")
+  skipped=$(jq -r .skipped "$data")
+  tree=$(jq -r .tree "$data")
+  left=$(jq -r .left "$data")
+  left_causes=$(jq -c .left_causes "$data")
+  on_trial=$(jq -r .on_trial "$data")
+  jq -r .body "$data" > "$body"
+  jq -r .pins_body "$data" > "$body.pins"
+  [[ -z "${NIGHTLY_RESULT:-}" ]] || jq -c '.result // empty' "$data" > "$NIGHTLY_RESULT"
+  full=""
+  alone=""
+  [[ -n "$made" ]] || return 0
+  jq -r .commits "$data" | base64 -d > "$bundle" || { echo "::error::$REPO: the commits handed over can't be read"; return 1; }
+  heads=$(git bundle list-heads "$bundle" | cut -d' ' -f2- | sort | xargs) || heads=""
+  if [[ "$heads" != "refs/heads/full${pins:+ refs/heads/pins}" ]]; then
+    echo "::error::$REPO: the commits handed over are for other branches than the ones asked for"
+    return 1
+  fi
+  git -c fetch.fsckObjects=true fetch -q --no-tags "$bundle" "+refs/heads/*:refs/handed/*" || return 1
+  on_main full "$made" && full=$(git rev-parse refs/handed/full) || return 1
+  [[ -z "$pins" ]] || { on_main pins "$pins" && alone=$(git rev-parse refs/handed/pins); } || return 1
+}
+
+# Whether the handed-over branch $1 is main and then the commits named in $2, each on the one before.
+on_main() {
+  local words
+  read -ra words <<<"$2"
+  if git merge-base origin/main "refs/handed/$1" > /dev/null \
+      && [[ "$(git rev-list --count "origin/main..refs/handed/$1")" = "${#words[@]}" ]] \
+      && [[ "$(git rev-list --count --merges "origin/main..refs/handed/$1")" = 0 ]]; then
+    return 0
+  fi
+  echo "::error::$REPO: the commits handed over are not the ones named, on main"
+  return 1
 }
 
 # The workflow runs on commit $1 that a merge waits for: all but the reports, which
@@ -138,37 +181,6 @@ wait_ci() {
   unfinished=1
   failed="CI did not finish within $(( looks >= 120 ? looks / 60 : looks )) $( (( looks >= 120 )) && echo hours || echo minutes)"
   return 1
-}
-
-# The fleet's advisory floors, as one more commit on HEAD, "Advisory floors", with
-# a security change row where pubrel wants one. Returns 1 when there is no floors
-# file or nothing changed. Sets $floors_report to what raise_here said. No repair on trial goes
-# in here (mode propose): this pull request merges by itself.
-# update.sh runs it after the bumps, so a repository whose pinned pubrules predated
-# floors gets them in the same pull request that moves the pin (the security pass
-# skips such a repository), and no update leaves a floored copy below its floor.
-floors_commit() {
-  floors_report=""
-  [[ -n "${FLOORS:-}" ]] && [[ -f "$FLOORS" ]] || return 1
-  if ! floors_report=$(raise_here --no-trial 2>&1); then
-    echo "::warning::$REPO: raising the floors failed: $(tail -n 1 <<<"$floors_report")"
-    git checkout -q -- . && git clean -qfd
-    floors_report=""
-    return 1
-  fi
-  [[ -n "$(git status --porcelain)" ]] || return 1
-  local commit=(git -c user.name="pubrules nightly" -c user.email=noreply@github.com commit -q)
-  git add -A
-  "${commit[@]}" -m "Advisory floors" -m "$floors_report"
-  local recorded
-  if ! recorded=$(PUBRULES_ANY_VERSION=1 pubrules record --category security \
-      "Raise locked dependencies to the fleet's advisory floors" 2>&1); then
-    echo "::warning::$REPO: change row not recorded: $(tail -n 1 <<<"$recorded")"
-    git checkout -q -- . && git clean -qfd
-  elif [[ -n "$(git status --porcelain)" ]]; then
-    git add -A
-    "${commit[@]}" --amend --no-edit
-  fi
 }
 
 # Whether every such run on commit $1 has finished and passed, asked once.
@@ -222,7 +234,7 @@ wait_queue() {
 
 # A green pull request, #$1 at commit $2, handed on so that the only step left to a
 # person is the release's approval: labelled `release-<package>` where the repository
-# releases its one package by label (pubrules.json ci.release.label, release.json's
+# releases its one package by label (main's pubrules.json ci.release.label and release.json's
 # name) and the pull request carries a change row, so its merge asks the engine for
 # that release; then, where merges_here says so, merged, and only as tested. Through
 # main's merge queue, pinned to that commit, waiting until the queue is done. A

@@ -1,7 +1,8 @@
 Feature: The nightly keeps every governed repository current, through a pull request
   nightly.yml checks out each repository the repos input governs and runs
-  `pubrules nightly` there (.github/nightly/update.sh), which commits the moved
-  pins and the updates and writes the pull request's body. The workflow keeps
+  `pubrules nightly` there (.github/nightly/update-make.sh), which commits the moved
+  pins and the updates and writes the pull request's body. A second job, which alone holds the
+  App's key and runs none of that code, keeps
   one pull request per repository. A green one is merged as it was tested, through
   main's merge queue or, where main has none, at the commit CI passed, in every
   repository that releases a package and deploys nothing and every one the state marks,
@@ -26,7 +27,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When I parse the workflow "nightly.yml"
     Then each repository's token comes from the Sustenaut nightly app, for that repository alone
     And the token may write only contents, pull requests and workflows, and read actions
-    And without the app it falls back to PUBRULES_BUMP_TOKEN with a warning
+    And without the app it only reports, with a warning
 
   Scenario: A control plane calls the nightly with a repos input and neutral secrets
     When I parse the workflow "nightly.yml"
@@ -414,32 +415,102 @@ Feature: The nightly keeps every governed repository current, through a pull req
 
   Scenario: Without a floors file there is no security pass
     Given no floors file is handed in
-    When the security pass runs
-    Then it asks GitHub nothing and says so in the summary
+    When a repository's jobs run with the passes "all"
+    Then it ran "updates-make updates"
 
   Scenario: The bumps wait for the floors, and the workflow runs both passes
     When I parse the workflow "nightly.yml"
     Then the update script waits while the security pull request is open
-    And the update job runs the security pass before the update script, both whatever the other does
     And the floors input is checked by pubfleet floors before the pass reads it
 
   # --- Passes: one run, or each on its own schedule --------------------------------------
 
   Scenario Outline: The passes input picks which passes a run makes
-    When the update job runs with the passes "<passes>"
+    When a repository's jobs run with the passes "<passes>"
     Then it ran "<ran>"
 
     Examples:
-      | passes   | ran                 |
-      | all      | security.sh update.sh |
-      | security | security.sh         |
-      | updates  | update.sh           |
+      | passes   | ran                                         |
+      | all      | security-make security updates-make updates |
+      | security | security-make security                      |
+      | updates  | updates-make updates                        |
 
-  Scenario: Both passes run, and the run fails, when the first fails
-    Given the security pass fails
-    When the update job runs with the passes "all"
-    Then it ran "security.sh update.sh"
-    And it failed
+  Scenario Outline: The updates run whatever became of the security pass
+    Given <what>
+    When a repository's jobs run with the passes "all"
+    Then it ran "security-make security updates-make updates"
+
+    Examples:
+      | what                               |
+      | the security pass fails            |
+      | the security pass's first half fails |
+
+  Scenario: While the security pull request is open, no updates are made, and the run says so
+    Given its pull request is open
+    When a repository's jobs run with the passes "all"
+    Then it ran "security-make security updates"
+    And the second half of the updates is told that the first waited
+
+  Scenario Outline: Both halves of a pass share the seal minted just before it
+    When a repository's jobs run with the passes "<passes>"
+    Then both halves of "<pass>" have the seal that "<job>" minted
+
+    Examples:
+      | passes  | pass     | job      |
+      | all     | security | open     |
+      | all     | updates  | security |
+      | updates | updates  | open     |
+
+  # --- Updated code never meets the App's key ---------------------------------------------
+
+  Scenario: The commits are made where the key is not, and pushed where no updated code runs
+    When I parse the workflow "nightly.yml"
+    Then the job that runs updated code names no key, and may only read
+    And the job that holds the key restores no cache and runs no updated code
+    And what the key's job mints for the next is its last step, and no step of it is given that
+
+  Scenario: One repository's slow CI holds no other's
+    When I parse the workflow "nightly.yml"
+    Then each repository's jobs wait for its own alone
+
+  Scenario Outline: What is handed over is refused when it <how>
+    Given pubrules nightly makes the commits "pins"
+    And what is handed over <how>
+    When the update script runs
+    Then it fails before it pushes, and the log says "<says>"
+
+    Examples:
+      | how                            | says                                                                 |
+      | names another branch           | the commits handed over are for other branches than the ones asked for |
+      | has a commit more than it says | the commits handed over are not the ones named, on main              |
+      | is not on main                 | the commits handed over are not the ones named, on main              |
+      | has something else for a tree  | what was handed over can't be read                                   |
+      | is nothing                     | no commits were handed over                                          |
+
+  Scenario: Whether it merges, and its label, come from main and not from what was handed over
+    Given pubrules nightly makes the commits "pins"
+    And what is handed over says in its own files that it merges by itself and has a label
+    When the update script runs
+    Then no pull request is labelled
+    And no pull request is queued
+    And the message says "this repository releases no package: merge it when you are ready"
+
+  Scenario: The job that makes the commits gets a token that only reads, and only it can read it
+    Given the App's key is given
+    When the key's job mints for the pass "security"
+    Then the next job gets a token for "o/r" alone, with "contents: read", and nobody else can read it
+
+  Scenario: Nothing is minted for the updates while the security pull request is open
+    Given the App's key is given
+    And the security pull request #5 has been open for 1 nights
+    When the key's job mints for the pass "updates"
+    Then it says that the bumps wait, and hands on no token
+
+  Scenario: Nothing is minted where GitHub's debug log would show it
+    Given the App's key is given
+    And GitHub's debug log is on
+    When the key's job mints for the pass "updates"
+    Then it mints nothing, and says why
 
   Scenario Outline: The passes are checked before any repository is touched
     When the passes check runs with the passes "<passes>" and floors "<floors>"
@@ -643,7 +714,6 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then the pull request #7 is queued in main's merge queue at the head of "pubrules-nightly"
     And every call after the first hour is made with a token less than an hour old
     And each new token is for "o/r" alone, with "contents: write, pull_requests: write, workflows: write, actions: read"
-    And pubrules never sees the App's key
 
   Scenario: A short pass mints no token
     Given pubrules nightly makes the commits "pins"

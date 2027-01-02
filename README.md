@@ -531,14 +531,35 @@ release supplies the wheel and the scripts in `.github/nightly/`.
 
 Its report job checks each governed repository out and runs `pubfleet
 freshness` into the summary. Its update job then keeps one pull request per
-repository, on its `pubrules-nightly` branch (`.github/nightly/update.sh`): it
-runs `pubrules nightly` in the checkout, which commits the moved pub* pins, the
+repository, on its `pubrules-nightly` branch: `pubrules nightly`, in the checkout, commits the moved pub* pins, the
 audited crate updates, the npm updates and the re-locked Python requirements,
 and writes the body. What those commits hold, and the `update` and `security`
 settings a repository's `pubrules.json` gives them, are pubrules' (its README,
 "The nightly"). An open pull request is updated, never a second one opened,
 and left alone when the night brings nothing new. When its CI fails, the pins
 are tested alone: if they pass, the dependency commits are dropped.
+
+**Updated code and the key.** A pass runs the code of packages it has just moved (npm, cargo,
+pip), so that code never shares a job with the App's key. Each repository has jobs of its own
+([`nightly-repository.yml`](.github/workflows/nightly-repository.yml)), so one that waits for its CI holds no other, and
+each pass is two of them:
+
+| | Makes the commits (`nightly-make.yml`) | Lands them (`nightly-land.yml`) |
+|---|---|---|
+| Has | a token that reads that repository for an hour | the App's key |
+| Runs | `pubrules nightly`, `pubfleet heal floors` and what they start (`update-make.sh`, `security-make.sh`) | git, GitHub's API and pubfleet, from its release and lock, with no cache (`update.sh`, `security.sh`) |
+| Gives | its commits and the text about them, encrypted | the pull request, its merge and the line for the message |
+
+The second job reads what it is given as data (`take` in `.github/nightly/lib.sh`). It takes only
+the commits that were named, on main as GitHub has it. It never checks one out, and decides the
+branch, the label and whether it merges from GitHub and main's own files. So updated code can
+change what a pull request holds, which its CI judges, and what is said of it, and nothing else. What
+is said includes that a repair is on trial, which is known only where the repair is made.
+
+The first job's token and the key its file is encrypted with are minted just before, in a job that
+holds the App's key (`.github/nightly/mint.sh`), and passed on as a called workflow's secrets. A
+public control plane's artifacts are public, hence the encryption. Nothing is minted while
+GitHub's debug log is on, so such a run fails.
 
 **Merging.** A green pull request is handed on (`hand_on` in `.github/nightly/lib.sh`), so
 that a person's only step is to approve a release. Where the repository releases its one
@@ -610,7 +631,7 @@ could not be read.
 
 **The security pass.** Before that, when the `floors` input hands in the fleet's
 advisory floors (release-state's `floors.json`, checked with `pubfleet floors
---check`), `.github/nightly/security.sh` runs `pubfleet heal floors` on a
+--check`), `.github/nightly/security-make.sh` runs `pubfleet heal floors` on a
 `pubrules-security` branch made fresh from main each night, and keeps one pull
 request, "Security: advisory floors", that lists the locked copies raised and
 those left for a person (a requirement that excludes the floor, a crate cargo vet
@@ -735,13 +756,11 @@ repository it mints a token for that repository alone, with contents,
 pull-requests and workflows write and actions read, which expires within the
 hour (`actions/create-github-app-token`). A pass that waits longer than half an
 hour, on CI or the merge queue, mints the next one itself
-(`.github/nightly/lib.sh`), and gives the key to none of the programs it runs.
+(`.github/nightly/lib.sh`).
 The repository variable
 `NIGHTLY_APP_CLIENT_ID` (the app's client id) and secret `NIGHTLY_APP_KEY`
 (its private key) set it up when run by hand, and `client-id` and `app-key`
-when called. Without them it
-falls back, with a warning, to a `PUBRULES_BUMP_TOKEN` secret, and with neither
-it only reports.
+when called. Without them it only reports, with a warning.
 
 `.github/nightly/pubrel-version.sh` chooses the pubrel it installs, and pins
 each repository's release workflow to: its latest GitHub release if crates.io
