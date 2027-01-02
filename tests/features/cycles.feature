@@ -131,6 +131,111 @@ Feature: pubfleet cycles fails on a dependency cycle among the listed repositori
     Then it fails
     And it prints "cycle: example-org/deployer -> example-org/service -> example-org/deployer"
 
+  Scenario: The cublets checker the managed requirements file pins is not an edge, and its lock is explained
+    Given the repository "example-org/clientlib" has "pyproject.toml":
+      """
+      [project]
+      name = "clientlib"
+      """
+    And the repository "example-org/clientlib" has "tests/requirements.txt":
+      """
+      harness==0.9.0
+      """
+    And the repository "example-org/harness" has "pyproject.toml":
+      """
+      [project]
+      name = "harness"
+      """
+    And the repository "example-org/harness" has "tests/requirements-pubrules.txt":
+      """
+      pubdep==0.4.2
+      """
+    And the repository "example-org/harness" has "tests/requirements.lock":
+      """
+      pubdep==0.4.2 \
+          --hash=sha256:00
+      clientlib==1.0.0 \
+          --hash=sha256:00
+      """
+    And the repository "example-org/pubdep" has "pyproject.toml":
+      """
+      [project]
+      name = "pubdep"
+      dependencies = ["clientlib>=0.29.0"]
+      """
+    When I check the listed repositories for cycles
+    Then it succeeds
+    And it prints "No dependency cycle among 3 repositories (2 edges"
+    And it does not print "undeclared"
+
+  Scenario: A repository that asks for the checker itself needs it
+    Given the repository "example-org/clientlib" has "pyproject.toml":
+      """
+      [project]
+      name = "clientlib"
+      """
+    And the repository "example-org/clientlib" has "tests/requirements.txt":
+      """
+      harness==0.9.0
+      """
+    And the repository "example-org/harness" has "pyproject.toml":
+      """
+      [project]
+      name = "harness"
+      """
+    And the repository "example-org/harness" has "tests/requirements.txt":
+      """
+      pubdep==0.4.2
+      """
+    And the repository "example-org/harness" has "tests/requirements.lock":
+      """
+      pubdep==0.4.2 \
+          --hash=sha256:00
+      clientlib==1.0.0 \
+          --hash=sha256:00
+      """
+    And the repository "example-org/pubdep" has "pyproject.toml":
+      """
+      [project]
+      name = "pubdep"
+      dependencies = ["clientlib>=0.29.0"]
+      """
+    When I check the listed repositories for cycles
+    Then it fails
+    And it prints "cycle: "
+
+  Scenario: What the toolchain needs, locked for the managed file, is not undeclared
+    Given the repository "example-org/pubrules" has "pyproject.toml":
+      """
+      [project]
+      name = "pubrules"
+      dependencies = ["clientlib>=0.29.0"]
+      """
+    And the repository "example-org/clientlib" has "pyproject.toml":
+      """
+      [project]
+      name = "clientlib"
+      """
+    And the repository "example-org/base" has "pyproject.toml":
+      """
+      [project]
+      name = "base"
+      """
+    And the repository "example-org/base" has "tests/requirements-pubrules.txt":
+      """
+      pubrules==0.86.0
+      """
+    And the repository "example-org/base" has "tests/requirements.lock":
+      """
+      pubrules==0.86.0 \
+          --hash=sha256:00
+      clientlib==1.0.0 \
+          --hash=sha256:00
+      """
+    When I check the listed repositories for cycles
+    Then it succeeds
+    And it does not print "undeclared"
+
   Scenario: The toolchain line of the managed requirements file is not an edge
     Given the repository "example-org/pubrules" has "pyproject.toml":
       """

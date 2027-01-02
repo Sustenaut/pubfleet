@@ -28,8 +28,9 @@ def commit(repo):
 
 @given(parsers.parse('the healing rule "{cause}" to "{repair}" at "{mode}"'))
 def rule(repo, cause, repair, mode):
+    within = "parent-major" if repair == "raise-parent" else "major"
     (repo / "healing.json").write_text(json.dumps({"version": 1, "rules": {
-        cause: {"repair": repair, "within": "major", "mode": mode, "why": "it is known"}}}))
+        cause: {"repair": repair, "within": within, "mode": mode, "why": "it is known"}}}))
 
 
 # --- The loop, on things that are wrong until a repair takes them away --------------------
@@ -174,6 +175,57 @@ def newest(monkeypatch, name, version):
         return ""
 
     monkeypatch.setattr(heal_floors, "change_npm", change)
+
+
+@given(parsers.parse('pubrules leaves it for a newer major, and names {parents} as what brings the fix'))
+def brought(repo, monkeypatch, left, parents, heavier):
+    """The parents, each held at 1.0.0; a change moves all of them and "tar" to 8.2.2."""
+    them = json.loads(parents)
+    path = repo / "package-lock.json"
+    lock = json.loads(path.read_text())
+    lock["packages"] |= {f"node_modules/{p}": {"version": "1.0.0"} for p in them}
+    path.write_text(json.dumps(lock))
+    left[:] = [LeftCopy("newer-major", "tar: needs a requirement change", left[0].copy, "8.2.1")]
+    monkeypatch.setattr(heal_floors, "newest_parents", lambda _root, _below: them)
+
+    def change(root, _lock, _floors, edit, majors):
+        assert majors == set(heavier)
+        config = json.loads((root / "package.json").read_text())
+        edit(config)
+        (root / "package.json").write_text(json.dumps(config))
+        lock = json.loads(path.read_text())
+        lock["packages"] |= {f"node_modules/{p}": {"version": v} for p, v in {**them, **dict.fromkeys(heavier, "8.2.2")}.items()}
+        path.write_text(json.dumps(lock))
+        return ""
+
+    monkeypatch.setattr(heal_floors, "change_npm", change)
+
+
+@pytest.fixture
+def heavier():
+    """What may come in a newer major when the parents are raised, and does."""
+    return ["tar"]
+
+
+@given(parsers.parse('it locks "{name}" "{version}" below the floor "{least}" too, which comes with the same package'))
+def same_parent(repo, left, heavier, name, version, least):
+    file = repo / "floors-in.json"
+    path = repo / "package-lock.json"
+    lock, block = json.loads(path.read_text()), json.loads(file.read_text())
+    lock["packages"][f"node_modules/{name}"] = {"version": version}
+    path.write_text(json.dumps(lock))
+    file.write_text(json.dumps(block | {"floors": block["floors"] + floors_of(name, least)}))
+    copy = next(c for c in locked_copies(repo) if c.package == name)
+    left.append(LeftCopy("newer-major", f"{name}: needs a requirement change", copy, least))
+    heavier.append(name)
+
+
+@given("what brings a package can't be read")
+def not_brought(monkeypatch):
+    def fails(_root, _below):
+        raise ValueError("no answer")
+
+    monkeypatch.setattr(heal_floors, "newest_parents", fails)
 
 
 @given("the copies below a floor can't be read")

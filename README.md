@@ -67,7 +67,7 @@ holds it to, and which the installed pubrules.api must export:
   `pubrules.api.in_affected_range`, `pubrules.api.version_key` and
   `pubrules.api.fixes_waiting`, for `pubfleet floors`;
 - raising a repository to them, for `pubfleet heal floors`: `pubrules.api.raise_floors`,
-  `pubrules.api.copies_below`, `pubrules.api.newest_fix` and `pubrules.api.change_npm`, what
+  `pubrules.api.copies_below`, `pubrules.api.newest_fix`, `pubrules.api.newest_parents` and `pubrules.api.change_npm`, what
   they answer with (`pubrules.api.RaisedFloors`, `pubrules.api.LeftCopy`,
   `pubrules.api.CopyBelow`, `pubrules.api.LockedCopy`), and every cause a copy is left for,
   `pubrules.api.FLOOR_CAUSES`;
@@ -418,11 +418,12 @@ release.json give it. What it needs: pyproject.toml's `dependencies` and
 `dependencies`, `dev-dependencies` and `build-dependencies`, by name or git URL;
 package.json's `dependencies` and `devDependencies`, by name or GitHub URL.
 
-Two kinds of edge are left out, because every repository has them, the tools'
-own included, and counting them would make each a cycle with pubrules: the
-`pubrules` line pubrules' managed `tests/requirements-pubrules.txt` writes, and
-workflow `uses:` pins. A repository whose code imports pubrules declares it in
-pyproject.toml, and that edge counts. `tests/requirements.lock` is read too: a
+Three kinds of edge are left out, because they are the tools that build, check
+and deploy a repository, the tools' own repositories included, and counting them
+would make each tool a cycle with what it uses: the `pubrules` and `pubdep` lines
+pubrules' managed `tests/requirements-pubrules.txt` writes, the deploy providers'
+lines in the same file, and workflow `uses:` pins. A repository whose code imports
+one of them declares it in pyproject.toml, and that edge counts. `tests/requirements.lock` is read too: a
 listed repository's package it pins that nothing declared explains is reported
 as undeclared, but is not an edge. Each cycle prints as `a -> b -> a`, with the
 file and line of each edge; a cycle, or a file that could not be read, exits 1.
@@ -635,6 +636,7 @@ first use (`src/pubfleet/heal_floors.py`):
 | `floors/exact-override` | package.json overrides it at that very version | `raise-override` |
 | `floors/pinned-elsewhere` | another file names the same version; in a Dockerfile, a workflow or a manifest the version alone is enough | none: they move together |
 | `floors/direct-dependency` | package.json depends on it, and npm refuses an override | `raise-in-manifest`: a version stays a version, a `^` or `~` range a range |
+| `floors/parent-package` | its fix is only in a newer major, which a newer version of each package that brings it asks for; package.json names those | `raise-parent`, within `parent-major`: each stays in its own major, and only the copy crosses one |
 | `floors/unknown` | none of these | none |
 | `floors/newer-major`, `requirement`, `too-new`, `audit`, `unresolved`, `old-pubrules` | what pubrules said | none |
 
