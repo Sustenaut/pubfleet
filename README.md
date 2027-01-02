@@ -21,6 +21,18 @@ checkout.
 
 ## Installing
 
+<!-- pubrules:begin install -->
+
+From PyPI:
+
+```sh
+pip install pubfleet
+```
+
+It installs the command `pubfleet`.
+
+<!-- pubrules:end install -->
+
 A control plane lists pubfleet's wheel beside pubrules' in its
 `tests/requirements.txt`, and installs the hash-locked set:
 
@@ -824,6 +836,36 @@ Releases are pubrel's: a code change records what it changes (`pubrel add`),
 and `pubrel prepare` cuts the release pull request. `wheel.yml` attaches the
 wheel once main has tagged it.
 
+## Versioning
+
+<!-- pubrules:begin versioning -->
+
+pubrel works out each release's version from what changed since the last one. From 1.0, a change that breaks what users rely on raises the major version, an addition the minor version and a fix the patch version. Below 1.0 each moves one place: at `0.y.z`, a break raises `y`, and anything else raises `z`.
+
+What each release changed is in [`CHANGELOG.md`](https://github.com/Sustenaut/pubfleet/blob/main/CHANGELOG.md).
+
+<!-- pubrules:end versioning -->
+
+## Minimum Python version
+
+<!-- pubrules:begin minimum -->
+
+The oldest Python version it runs on is `requires-python` in [`pyproject.toml`](https://github.com/Sustenaut/pubfleet/blob/main/pyproject.toml).
+
+<!-- pubrules:end minimum -->
+
+## Security
+
+<!-- pubrules:begin security -->
+
+Please report a vulnerability [privately](https://github.com/Sustenaut/pubfleet/security/advisories/new), not in a public issue. [`SECURITY.md`](https://github.com/Sustenaut/pubfleet/blob/main/SECURITY.md) says what is checked, and what it doesn't protect against.
+
+<!-- pubrules:end security -->
+
 ## Licence
 
-Apache-2.0.
+<!-- pubrules:begin licence -->
+
+Licensed under Apache-2.0: see [`LICENSE`](https://github.com/Sustenaut/pubfleet/blob/main/LICENSE).
+
+<!-- pubrules:end licence -->
