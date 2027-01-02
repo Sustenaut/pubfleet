@@ -164,6 +164,14 @@ def kept(ctx: Context, question: str, converge: Callable[[bool], tuple[bool, boo
 program.group("variables", help="Repositories' GitHub variables, against the values a state file gives them.")
 
 
+def compared(found: tuple[bool, bool]) -> int:
+    """1 when something differs. What could not be compared at all is another failure than that."""
+    differs, failed = found
+    if failed:
+        raise Unavailable("not everything could be compared with the state; what it printed says why")
+    return int(differs)
+
+
 def variables_of(ctx: Context) -> Callable[[bool], tuple[bool, bool]]:
     from .variables import run  # noqa: PLC0415
     a = ctx.args
@@ -175,7 +183,7 @@ def variables_of(ctx: Context) -> Callable[[bool], tuple[bool, bool]]:
 @command("variables check", help="Print how each variable differs from the state, and end with 1 when one does.", audience=MACHINE,
          examples=["pubfleet variables check"])
 def variables_check(ctx: Context) -> int:
-    return int(any(variables_of(ctx)(False)))
+    return compared(variables_of(ctx)(False))
 
 
 @command("variables set", help="Set the variables that differ, then run each changed repository's deploy workflow.", audience=MACHINE,
@@ -203,7 +211,7 @@ def runners_of(ctx: Context) -> Callable[[bool], tuple[bool, bool]]:
 @command("runners check", help="Print how CI_RUNS_ON differs from the state file's ci block, and end with 1 when it does.",
          audience=MACHINE, examples=["pubfleet runners check"])
 def runners_check(ctx: Context) -> int:
-    return int(any(runners_of(ctx)(False)))
+    return compared(runners_of(ctx)(False))
 
 
 @command("runners set", help="Set CI_RUNS_ON where it differs from the state file's ci block.", audience=MACHINE, writes="remote",

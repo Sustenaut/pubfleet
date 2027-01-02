@@ -131,8 +131,9 @@ Feature: pubfleet variables keeps repositories' GitHub variables to a state file
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SOME_URL\", \"SOME_MAP\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
     When I run "pubfleet variables check"
-    Then the exit code is 1
+    Then the exit code is 69
     And it prints "o/one: its variables can't be read"
+    And stderr mentions "pubfleet: not everything could be compared with the state"
 
   Scenario: variables needs to be told which
     When I run "pubfleet variables"
