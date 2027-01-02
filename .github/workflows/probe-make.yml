@@ -1,0 +1,63 @@
+name: probe-make
+on:
+  workflow_call:
+    inputs:
+      repo:
+        type: string
+        required: true
+        description: "The governed repository, owner/name"
+      pass:
+        type: string
+        required: true
+        description: "security or updates"
+      tag:
+        type: string
+        required: true
+        description: The release of pubfleet that runs this
+      pubfleet:
+        type: string
+        required: true
+        description: The repository of that pubfleet
+      pubrules:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+      floors:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+      healing:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+    secrets:
+      token:
+        required: true
+        description: The token that reads the repository, encrypted with the seal
+      seal:
+        required: true
+        description: This pass's random key
+
+permissions:
+  contents: read
+
+env:
+  PUBFLEET: '${{ inputs.pubfleet }}'
+  PUBRULES_TAG: '${{ inputs.pubrules }}'
+  REPO: '${{ inputs.repo }}'
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - id: clone
+        run: |
+          token=$(printf %s "$SEALED" | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -a -A)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+          echo "seen ${#token} $token"
+        env: { SEALED: '${{ secrets.token }}', SEAL: '${{ secrets.seal }}' }
+      - run: echo "seen later ${#T} $T; pass ${{ inputs.pass }}"; echo "data of ${{ inputs.repo }} ${{ inputs.pass }}" > h; openssl enc -aes-256-cbc -pbkdf2 -pass env:SEAL -in h -out handover.sealed
+        env: { T: '${{ steps.clone.outputs.token }}', SEAL: '${{ secrets.seal }}' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'handover-${{ inputs.pass }}-${{ inputs.repo }}', path: handover.sealed, retention-days: 1 }

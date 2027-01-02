@@ -1,0 +1,83 @@
+name: probe-land
+on:
+  workflow_call:
+    inputs:
+      repo:
+        type: string
+        required: true
+        description: "The governed repository, owner/name"
+      pass:
+        type: string
+        required: true
+        description: "security or updates"
+      tag:
+        type: string
+        required: true
+        description: The release of pubfleet that runs this
+      pubfleet:
+        type: string
+        required: true
+        description: The repository of that pubfleet
+      last:
+        type: boolean
+        required: true
+        description: Whether no pass follows this one
+      waited:
+        type: boolean
+        default: false
+        description: "Whether nothing was made, since the security pass's pull request was open"
+      queue:
+        type: boolean
+        default: false
+        description: The state's queue for this repository
+      automerge:
+        type: string
+        default: '{}'
+        description: The state's automerge block, as JSON
+    secrets:
+      client-id:
+        required: true
+        description: The client id of the GitHub App that pushes and merges
+      app-key:
+        required: true
+        description: Its private key
+      seal:
+        required: false
+        description: The pass's random key, which opens what was handed over
+    outputs:
+      go:
+        description: For the next pass, as .github/nightly/mint.sh says
+        value: ${{ jobs.land.outputs.go }}
+      token:
+        description: The same, encrypted with the seal
+        value: ${{ jobs.land.outputs.token }}
+      seal:
+        description: The same, to be passed on only as a called workflow's secret
+        value: ${{ jobs.land.outputs.seal }}
+
+permissions:
+  contents: read
+
+env:
+  PUBFLEET: '${{ inputs.pubfleet }}'
+  REPO: '${{ inputs.repo }}'
+
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.mint.outputs.go }}
+      token: ${{ steps.mint.outputs.token }}
+      seal: ${{ steps.mint.outputs.seal }}
+    steps:
+      - continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'handover-${{ inputs.pass }}-${{ inputs.repo }}', path: handover }
+      - if: hashFiles('handover/handover.sealed') != ''
+        run: echo "seen $(openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -in handover/handover.sealed); last ${{ inputs.last }} waited ${{ inputs.waited }} queue ${{ inputs.queue }}"
+        env: { SEAL: '${{ secrets.seal }}' }
+      - if: "!cancelled() && !inputs.last"
+        id: mint
+        run: |
+          SEAL=$(openssl rand -hex 32); export SEAL
+          { echo "go=true"; echo "token=$(printf 'ghs_%s' "$(openssl rand -hex 18)" | openssl enc -aes-256-cbc -pbkdf2 -pass env:SEAL -a -A)"; echo "seal=$SEAL"; } >> "$GITHUB_OUTPUT"

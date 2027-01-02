@@ -1,0 +1,143 @@
+# The nightly in one governed repository. nightly.yml calls it for each, so that each goes at its own
+# pace: one that waits hours for its CI holds no other.
+#
+# Each pass is two jobs. The first makes the commits, and runs the code of packages it has just
+# moved, so it holds no key (probe-make.yml). The second holds the App's key and runs none of that
+# code: it pushes, waits for CI and merges (probe-land.yml). The job before each first one mints
+# what that needs (.github/nightly/mint.sh).
+#
+#   open -> security-make -> security -> updates-make -> updates
+name: probe-repository
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        type: string
+        required: true
+        description: "The governed repository, owner/name"
+      tag:
+        type: string
+        required: true
+        description: The release of pubfleet that runs this
+      pubfleet:
+        type: string
+        required: true
+        description: The repository of that pubfleet
+      pubrules:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+      floors:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+      healing:
+        type: string
+        default: ''
+        description: The nightly's input of that name
+      passes:
+        type: string
+        default: all
+        description: The nightly's input of that name
+      queue:
+        type: boolean
+        default: false
+        description: The state's queue for this repository
+      automerge:
+        type: string
+        default: '{}'
+        description: The state's automerge block, as JSON
+    secrets:
+      client-id:
+        required: true
+        description: The client id of the GitHub App that pushes and merges
+      app-key:
+        required: true
+        description: Its private key
+
+permissions:
+  contents: read
+
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      go: ${{ steps.mint.outputs.go }}
+      token: ${{ steps.mint.outputs.token }}
+      seal: ${{ steps.mint.outputs.seal }}
+    steps:
+      - id: mint
+        run: |
+          SEAL=$(openssl rand -hex 32); export SEAL
+          { echo "go=true"; echo "token=$(printf 'ghs_%s' "$(openssl rand -hex 18)" | openssl enc -aes-256-cbc -pbkdf2 -pass env:SEAL -a -A)"; echo "seal=$SEAL"; } >> "$GITHUB_OUTPUT"
+
+  security-make:
+    needs: open
+    if: inputs.passes != 'updates' && inputs.floors != ''
+    uses: ./.github/workflows/probe-make.yml
+    with:
+      repo: '${{ inputs.repo }}'
+      pass: security
+      tag: '${{ inputs.tag }}'
+      pubfleet: '${{ inputs.pubfleet }}'
+      pubrules: '${{ inputs.pubrules }}'
+      floors: '${{ inputs.floors }}'
+      healing: '${{ inputs.healing }}'
+    secrets:
+      token: '${{ needs.open.outputs.token }}'
+      seal: '${{ needs.open.outputs.seal }}'
+
+  # Also when nothing was handed over: it says so, and the next pass goes on.
+  security:
+    needs: [open, security-make]
+    if: "!cancelled() && inputs.passes != 'updates' && inputs.floors != ''"
+    uses: ./.github/workflows/probe-land.yml
+    with:
+      repo: '${{ inputs.repo }}'
+      pass: security
+      last: ${{ inputs.passes == 'security' }}
+      tag: '${{ inputs.tag }}'
+      pubfleet: '${{ inputs.pubfleet }}'
+      queue: ${{ inputs.queue }}
+      automerge: '${{ inputs.automerge }}'
+    secrets:
+      client-id: '${{ secrets.client-id }}'
+      app-key: '${{ secrets.app-key }}'
+      seal: '${{ needs.open.outputs.seal }}'
+
+  # A token lasts an hour, so after a security pass it is that pass's last step that mints it.
+  updates-make:
+    needs: [open, security]
+    if: "!cancelled() && inputs.passes != 'security' && (needs.security.result == 'skipped' && needs.open.outputs.go || needs.security.outputs.go) == 'true'"
+    uses: ./.github/workflows/probe-make.yml
+    with:
+      repo: '${{ inputs.repo }}'
+      pass: updates
+      tag: '${{ inputs.tag }}'
+      pubfleet: '${{ inputs.pubfleet }}'
+      pubrules: '${{ inputs.pubrules }}'
+      floors: '${{ inputs.floors }}'
+      healing: '${{ inputs.healing }}'
+    secrets:
+      token: "${{ needs.security.result == 'skipped' && needs.open.outputs.token || needs.security.outputs.token }}"
+      seal: "${{ needs.security.result == 'skipped' && needs.open.outputs.seal || needs.security.outputs.seal }}"
+
+  updates:
+    needs: [open, security, updates-make]
+    if: "!cancelled() && inputs.passes != 'security'"
+    uses: ./.github/workflows/probe-land.yml
+    with:
+      repo: '${{ inputs.repo }}'
+      pass: updates
+      last: true
+      waited: ${{ (needs.security.result == 'skipped' && needs.open.outputs.go || needs.security.outputs.go) == 'false' }}
+      tag: '${{ inputs.tag }}'
+      pubfleet: '${{ inputs.pubfleet }}'
+      queue: ${{ inputs.queue }}
+      automerge: '${{ inputs.automerge }}'
+    secrets:
+      client-id: '${{ secrets.client-id }}'
+      app-key: '${{ secrets.app-key }}'
+      seal: "${{ needs.security.result == 'skipped' && needs.open.outputs.seal || needs.security.outputs.seal }}"
