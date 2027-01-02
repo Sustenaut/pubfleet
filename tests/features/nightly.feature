@@ -706,14 +706,62 @@ Feature: The nightly keeps every governed repository current, through a pull req
       | third-party  | completed with failure | last night's update left #7 open with the same updates   |
       | change-notes | completed with failure | the state marks the repository to queue                  |
 
-  Scenario: One that is not green is left alone
+  Scenario: One that is not green is left alone, and said to fail still
     Given pubrules nightly makes the commits "pins"
     And the repository releases a package
     And last night's update left #7 open with the same updates
     And CI fails on every commit
+    And its causes are "nightly/tests"
     When the update script runs
     Then no pull request is queued
-    And nothing is told of the repository
+    And the message says "failed: updates still fail: u-failure"
+    And what is told carries the cause "nightly/tests" for ""
+
+  Scenario: One whose jobs wait for a runner is said by its cause alone
+    Given pubrules nightly makes the commits "pins"
+    And the repository releases a package
+    And last night's update left #7 open with the same updates
+    And CI never ends
+    And its causes are "nightly/no-runner"
+    When the update script runs
+    Then the message says "person: updates are open"
+    And the line says only its cause
+
+  Scenario: Where no job began, the pins alone are not tried
+    Given pubrules nightly makes the commits "pins deps"
+    And CI fails
+    And its causes are "nightly/no-job"
+    When the update script runs
+    Then the message says "failed: updates fail: u-failure"
+    And the line says only its cause
+
+  Scenario: A failed test keeps its own line, beside its cause
+    Given pubrules nightly makes the commits "pins"
+    And CI fails
+    And its causes are "nightly/tests, nightly/no-job"
+    When the update script runs
+    Then the message says "failed: updates fail: u-failure"
+    And the line says more than its causes
+
+  Scenario: The causes of what was dropped don't go with the pins that merge
+    Given pubrules nightly makes the commits "pins deps"
+    And CI fails with the dependency updates
+    And its causes are "nightly/tests"
+    When the update script runs
+    Then the message says "updates are green with the pub* pins alone"
+    And no cause is told
+
+  Scenario Outline: A lock without a set of versions is told when <when>
+    Given <when>
+    And pubrules found no set of versions
+    When the update script runs
+    Then the message says "<says>"
+    And what is told carries the cause "nightly/no-versions" for ""
+
+    Examples:
+      | when                                     | says                    |
+      | pubrules nightly has nothing to update   | person: nothing to update |
+      | pubrules nightly makes the commits "pins" | updates are green (pins)  |
 
   Scenario: Open and green security floors are merged, and the bumps follow in the same run
     Given pubrules floors apply raises a copy, reporting "serde_json 1.0.140 -> 1.0.157 in Cargo.lock (RUSTSEC-2026-0649)"
@@ -742,8 +790,10 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Given the repository is a service
     And the nightly merged
     And the deploy fails
+    And its causes are "nightly/unknown"
     When the deploys are watched
     Then it fails and the message says "failed: deploy u-deploy. Nothing was rolled back"
+    And what is told carries the cause "nightly/unknown" for ""
 
   Scenario: An image built ahead that fails is only noted when the deploy passed
     Given the repository is a service
@@ -830,6 +880,25 @@ Feature: The nightly keeps every governed repository current, through a pull req
       • :warning: tar: what holds it is not known, in 2 repositories since 2026-12-22: a <https://github.com/o/a/pull/1|#1>, b <https://github.com/o/b/pull/2|#2>
       *For you*
       • e <https://github.com/o/e/pull/5|#5>: a repair on trial: merge it when you are ready
+      """
+
+  Scenario: Why updates failed is one line for each cause, and what has no name keeps its own alone
+    Given the jobs told:
+      | repo | state  | text                                 | pr |
+      | o/a  | failed | updates fail: u                      | 1  |
+      | o/b  | failed | updates fail: u                      | 2  |
+      | o/c  | failed | its job stopped; the log says why    |    |
+    And the line of "o/a" says only its cause "nightly/no-job", "GitHub did not start the job"
+    And the line of "o/b" says only its cause "nightly/no-job", "GitHub did not start the job"
+    And the line of "o/c" says its cause "nightly/unknown", "what failed has no name yet"
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 0 merged, 0 for you, 3 failed, 0 with nothing new. <https://run|The run>
+      *Failed*
+      • c: its job stopped; the log says why
+      *Why updates failed*
+      • GitHub did not start the job, in 2 repositories: a <https://github.com/o/a/pull/1|#1>, b <https://github.com/o/b/pull/2|#2>
       """
 
   Scenario: A copy without a pull request is held since the day its floor was added

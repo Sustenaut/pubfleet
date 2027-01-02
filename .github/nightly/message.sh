@@ -6,7 +6,7 @@
 #
 # DIR holds one file of JSON lines for each repository's job, empty where the night brought
 # nothing. What failed and what waits for a person come first, a line each. Then what one cause
-# holds below an advisory floor, once for every repository it holds, with a warning sign from
+# holds below an advisory floor, and why updates failed, each cause once for every repository, with a warning sign from
 # its seventh day; a line that says no more than that (only_left) is left out above. What merged
 # is a list of links, and so are the open pull requests brought in step with main, and those that
 # conflict with it in more than versions (in-step.sh). A repository whose job left no file did not get that far, so it failed.
@@ -60,12 +60,14 @@ jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" --
   def day: if type == "string" and test("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])") then .[:10] else "" end;
   def held: (.left // []) != [];
   def own: .only_left != true;
-  def by_cause: [.[] | select(held) | . as $line | .left[] | {cause, says, about, since: (.since // $line.since | day), line: $line}]
+  # $use is a use of the healing loop: floors, or nightly, whose unknowns have their own line.
+  def by_cause($use): [.[] | select(held) | . as $line | .left[]
+      | select((.cause | startswith("\($use)/")) and .cause != "nightly/unknown") | {cause, says, about, since: (.since // $line.since | day), line: $line}]
     | group_by([.cause, .about]) | map(
         (map(.since | select(. != "")) | min) as $since
         | {n: (map(.line.repo) | unique | length), since: $since,
            old: ($since != null and $now - ("\($since)T00:00:00Z" | fromdate) >= 7 * 86400),
-           text: "\(.[0].about): \(.[0].says)", links: (map(.line) | unique_by(.repo) | map(link) | join(", "))});
+           text: ([.[0].about, .[0].says] | map(select(. != "" and . != null)) | join(": ")), links: (map(.line) | unique_by(.repo) | map(link) | join(", "))});
   def listed(title): if length == 0 then empty
     else "*\(title)*", (.[] | "• \(link): \(.text | cut)") end;
   ($lines | map(select(.state | IN("stepped", "conflict") | not))) as $night
@@ -78,7 +80,8 @@ jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" --
   (($repos | length) - ($all | repos)) as $quiet
   | "*Nightly*: \($merged | repos) merged, \($person | repos) for you, \($failed | repos) failed, \($quiet) with nothing new. <\($run)|The run>",
     ($failed | map(select(own)) | listed("Failed")),
-    ($all | by_cause | if length == 0 then empty else "*Held below an advisory floor*",
+    (({floors: "Held below an advisory floor", nightly: "Why updates failed"} | to_entries[]) as $use
+      | $all | by_cause($use.key) | if length == 0 then empty else "*\($use.value)*",
       (.[] | "• \(if .old then ":warning: " else "" end)\(.text), in \(.n) \(if .n == 1 then "repository" else "repositories" end)\(
         if .since then " since \(.since[:10])" else "" end): \(.links)") end),
     (if $cycles == "failure" then "*Dependency cycles*: the check failed; its job says which." else empty end),

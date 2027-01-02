@@ -4,7 +4,7 @@
 #
 # Env: REPO (owner/name), PUBREL and PUB (their latest releases), GH_TOKEN
 # (may push and open pull requests there), RUN_URL, and optionally FLOORS (the
-# fleet's floors file), TOLD (lib.sh, tell), MERGED_FILE (lib.sh, hand_on), and
+# fleet's floors file), TOLD (lib.sh, tell), NIGHTLY_RESULT (lib.sh, name_causes), MERGED_FILE (lib.sh, hand_on), and
 # CLIENT_ID and APP_KEY (lib.sh, fresh_token).
 set -euo pipefail
 
@@ -37,20 +37,29 @@ if [[ -n "$security" ]]; then
   echo "$REPO: the bumps wait for the advisory floors' [#$security](https://github.com/$REPO/pull/$security)." >> "$summary"
   exit 0
 fi
-made=$(pubrules nightly --pubrel "$PUBREL" --body "$body" | tail -n 1)
+made=$(pubrules nightly --pubrel "$PUBREL" --body "$body" ${NIGHTLY_RESULT:+--result "$NIGHTLY_RESULT"} | tail -n 1)
 # The floors last, on the bumps: see floors_commit in lib.sh.
 cp "$body" "$body.base"
 if [[ -n "$made" ]] && floors_commit; then
   made+=" floors"
   { printf '\n## Advisory floors\n\n'; sed 's/^/- /' <<<"$floors_report"; } >> "$body"
 fi
-pr=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')
+# The pull request that is open, and since when.
+open=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number,createdAt --jq '.[0] // empty | "\(.number) \(.createdAt)"')
+pr=${open%% *}
+since=""
+[[ "$open" != *" "* ]] || since=${open#* }
 
 if [[ -z "$made" ]]; then
   echo "$REPO: nothing to update." >> "$summary"
   if [[ -n "$pr" ]]; then
     gh pr close "$pr" --repo "$REPO" --delete-branch \
       --comment "Closed by the nightly: main has everything this pull request carried."
+  fi
+  name_causes "" pr
+  if [[ "$left_causes" != "[]" ]]; then
+    only_left=true
+    tell person "nothing to update, and a lock that can't move" ""
   fi
   exit 0
 fi
@@ -68,6 +77,15 @@ if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO"
     exit 0
   fi
   echo "$REPO: #$pr already carries tonight's update." >> "$summary"
+  # It is as red as it was, or still waits for a runner: said again, or nobody hears of it.
+  open_head=$(git rev-parse "origin/$branch")
+  red=$(red_runs "$open_head")
+  name_causes "$open_head" pr "$pr"
+  if [[ "$left_causes" != "[]" ]]; then
+    said_by_cause
+    if [[ -n "$red" ]]; then tell failed "updates still fail: $red" "$pr"
+    else tell person "updates are open, and can't all be made or tested" "$pr"; fi
+  fi
   exit 0
 fi
 
@@ -85,18 +103,21 @@ echo "$REPO: [#$pr]($link), commits: $made." >> "$summary"
 trap - ERR
 
 if wait_ci "$head"; then
+  name_causes "" pr "$pr"
   hand_on "$pr" "$head"
   echo "$REPO: [#$pr]($link) is green: $handed." >> "$summary"
   tell "$state" "updates are green ($made), $handed" "$pr"
   exit 0
 fi
 with_updates=$failed
+name_causes "$head" pr "$pr"
+said_by_cause
 
 # Re-test the pins alone: if they pass, the dependency updates caused the
-# failure and stay out.
+# failure and stay out. Where no job began, none would for the pins either.
 read -ra commits <<<"$made"
 if [[ "${commits[0]}" = pins ]] && [[ ${#commits[@]} -gt 1 ]] \
-    && ! [[ "${made}" = "pins floors" ]]; then
+    && ! [[ "${made}" = "pins floors" ]] && ! only_causes nightly/no-job; then
   pins=$(git rev-parse "HEAD~$(( ${#commits[@]} - 1 ))")
   # The floors go with the pins alone too: without them CI fails on the advisory.
   if [[ "${commits[-1]}" = floors ]]; then
@@ -114,6 +135,8 @@ if [[ "${commits[0]}" = pins ]] && [[ ${#commits[@]} -gt 1 ]] \
   if wait_ci "$pins"; then
     { cat "$body"; printf '\n## Dependency updates dropped\n\nWith them CI failed (%s); without them it passes, so this pull request carries the pins alone.\n' "$with_updates"; } > "$body.new"
     gh pr edit "$pr" --repo "$REPO" --body-file "$body.new"
+    left_causes="[]"
+    only_left=false
     hand_on "$pr" "$pins"
     echo "$REPO: [#$pr]($link) is green with the pins alone: $handed." >> "$summary"
     tell "$state" "updates are green with the pub* pins alone, $handed; the dependency updates failed CI ($with_updates) and were dropped" "$pr"

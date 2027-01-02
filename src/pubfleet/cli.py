@@ -11,7 +11,8 @@
     pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
     pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--out FILE]
     pubfleet in-step
-    pubfleet healing --check | --issues TOLD --repo OWNER/NAME --governed JSON [FILE]
+    pubfleet healing --check | --issues TOLD --repo OWNER/NAME --governed JSON [--passes P] [FILE]
+    pubfleet nightly-causes --repo OWNER/NAME [--commit SHA] [--where pr|main] [--pr N] [--result FILE] [--stopped]
     pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] | --set NAME [--at T,..] [--days D,..] [--late-after M] [FILE]
     pubfleet third-party --locks BASE HEAD --out FILE | --read FILE --out DIR [--minutes M]
         | --told ZIP --repo OWNER/NAME --pr N --run ID
@@ -170,8 +171,17 @@ def parser() -> argparse.ArgumentParser:
                       help="open, update and close an issue for each cause without a rule, from what the nightly's jobs told")
     p.add_argument("--repo", metavar="OWNER/NAME", help="with --issues: the repository the issues are in, a private one")
     p.add_argument("--governed", type=json.loads, default=[], metavar="JSON", help="with --issues: the repositories the run governs")
+    p.add_argument("--passes", choices=["all", "security", "updates"], default="all",
+                   help="with --issues: the passes the run made; what it did not look at keeps its issues")
     p.add_argument("file", nargs="?", type=Path, default=Path("healing.json"), metavar="FILE",
                    help="the rules file (default: healing.json)")
+    p = commands.add_parser("nightly-causes", help="name why the nightly's update of a repository failed, as JSON")
+    p.add_argument("--repo", required=True, metavar="OWNER/NAME")
+    p.add_argument("--commit", default="", metavar="SHA", help="the commit whose runs failed (none: the nightly's own job did)")
+    p.add_argument("--where", choices=["pr", "main"], default="pr", help="where the commit is")
+    p.add_argument("--pr", default="", metavar="N", help="the pull request's number")
+    p.add_argument("--result", type=Path, metavar="FILE", help="what `pubrules nightly --result` wrote")
+    p.add_argument("--stopped", action="store_true", help="the nightly's own job in the repository stopped")
     p = commands.add_parser("fleet-runs", help="check a state repository's fleet-runs.json, the "
                                                "fleet-wide runs a control plane starts on a schedule")
     what = p.add_mutually_exclusive_group(required=True)
@@ -260,15 +270,19 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
     if args.command == "floors":
         return floors(args)
     if args.command == "heal":
+        from .heal_floors import USES as FLOORS  # noqa: PLC0415
         from .heal_floors import run as heal  # noqa: PLC0415
+        from .nightly_causes import USES as NIGHTLY  # noqa: PLC0415
         return heal(Path(), confined(args.file, "the floors file"),
                     confined(args.rules, "the --rules file") if args.rules else None, not args.no_trial,
-                    confined(args.out, "the --out file") if args.out else None)
+                    confined(args.out, "the --out file") if args.out else None, FLOORS | NIGHTLY)
     if args.command == "in-step":
         from .in_step import run as in_step  # noqa: PLC0415
         return in_step(Path())
     if args.command == "healing":
-        from .heal_floors import USES  # noqa: PLC0415
+        from .heal_floors import USES as FLOORS  # noqa: PLC0415
+        from .nightly_causes import USES as NIGHTLY  # noqa: PLC0415
+        USES = FLOORS | NIGHTLY
         from .healing import check as healing  # noqa: PLC0415
         if args.issues:
             from .github import GitHub  # noqa: PLC0415
@@ -277,9 +291,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - one branch pe
                 print("pubfleet healing: --issues needs --repo", file=sys.stderr)
                 return 2
             issues(confined(args.issues, "the --issues directory"), confined(args.file, "the rules file"),
-                   args.repo, set(args.governed), USES, GitHub())
+                   args.repo, set(args.governed), USES, GitHub(),
+                   frozenset({"security": NIGHTLY, "updates": FLOORS}.get(args.passes, ())))
             return 0
         return healing(confined(args.file, "the rules file"), USES)
+    if args.command == "nightly-causes":
+        from .github import GitHub  # noqa: PLC0415
+        from .nightly_causes import run as nightly_causes  # noqa: PLC0415
+        return nightly_causes(GitHub(), args.repo, args.commit, args.where, args.pr,
+                              confined(args.result, "the --result file") if args.result else None, args.stopped)
     if args.command == "fleet-runs":
         from .fleet_runs import change, check as fleet_runs  # noqa: PLC0415
         if args.set:

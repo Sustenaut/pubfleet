@@ -43,6 +43,28 @@ raised_here() {
   on_trial=$(jq -r '[.repaired[] | select(.mode == "propose") | "\(.about): \(.says)"] | unique | join("; ")' "$healed")
 }
 
+# Adds why this repository's update failed to $left_causes, by cause (pubfleet nightly-causes):
+# the runs on commit $1, $2 saying where it is (pr or main), for pull request $3, and what
+# pubrules found, in $NIGHTLY_RESULT. No commit: only the latter. What can't be told is left out.
+name_causes() {
+  local found
+  found=$(pubfleet nightly-causes --repo "$REPO" --commit "$1" --where "$2" --pr "${3:-}" \
+    ${NIGHTLY_RESULT:+--result "$NIGHTLY_RESULT"}) || found="[]"
+  left_causes=$(jq -cn --argjson was "${left_causes:-[]}" --argjson found "${found:-[]}" '$was + $found')
+}
+
+# Whether every cause named is one of those given, and there is one.
+only_causes() {
+  jq -e 'length > 0 and all(.[]; .cause | IN($ARGS.positional[]))' --args "$@" <<<"${left_causes:-[]}" > /dev/null
+}
+
+# For a failed update: the message's line for the cause says all there is to say, unless a
+# person must look at the run itself.
+said_by_cause() {
+  only_left=false
+  ! only_causes nightly/no-versions nightly/no-job nightly/no-runner || only_left=true
+}
+
 # The App's tokens last an hour, and a pass may wait on CI and the merge queue for longer.
 # Called at each look, it mints another once the one in use is half an hour old (counted from
 # the script's start, a while after the workflow minted the first), for this repository and
@@ -88,6 +110,11 @@ mint_token() {
 ci_runs() {
   gh run list --repo "$REPO" --commit "$1" --limit 100 --json workflowName,status,conclusion,url \
     | jq '[.[] | select(.workflowName | IN("third-party", "change-notes") | not)]'
+}
+
+# The links of those on commit $1 that have failed so far.
+red_runs() {
+  ci_runs "$1" | jq -r '[.[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) | .url] | join(" ")'
 }
 
 # Every one of those runs on commit $1 finished, and each succeeded or was

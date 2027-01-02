@@ -15,9 +15,12 @@ npm itself left where it was, this looks for what holds it:
   an override of that (EOVERRIDE), so none of the overrides the night adds goes in either.
   `raise-in-manifest` raises what package.json asks for: a version stays a version, and a
   range (`^` or `~`) a range.
+- `floors/parent-package`: the fix is only in a newer major, which no override may bring, but
+  package.json names each package that brings the copy, and a newer version of each, in its own
+  major, asks for the fixed one. `raise-parent` raises those.
 - `floors/unknown`: none of these. It is never guessed.
 
-The other causes are pubrules' own: `newer-major`, `requirement`, `too-new`, `audit`,
+The other causes are pubrules' own: `newer-major` (where raising such packages isn't all it takes), `requirement`, `too-new`, `audit`,
 `unresolved` and `old-pubrules`.
 
 A repair can free what pubrules could not raise before it, so pubrules raises again after
@@ -46,11 +49,12 @@ from pubrules.api import (
     copies_below,
     locked_copies,
     newest_fix,
+    newest_parents,
     raise_floors,
 )
 
 from .git import git
-from .healing import STOPS, Found, Outcome, Repair, Use, changed, heal, put_back, read, reason
+from .healing import IN, STOPS, Column, Found, Outcome, Repair, Use, changed, heal, put_back, read, reason
 
 USE = "floors"
 FILE = "floors.json"
@@ -69,10 +73,15 @@ CAUSES = {f"{USE}/{cause}": says for cause, says in {
     "exact-override": "an exact npm override holds it",
     "pinned-elsewhere": "another file names the same version",
     "direct-dependency": "package.json depends on it directly, and npm refuses an override",
+    "parent-package": "a newer version of the package that brings it brings the fix, in a newer major",
     "unknown": "what holds it is not known",
 }.items()}
 # A fix that is not old enough yet, or needs something that is not: the next night tries again.
 PASSING = frozenset({f"{USE}/too-new"})
+# What an issue for one of the causes says of each copy.
+COLUMNS = (Column("about", "Package", re.compile(r"(@[\w.-]{1,100}/)?[\w.-]{1,100}", re.A)),
+           Column("floor", "Floor", re.compile(r"\d[\w.+-]{0,60}", re.A), "none"), IN,
+           Column("since", "Since", re.compile(r"\d{4}-\d\d-\d\d"), "not known"))
 # Files that name versions without choosing one, by name, by ending and by folder.
 RECORDS = {"package-lock.json", "floors.json", "cublets.json"}
 RECORD_ENDS = {".md", ".lock", ".publet"}
@@ -84,6 +93,8 @@ CHOICE_ENDS = {".yml", ".yaml", ".toml", ".json", ".jsonc", ".txt", ".tf", ".mk"
 DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
 # How package.json may ask for a package raise-in-manifest raises: a version, or `^` or `~` and one.
 ASKED = re.compile(r"([~^]?)(\d+)\.(\d+)\.(\d+)")
+# What raise-parent stays within: the major of the packages package.json names, not that of the copy.
+PARENTS = "parent-major"
 # How often a run repairs, raises again and looks again: each time frees something, or it ends.
 ROUNDS = 5
 
@@ -141,6 +152,21 @@ def recognized(root: Path, copy: LockedCopy) -> str:
 NONE_READY = "no version it may go to is old enough yet"
 
 
+def parents_of(root: Path, below: CopyBelow) -> dict[str, str]:
+    """The packages package.json can be asked to raise for a fix in a newer major, each with the
+    version that brings it. None when it can't be told, or when another file names one of them at
+    the version it has: they must move together."""
+    try:
+        parents = newest_parents(root, below)
+        has = {(c.lock, c.where): c.version for c in locked_copies(root)} if parents else {}
+        lock = below.copy.lock
+        return {} if any(named_elsewhere(root, p, has[lock, f"node_modules/{p}"], manifest_of(lock)) for p in parents) \
+            else parents
+    except STOPS as e:
+        print(f"::warning::healing: what brings {below.copy.package} can't be told: {reason(e)}", file=sys.stderr)
+        return {}
+
+
 def override(config: dict, package: str, version: str) -> None:
     """Raise the exact override. The range pubrules added beside it goes: the exact one holds
     every copy. What a person wrote for some of its versions names one version, not a range,
@@ -168,6 +194,51 @@ def raise_in_manifest(root: Path, found: Found) -> str:
     if version is None:
         return NONE_READY
     config = json.loads((root / manifest_of(below.copy.lock)).read_text(encoding="utf-8"))
+    asked = asks(config, package, version)
+    if isinstance(asked, str):
+        return asked
+
+    def edit(config: dict) -> None:
+        ask(config, package, version, asked)
+        if config.get("overrides", {}).get(package) == below.copy.version:  # npm wants the two alike
+            override(config, package, version)
+
+    return change_npm(root, below.copy.lock, floors, edit)
+
+
+def together(found: Found) -> list[LockedCopy]:
+    """The held copies that come with a package this one comes with, itself first; only itself
+    where no such package was looked for."""
+    copy: LockedCopy = found.data[0].copy
+    brought: dict[LockedCopy, dict[str, str]] = found.data[2]
+    parents = brought.get(copy, {})
+    return [copy, *(c for c, theirs in brought.items()
+                    if c != copy and c.lock == copy.lock and theirs.keys() & parents.keys())]
+
+
+def raise_parent(root: Path, found: Found) -> str:
+    """package.json asks for the versions that bring the fix. The copy may come in a newer major
+    then, and so may another held one that comes with the same package; a package that stays as it was still gets the major it had."""
+    below: CopyBelow = found.data[0]
+    floors: list[dict] = found.data[1]
+    parents: dict[str, str] = found.data[2][below.copy]
+    majors = {c.package for c in together(found)}
+    config = json.loads((root / manifest_of(below.copy.lock)).read_text(encoding="utf-8"))
+    asked = {parent: asks(config, parent, version) for parent, version in parents.items()}
+    for parent, one in asked.items():
+        if isinstance(one, str):
+            return f"{parent}: {one}"
+
+    def edit(config: dict) -> None:
+        for parent, one in asked.items():
+            ask(config, parent, parents[parent], one)
+
+    return change_npm(root, below.copy.lock, floors, edit, majors)
+
+
+def asks(config: dict, package: str, version: str) -> dict[str, str] | str:
+    """How package.json asks for a package it can ask for at `version`: `^`, `~` or nothing, for
+    each kind of dependency. Or why it can't."""
     asked = {kind: ASKED.fullmatch(config[kind][package]) for kind in DEPENDENCIES
              if kind != "peerDependencies" and package in config.get(kind, {})}
     if not asked:
@@ -183,17 +254,18 @@ def raise_in_manifest(root: Path, found: Found) -> str:
         if base >= to:
             return "package.json asks for that version or a later one already"
 
-    def edit(config: dict) -> None:
-        for kind, m in asked.items():
-            config[kind][package] = f"{m.group(1)}{version}"
-        if config.get("overrides", {}).get(package) == below.copy.version:  # npm wants the two alike
-            override(config, package, version)
+    return {kind: m.group(1) for kind, m in asked.items()}
 
-    return change_npm(root, below.copy.lock, floors, edit)
+
+def ask(config: dict, package: str, version: str, asked: dict[str, str]) -> None:
+    for kind, sign in asked.items():
+        config[kind][package] = f"{sign}{version}"
 
 
 def use(root: Path = Path(), raised: RaisedFloors | None = None) -> Use:
     """The use, for a repository pubrules has raised what it can in; without one, its names."""
+    brought: dict[LockedCopy, dict[str, str]] = {}  # asked of npm's registry, so once for a copy
+
     def look() -> list[Found]:
         if raised is None:
             return []
@@ -206,13 +278,21 @@ def use(root: Path = Path(), raised: RaisedFloors | None = None) -> Use:
             cause = said.cause if told else recognized(root, c)
             at = f"{c.package} {c.version} at {c.where or c.lock}" + (f" ({c.lock})" if "/" in c.lock and c.where else "")
             line = said.why if told else f"{at}: still below {b.floor['min']} after the update"
-            out.append(Found(f"{USE}/{cause}", c.package, line, (b, raised.floors),
+            if cause == "newer-major" and c.ecosystem == "npm":
+                if c not in brought:
+                    brought[c] = parents_of(root, b)
+                if brought[c]:
+                    cause = "parent-package"
+                    line = f"{at}: its fix comes with {', '.join(f'{p} {v}' for p, v in brought[c].items())}"
+            out.append(Found(f"{USE}/{cause}", c.package, line, (b, raised.floors, brought),
                              {"floor": b.floor["min"], "since": b.floor.get("added", "")}))
         return out
 
     return Use(USE, CAUSES, {"raise-override": Repair(lambda f: raise_override(root, f)),
-                             "raise-in-manifest": Repair(lambda f: raise_in_manifest(root, f))}, look,
-               lambda f: [manifest_of(f.data[0].copy.lock), f.data[0].copy.lock], PASSING)
+                             "raise-in-manifest": Repair(lambda f: raise_in_manifest(root, f)),
+                             "raise-parent": Repair(lambda f: raise_parent(root, f), (PARENTS,))}, look,
+               lambda f: [manifest_of(f.data[0].copy.lock), f.data[0].copy.lock], PASSING,
+               "It holds these below their floor:", COLUMNS)
 
 
 USES = {USE: use()}
@@ -247,8 +327,10 @@ def again(root: Path, floors: Path) -> RaisedFloors | None:
         return None
 
 
-def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Path | None) -> int:
-    rules, problems = read(rules_file, USES)
+def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Path | None,
+        uses: Mapping[str, Use] = USES) -> int:
+    """`uses` are those the rules file may have rules for, this one among them."""
+    rules, problems = read(rules_file, uses)
     for p in problems:
         print(f"::warning::healing: {p}", file=sys.stderr)
     raised = raise_floors(root, floors)
@@ -265,10 +347,11 @@ def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Pat
         done = Outcome(done.repaired + new, after.left)
     now = {(c.lock, c.where): c.version for c in locked_copies(root)} if done.repaired else {}
     for r in done.repaired:
-        c = r.found.data[0].copy
-        moved.append(f"{c.package} {c.version} -> {now.get((c.lock, c.where), 'gone')} at {c.where} in {c.lock}: "
-                     f"{CAUSES[r.found.cause]}, so {r.repair} changed {manifest_of(c.lock)} ({r.mode})")
-    for line in moved:
+        for c in together(r.found):
+            if (to := now.get((c.lock, c.where), "gone")) != c.version:
+                moved.append(f"{c.package} {c.version} -> {to} at {c.where} in {c.lock}: "
+                             f"{CAUSES[r.found.cause]}, so {r.repair} changed {manifest_of(c.lock)} ({r.mode})")
+    for line in dict.fromkeys(moved):  # two repairs of one parent say the same of what moved
         print(line)
     for f in done.left:
         print(f"left: {f.line}")
