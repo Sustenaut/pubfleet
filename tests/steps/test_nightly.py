@@ -1130,6 +1130,28 @@ def tells_nothing(ran):
     assert ran["code"] == 0 and ran["told"] == [], ran
 
 
+@given(parsers.re(r'the job told "(?P<state>\w+)" of its (?P<of>images|update)$'))
+def told_before(night, state, of):
+    told_of, text = ("images", "the image of app failed") if of == "images" else ("", "the update failed")
+    subprocess.run(["bash", "-c", f'. "{GITHUB / "nightly" / "lib.sh"}"; told_of={told_of}; tell {state} "{text}"'],
+                   env=night["env"], check=True, capture_output=True)
+
+
+@when(parsers.parse('the job\'s last step runs after a "{status}"'), target_fixture="ran")
+def last_step(night, status):
+    workflow = yaml.safe_load((GITHUB / "workflows" / "nightly.yml").read_text())
+    [step] = [s for s in workflow["jobs"]["update"]["steps"] if "its job stopped" in s.get("run", "")]
+    (night["tmp"] / "last.sh").write_text(f"#!/usr/bin/env bash\nset -e\n{step['run']}")
+    (night["tmp"] / "last.sh").chmod(0o755)
+    night["env"].update(STATUS=status, NIGHTLY_RESULT="", REPORTS=str(night["tmp"] / "none"))
+    return _run(night, night["tmp"] / "last.sh")
+
+
+@then(parsers.re(r'the message\'s lines are "(?P<first>[^"]+)"(?: and "(?P<second>[^"]+)")?$'))
+def told_lines(ran, first, second):
+    assert ran["code"] == 0 and [line["text"] for line in ran["told"]] == [text for text in (first, second) if text], ran
+
+
 @then("patches.sh runs after in-step.sh and before deploys.sh, and not in a security pass")
 def patches_between(workflow):
     steps = _steps(workflow)

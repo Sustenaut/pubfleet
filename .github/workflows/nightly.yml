@@ -475,11 +475,11 @@ jobs:
         env:
           GH_TOKEN: '${{ steps.app-deploys.outputs.token || steps.token.outputs.token }}'
           APP_KEY: '${{ secrets.app-key || secrets.NIGHTLY_APP_KEY }}'
-      # A job that failed before it said why still gets its line, and its file goes to the
+      # A job that failed before it said why still gets its line, whatever its images left, and its file goes to the
       # message job.
       - if: always()
         run: |
-          if [ "$STATUS" != success ] && ! grep -q '"state":"failed"' "$TOLD"; then
+          if [ "$STATUS" != success ] && ! jq -se 'any(.[]; .state == "failed" and .of != "images")' "$TOLD" > /dev/null; then
             left=$(pubfleet nightly-causes --repo "$REPO" --stopped --result "$NIGHTLY_RESULT") || left="[]"
             jq -cn --arg repo "$REPO" --argjson left "${left:-[]}" \
               '{$repo, state: "failed", text: "its job stopped; the log says why", pr: "", $left}' >> "$TOLD"

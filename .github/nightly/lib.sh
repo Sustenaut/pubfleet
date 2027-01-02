@@ -18,13 +18,14 @@ export -n APP_KEY
 # raise_here left below a floor goes with it, by cause, each with the day its floor was added,
 # or else since when the pull request is open ($since), so that the message can
 # say one cause once for every repository it holds; only_left=true says that the line itself
-# says no more than that, so the message leaves it out.
+# says no more than that, so the message leaves it out. told_of=images marks a line that is not
+# of the job's own work (patches.sh): the job's last step doesn't take it for the reason it failed.
 tell() {
   echo "$1: $2"
   [[ -z "${TOLD:-}" ]] || jq -cn --arg repo "$REPO" --arg state "$1" --arg text "$2" --arg pr "${3:-}" \
     --arg since "${since:-}" --argjson left "${left_causes:-[]}" \
-    --argjson only_left "${only_left:-false}" \
-    '{$repo, $state, $text, $pr} + if $left == [] then {} else {$left, $since, $only_left} end' >> "$TOLD"
+    --argjson only_left "${only_left:-false}" --arg of "${told_of:-}" \
+    '{$repo, $state, $text, $pr} + if $of == "" then {} else {$of} end + if $left == [] then {} else {$left, $since, $only_left} end' >> "$TOLD"
 }
 
 # Raises the clone to the fleet's floors, and repairs by the healing rules what an update

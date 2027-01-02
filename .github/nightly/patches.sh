@@ -16,6 +16,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib.sh"
+told_of=images  # for tell
 
 git cat-file -e origin/main:.github/workflows/patch.yml 2>/dev/null || exit 0
 unread() { tell failed "what last night's look at its images found could not be read: https://github.com/$REPO/actions/workflows/patch.yml"; exit 0; }
@@ -45,7 +46,7 @@ failed=""
 for report in $reports; do
   # As text: what a report says is data, and may not add a line or a link to the message.
   lines=$(gh api "repos/$REPO/actions/artifacts/$report/zip" > "$zip" && unzip -p "$zip" patch-report.json | jq -r '
-    def plain: tostring | gsub("[\\x00-\\x1f<>|]"; " ");
+    def plain: tostring | gsub("[\\x00-\\x1f<>|`*]|://"; " ");
     if .format != "patch-report/1" then error("another format") else .lines[] end
     | (if .state == "waits" then "person" else "failed" end) + " the image of \(.unit | plain): \(.text | plain)"
       + (if (.url // "") | test("\\Ahttps://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+\\z") then " \(.url)" else "" end)') || unread

@@ -843,7 +843,7 @@ Feature: The nightly keeps every governed repository current, through a pull req
       | what                    | hours | ended   | state  | text            | told   | says |
       | a patch failed          | 1     | failure | failed | it failed       | failed | the image of app: it failed https://github.com/o/r/actions/runs/5 |
       | a fix waits             | 1     | success | waits  | a fix waits     | person | the image of app: a fix waits https://github.com/o/r/actions/runs/5 |
-      | a line with a link      | 1     | success | waits  | see <u or this> | person | the image of app: see  u or this  https://github.com/o/r/actions/runs/5 |
+      | a line with a link      | 1     | success | waits  | see <https://e.org or *this*> | person | the image of app: see  https e.org or  this   https://github.com/o/r/actions/runs/5 |
       | it failed before that   | 1     | failure | none   |                 | failed | the look at its images for security fixes failed: https://github.com/o/r/actions/runs/9 |
       | it has not ended        | 1     | running | none   |                 | failed | the look at its images for security fixes had not ended: https://github.com/o/r/actions/runs/9 |
       | it has not come         | 48    | success | none   |                 | failed | its images were last looked at for security fixes on |
@@ -860,6 +860,16 @@ Feature: The nightly keeps every governed repository current, through a pull req
     When the night asks for it
     Then it tells nothing
     And it asks GitHub nothing
+
+  Scenario Outline: A job that stopped without saying why gets its line, whatever its images left: <what>
+    Given the job told "<state>" of its <of>
+    When the job's last step runs after a "failure"
+    Then the message's lines are <lines>
+
+    Examples:
+      | what                       | state  | of     | lines |
+      | a patched image failed too | failed | images | "the image of app failed" and "its job stopped; the log says why" |
+      | it had said why            | failed | update | "the update failed" |
 
   Scenario: The look at the images is asked for before the deploys are waited for, and fails nothing
     When I parse the workflow "nightly.yml"
