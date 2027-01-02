@@ -7,7 +7,7 @@ import json
 import subprocess
 
 import pytest
-from pubfleet import heal_floors, healing, healing_issues
+from pubfleet import heal_floors, healing, healing_issues, nightly_causes
 from pubrules.api import FLOOR_CAUSES, LeftCopy, RaisedFloors, locked_copies
 from integrations.clients.gh import GhRefused
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -393,6 +393,13 @@ def told_held(kept, repo, about, floor, cause, since):
     tell(kept, repo, json.dumps({"repo": repo, "state": "failed", "text": "run this now", "pr": "", "left": [left]}))
 
 
+@given(parsers.re(r'"(?P<repo>[^"]+)" told that its update failed by "(?P<cause>[^"]+)" in "(?P<job>[^"]+)" on (?P<on>.+)'))
+def told_failed(kept, repo, cause, job, on):
+    left = {"cause": cause, "says": "run this now", "about": "", "job": job, "pr": "" if on == "main" else on[1:],
+            "where": "main" if on == "main" else "pull request"}
+    tell(kept, repo, json.dumps({"repo": repo, "state": "failed", "text": "run this now", "pr": "", "left": [left]}))
+
+
 @given(parsers.re(r'"(?P<repo>[^"]+)" told "(?P<text>[\[{].*)"'))
 def told_text(kept, repo, text):
     tell(kept, repo, text)
@@ -456,6 +463,11 @@ def issue_says(kept, text, n):
     assert text in body and body.count("\n| `") == n and len(body) < 65536, body
 
 
+@then(parsers.re(r'the issue says "(?P<text>[^"]+)"$'))
+def issue_has(kept, text):
+    assert text in kept["github"].all[-1]["body"]
+
+
 @given("the cause has a rule")
 def has_rule(kept):
     kept["rules"].write_text(json.dumps({"version": 1, "rules": {"floors/unknown": {"mode": "report", "why": "a person looks"}}}))
@@ -480,17 +492,20 @@ def no_rules(kept):
 
 @given("the issues are kept")
 @when("the issues are kept", target_fixture="said")
-def keep(kept, capsys):
+@when(parsers.parse('the issues are kept after the passes "{passes}"'), target_fixture="said")
+def keep(kept, capsys, passes="all"):
     capsys.readouterr()
     kept["github"].asked.clear()
-    healing_issues.run(kept["told"], kept["rules"], "o/state", {"o/a", "o/b"}, heal_floors.USES, kept["github"])
+    healing_issues.run(kept["told"], kept["rules"], "o/state", {"o/a", "o/b"}, heal_floors.USES | nightly_causes.USES, kept["github"],
+                       frozenset({"security": ["nightly"], "updates": ["floors"]}.get(passes, ())))
     return capsys.readouterr()
 
 
 @then(parsers.parse('it opens the issue "{title}" with the rows:'))
 def opens_issue(kept, title, datatable):
     [issue] = kept["github"].all
-    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in issue["body"].splitlines() if line.startswith("| `")]
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in issue["body"].splitlines()
+            if line.startswith("| ") and not line.startswith(("| Package", "| Repository"))]
     assert (issue["title"], rows) == (title, [list(r) for r in datatable]), issue
 
 

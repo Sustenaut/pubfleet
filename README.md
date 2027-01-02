@@ -666,6 +666,28 @@ issues in that repository and nothing else, so the App needs the permission Issu
 write; without it the job warns and opens none (`pubfleet healing --issues`,
 `src/pubfleet/healing_issues.py`). A copy counts as held since the day its floor was added.
 
+**Why updates failed.** The loop's second use, `nightly` (`src/pubfleet/nightly_causes.py`),
+names, groups and reports, and repairs nothing. `pubfleet nightly-causes` looks at each
+failed job, on the pull request and on main after a merge, and at what
+`pubrules nightly --result` wrote, never at a log:
+
+| Cause | When |
+|---|---|
+| `nightly/no-versions` | pip or uv finds no set of versions; what else fails on that pull request is put down to it, but for tests and jobs that never ran |
+| `nightly/no-job` | the job failed without a runner or a step, as when an account's included minutes are used up; the pins are then not tried alone |
+| `nightly/no-runner` | the job has waited for a runner for over an hour |
+| `nightly/tests` | a job that runs tests in pubrules' CI failed |
+| `nightly/unknown` | anything else, and the nightly's own job when it stops |
+
+The message says each once, with every repository it happened in, and a red pull request
+that is the same as last night's is named again. Where the cause says all there is, the
+repository's own line is left out, but not when a check failed beside `no-versions`, which may
+have its own reason; `unknown` keeps that line alone. A job cancelled because another failed is not named. The issues work as for
+floors, with the repository, the pull request, where it failed and the job's name when it is
+one of pubrules' own. A rule can only be at `report`. `nightly/unknown` takes no rule, which
+would silence every later one: its issue asks for a name, a cause of its own here, and a
+person closes it. A run of one pass alone (`passes`) leaves the other's issues as they are.
+
 **Where floors come from.** `pubfleet floors --advisories OUT --repos DIR...
 floors.json` asks OSV, through integrations' `osv.audit`, which advisories affect
 each version locked in the checked-out repositories, and writes to OUT those that

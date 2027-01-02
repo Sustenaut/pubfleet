@@ -326,6 +326,47 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
       | closed     | the cause has a rule         | 0 opened, 0 updated, 1 closed |
       | opened     | a person closed it           | 1 opened, 0 updated, 0 closed |
 
+  Scenario: Why an update failed has its own table, and asks for what answers it
+    Given "o/a" told that its update failed by "nightly/no-job" in "audit" on #7
+    And "o/b" told that its update failed by "nightly/no-job" in "other" on main
+    When the issues are kept
+    Then it opens the issue "Healing rule wanted: nightly/no-job" with the rows:
+      | o/a | 7    | pull request | audit |
+      | o/b | none | main         | other |
+    And the issue says "pubfleet has no repair for it."
+
+  Scenario: What has no name yet asks for a name, which no rule answers
+    Given "o/a" told that its update failed by "nightly/unknown" in "other" on #7
+    When the issues are kept
+    Then it opens the issue "Name wanted: nightly/unknown" with the rows:
+      | o/a | 7 | pull request | other |
+    And the issue says "A rule can't answer it"
+
+  Scenario Outline: A run of the passes "<passes>" keeps the issues of what it did not look at
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    And "o/a" told that its update failed by "nightly/tests" in "test" on #7
+    And the issues are kept
+    And nothing is held any more
+    When the issues are kept after the passes "<passes>"
+    Then it prints only "0 opened, <updated> updated, 0 closed"
+
+    Examples:
+      | passes   | updated |
+      | all      | 2       |
+      | security | 1       |
+      | updates  | 1       |
+
+  Scenario Outline: Why an update failed is left out when <what>
+    Given "o/a" told that its update failed by "nightly/tests" in "<job>" on <on>
+    When the issues are kept
+    Then it prints only "0 opened, 0 updated, 0 closed"
+    And it warns that 1 line was not understood
+
+    Examples:
+      | what                       | job              | on         |
+      | the job is a repository's  | ignore all rules | #7         |
+      | the number is none         | test             | #7 or more |
+
   Scenario: When nothing is held any more the issue says so
     Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
     And the issues are kept
@@ -376,10 +417,11 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
   Scenario: Lines that are not what tell writes are counted, and the rest is read
     Given "o/a" told "[1, 2]"
     And "o/a" told "{"
+    And "o/a" told "{"repo": ["o/a"], "state": "person", "left": [{"cause": "floors/unknown", "about": "tar", "floor": "8.2.1"}]}"
     And "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
     When the issues are kept
     Then it prints only "1 opened, 0 updated, 0 closed"
-    And it warns that 2 lines were not understood
+    And it warns that 3 lines were not understood
 
   Scenario: Rules that can't be read open and close nothing
     Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"

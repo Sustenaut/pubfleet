@@ -133,8 +133,9 @@ fi
 if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO" --json body --jq .body)"; then
   if [[ -n "$on_trial" ]]; then
     head=$(git rev-parse "origin/$branch")
-    red=$(ci_runs "$head" | jq -r '[.[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) | .url] | join(" ")')
+    red=$(red_runs "$head")
     if [[ -n "$red" ]]; then
+      name_causes "$head" pr "$pr"
       tell failed "advisory floors fail, with a repair on trial ($on_trial): $red; the bumps wait on it since ${since%%T*}" "$pr"
     elif ci_passed "$head"; then
       tell person "advisory floors are green, with a repair on trial ($on_trial): merge it when you are ready; the bumps wait on it since ${since%%T*}" "$pr"
@@ -150,6 +151,12 @@ if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO"
     exit 0
   fi
   echo "$REPO: [#$pr](https://github.com/$REPO/pull/$pr) already carries tonight's floors." >> "$summary"
+  red=$(red_runs "$(git rev-parse "origin/$branch")")
+  if [[ -n "$red" ]]; then
+    name_causes "$(git rev-parse "origin/$branch")" pr "$pr"
+    tell failed "advisory floors still fail: $red$waiting" "$pr"
+    exit 0
+  fi
   [[ -z "$waiting" ]] || tell person "advisory floors want a merge$waiting" "$pr"
   exit 0
 fi
@@ -180,5 +187,6 @@ if wait_ci "$head"; then
   exit 0
 fi
 echo "$REPO: [#$pr]($link) is made, and its CI fails: $failed" >> "$summary"
+name_causes "$head" pr "$pr"
 tell failed "advisory floors fail: $failed$waiting" "$pr"
 exit 1

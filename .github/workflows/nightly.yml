@@ -288,6 +288,10 @@ jobs:
           echo "owner=${REPO%%/*}" >> "$GITHUB_OUTPUT"
           echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
           : > "$TOLD"
+          # What pubrules found, for lib.sh's name_causes. Here, since pubrules and pubfleet take
+          # no path outside the folder they run in (repo/) but a temporary one, and a job's env
+          # can't say where that is.
+          echo "NIGHTLY_RESULT=$RUNNER_TEMP/result.json" >> "$GITHUB_ENV"
       - if: env.CLIENT_ID != ''
         id: app
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -465,7 +469,9 @@ jobs:
       - if: always()
         run: |
           if [ "$STATUS" != success ] && ! grep -q '"state":"failed"' "$TOLD"; then
-            jq -cn --arg repo "$REPO" '{$repo, state: "failed", text: "its job stopped; the log says why", pr: ""}' >> "$TOLD"
+            left=$(pubfleet nightly-causes --repo "$REPO" --stopped --result "$NIGHTLY_RESULT") || left="[]"
+            jq -cn --arg repo "$REPO" --argjson left "${left:-[]}" \
+              '{$repo, state: "failed", text: "its job stopped; the log says why", pr: "", $left}' >> "$TOLD"
           fi
           mkdir -p told && cp "$TOLD" "told/${REPO#*/}.jsonl"
           [ ! -s "$REPORTS" ] || cp "$REPORTS" "told/${REPO#*/}.third-party.json"
@@ -479,7 +485,7 @@ jobs:
   # which runs no repository's code: what the jobs told is read as data. The log has counts only.
   issues:
     needs: [report, update]
-    if: "!cancelled() && needs.report.result == 'success' && needs.report.outputs.repos != '[]' && inputs.healing != '' && inputs.issues != '' && inputs.passes != 'updates'"
+    if: "!cancelled() && needs.report.result == 'success' && needs.report.outputs.repos != '[]' && inputs.healing != '' && inputs.issues != ''"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -515,7 +521,7 @@ jobs:
         run: |
           mkdir -p told
           printf '%s' "$HEALING_JSON" > healing.json
-          pubfleet healing --issues told --repo "$ISSUES" --governed "$REPOS" healing.json | tee -a "$GITHUB_STEP_SUMMARY"
+          pubfleet healing --issues told --repo "$ISSUES" --governed "$REPOS" --passes "$PASSES" healing.json | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
         env:
           GH_TOKEN: '${{ steps.app.outputs.token }}'
