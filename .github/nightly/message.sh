@@ -61,13 +61,13 @@ jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" --
   def held: (.left // []) != [];
   def own: .only_left != true;
   # $use is a use of the healing loop: floors, or nightly, whose unknowns have their own line.
-  def by_cause($use): [.[] | select(held) | . as $line | .left[]
-      | select((.cause | startswith("\($use)/")) and .cause != "nightly/unknown") | {cause, says, about, since: (.since // $line.since | day), line: $line}]
+  def by_cause($use): [.[] | select(held) | . as $line | .left | arrays[] | objects
+      | select((.cause | strings | startswith("\($use)/")) and .cause != "nightly/unknown") | {cause, says, about, since: (.since // $line.since | day), line: $line}]
     | group_by([.cause, .about]) | map(
         (map(.since | select(. != "")) | min) as $since
         | {n: (map(.line.repo) | unique | length), since: $since,
            old: ($since != null and $now - ("\($since)T00:00:00Z" | fromdate) >= 7 * 86400),
-           text: ([.[0].about, .[0].says] | map(select(. != "" and . != null)) | join(": ")), links: (map(.line) | unique_by(.repo) | map(link) | join(", "))});
+           text: ([.[0].about, .[0].says] | map(strings | select(. != "")) | join(": ")), links: (map(.line) | unique_by(.repo) | map(link) | join(", "))});
   def listed(title): if length == 0 then empty
     else "*\(title)*", (.[] | "• \(link): \(.text | cut)") end;
   ($lines | map(select(.state | IN("stepped", "conflict") | not))) as $night

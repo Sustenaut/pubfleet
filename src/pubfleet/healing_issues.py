@@ -71,6 +71,8 @@ def held(told: Path, governed: set[str], uses: Mapping[str, Use]) -> tuple[dict[
             try:
                 line = json.loads(text)
                 repo, left = line["repo"], line.get("left", [])
+                if not isinstance(repo, str):
+                    raise TypeError("a repository's name is text")
                 if line.get("state") == "failed" and repo in governed:
                     unknown.add(repo)
                 entries = [(x["cause"], x | {"repo": repo}) for x in left]

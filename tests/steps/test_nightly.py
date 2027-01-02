@@ -1088,6 +1088,13 @@ def jobs_told(told, datatable):
                 f.write(json.dumps({"repo": repo, "state": state, "text": text, "pr": pr}) + "\n")
 
 
+@given(parsers.parse('the line of "{repo}" has the cause 7, and one that is no cause at all'))
+def line_odd(told, repo):
+    name = repo.split("/")[1]
+    path = told["dir"] / f"told-{name}" / f"{name}.jsonl"
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"left": [{"cause": 7, "says": {}, "about": 1}, "x"]}) + "\n")
+
+
 @given(parsers.re(r'the line of "(?P<repo>\S+)" says (?P<only>only that )?"(?P<about>\S+)" is left for "(?P<cause>\S+)", '
                   r'"(?P<says>[^"]+)", open for (?P<days>\d+) days'))
 def line_left(told, repo, only, about, cause, says, days):
@@ -1269,3 +1276,45 @@ def reports_token(workflow):
     assert made["continue-on-error"] is True and made["with"]["repositories"] == "${{ steps.where.outputs.name }}"
     asked = {k: v for k, v in made["with"].items() if k.startswith("permission-")}
     assert asked == {"permission-actions": "read", "permission-pull-requests": "read"}
+
+
+# --- Where the result of pubrules lies ---------------------------------------------------
+
+
+@when("the update job's first step runs, and pubrules writes its result", target_fixture="placed")
+def first_step(tmp_path):
+    """The job's env and first step as nightly.yml has them, in a workspace that is in no
+    temporary directory as the commands see it (TMPDIR), as on a runner."""
+    for name in ("work/repo", "runner", "tmp"):
+        (tmp_path / name).mkdir(parents=True)
+    job = yaml.safe_load((GITHUB / "workflows" / "nightly.yml").read_text())["jobs"]["update"]
+    context = {"github.workspace": str(tmp_path / "work"), "matrix.repo": "o/r"}
+    given_env = {k: re.sub(r"\$\{\{ (.*?) \}\}", lambda m: context.get(m[1], ""), str(v)) for k, v in job["env"].items()}
+    env = os.environ | given_env | {"RUNNER_TEMP": str(tmp_path / "runner"), "TMPDIR": str(tmp_path / "tmp"),
+                                    "GITHUB_OUTPUT": str(tmp_path / "output"), "GITHUB_ENV": str(tmp_path / "env")}
+    subprocess.run(["bash", "-euc", job["steps"][0]["run"]], cwd=tmp_path / "work", env=env, check=True)
+    if (tmp_path / "env").exists():
+        env |= dict(line.split("=", 1) for line in (tmp_path / "env").read_text().splitlines())
+    Path(env["NIGHTLY_RESULT"]).write_text('{"version": 1, "no_versions": ["tests/requirements.txt"]}\n')
+    return {"cwd": tmp_path / "work" / "repo", "env": env}
+
+
+def in_repository(placed, tool, *args):
+    """The real command, as the scripts run it in the clone."""
+    subprocess.run(["git", "init", "-q", "."], **placed, check=True)
+    program = find_program(tool, os.environ["PATH"])[0]
+    return subprocess.run([program, *args, "--result", placed["env"]["NIGHTLY_RESULT"]], **placed, capture_output=True, text=True)
+
+
+@then(parsers.parse('pubfleet names "{cause}" from it in the repository\'s folder'))
+def real_names(placed, cause):
+    done = in_repository(placed, "pubfleet", "nightly-causes", "--repo", "o/r")
+    assert done.returncode == 0, done.stderr
+    assert [x["cause"] for x in json.loads(done.stdout)] == [cause]
+
+
+@then("pubrules, with nothing to update there, writes that it found no such file")
+def real_writes(placed):
+    done = in_repository(placed, "pubrules", "nightly", "--pubrel", "1.0.0", "--body", str(Path(placed["env"]["TMPDIR"]) / "body"))
+    assert done.returncode == 0, done.stderr
+    assert json.loads(Path(placed["env"]["NIGHTLY_RESULT"]).read_text())["no_versions"] == []

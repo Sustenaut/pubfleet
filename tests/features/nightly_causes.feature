@@ -40,6 +40,21 @@ Feature: The nightly names why a repository's update failed
       | tests  | functional | pull request |
       | no-job | audit      | pull request |
 
+  Scenario: A job cancelled because another failed is not to blame
+    Given the run "ci" failed with the job "ci / test / test", failure
+    And the run "ci" failed with the job "ci / lint / lint", cancelled
+    When the causes are asked for on the pull request #7
+    Then they are:
+      | cause | job  | where        |
+      | tests | test | pull request |
+
+  Scenario: A run with nothing but cancelled jobs is unknown, tests too
+    Given the run "ci" failed with the job "ci / test / test", cancelled
+    When the causes are asked for on the pull request #7
+    Then they are:
+      | cause   | job  | where        |
+      | unknown | test | pull request |
+
   Scenario: A run that failed without a job is unknown
     Given the run "ci" failed without a job
     When the causes are asked for on the pull request #7

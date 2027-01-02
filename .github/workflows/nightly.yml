@@ -278,7 +278,6 @@ jobs:
       TOLD: '${{ github.workspace }}/told.jsonl'
       REPORTS: '${{ github.workspace }}/third-party.json'
       MERGED_FILE: '${{ github.workspace }}/merged'
-      NIGHTLY_RESULT: '${{ github.workspace }}/result.json'
       QUEUE_MARKED: '${{ contains(fromJSON(needs.report.outputs.queue), matrix.repo) }}'
       AUTOMERGE: '${{ needs.report.outputs.automerge }}'
       CLIENT_ID: '${{ secrets.client-id || vars.NIGHTLY_APP_CLIENT_ID }}'
@@ -289,6 +288,10 @@ jobs:
           echo "owner=${REPO%%/*}" >> "$GITHUB_OUTPUT"
           echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
           : > "$TOLD"
+          # What pubrules found, for lib.sh's name_causes. Here, since pubrules and pubfleet take
+          # no path outside the folder they run in (repo/) but a temporary one, and a job's env
+          # can't say where that is.
+          echo "NIGHTLY_RESULT=$RUNNER_TEMP/result.json" >> "$GITHUB_ENV"
       - if: env.CLIENT_ID != ''
         id: app
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0

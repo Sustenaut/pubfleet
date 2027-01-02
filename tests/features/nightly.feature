@@ -735,6 +735,19 @@ Feature: The nightly keeps every governed repository current, through a pull req
     Then the message says "failed: updates fail: u-failure"
     And the line says only its cause
 
+  Scenario: A check that fails where there is no set of versions keeps its own line too
+    Given pubrules nightly makes the commits "pins"
+    And CI fails
+    And its causes are "nightly/no-versions"
+    When the update script runs
+    Then the message says "failed: updates fail: u-failure"
+    And the line says more than its causes
+
+  Scenario: What pubrules found is kept where the real commands read it, from the repository's folder
+    When the update job's first step runs, and pubrules writes its result
+    Then pubfleet names "nightly/no-versions" from it in the repository's folder
+    And pubrules, with nothing to update there, writes that it found no such file
+
   Scenario: A failed test keeps its own line, beside its cause
     Given pubrules nightly makes the commits "pins"
     And CI fails
@@ -880,6 +893,19 @@ Feature: The nightly keeps every governed repository current, through a pull req
       • :warning: tar: what holds it is not known, in 2 repositories since 2026-12-22: a <https://github.com/o/a/pull/1|#1>, b <https://github.com/o/b/pull/2|#2>
       *For you*
       • e <https://github.com/o/e/pull/5|#5>: a repair on trial: merge it when you are ready
+      """
+
+  Scenario: A cause that is not text costs the message that cause alone
+    Given the jobs told:
+      | repo | state  | text            | pr |
+      | o/a  | failed | updates fail: u | 1  |
+    And the line of "o/a" has the cause 7, and one that is no cause at all
+    When the message is written
+    Then it reads:
+      """
+      *Nightly*: 0 merged, 0 for you, 1 failed, 0 with nothing new. <https://run|The run>
+      *Failed*
+      • a <https://github.com/o/a/pull/1|#1>: updates fail: u
       """
 
   Scenario: Why updates failed is one line for each cause, and what has no name keeps its own alone
