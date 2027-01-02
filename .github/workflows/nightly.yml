@@ -66,6 +66,9 @@
 # branch, and what conflicts in versions alone is settled, the newer one staying. One that
 # conflicts in more is left as it is, and named in the message.
 #
+# What a repository's own patch.yml (pubdeploy's k8s-patch.yml), which patches its images before
+# the night, left for a person is in the message too (.github/nightly/patches.sh).
+#
 # The issues job keeps an issue in the issues input's repository, the private state repository,
 # for each cause that held something and has no rule in the healing input. Its token, the
 # App's, may write issues there and nothing else; the App needs that permission.
@@ -458,6 +461,14 @@ jobs:
           repositories: '${{ steps.where.outputs.name }}'
           permission-contents: read
           permission-actions: read
+      # What the night's look at its images left for a person, where it has one. Before the wait for a
+      # deploy, which may outlive this token. Not in a security pass alone, which runs at any hour.
+      - if: "!cancelled() && steps.token.outputs.present == 'true' && env.PASSES != 'security'"
+        working-directory: repo
+        run: ../pubfleet/.github/nightly/patches.sh
+        timeout-minutes: 10
+        continue-on-error: true
+        env: { GH_TOKEN: '${{ steps.app-deploys.outputs.token || steps.token.outputs.token }}' }
       - if: "!cancelled() && steps.token.outputs.present == 'true'"
         working-directory: repo
         run: ../pubfleet/.github/nightly/deploys.sh

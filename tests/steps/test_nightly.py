@@ -1067,6 +1067,78 @@ def asks_nothing(ran):
     assert ran["code"] == 0 and ran["gh"] == "", ran
 
 
+# --- The night's look at the images (patches.sh) ---------------------------------------
+
+# GitHub with the newest patch.yml run in $PATCH_RUN and its report in $PATCH_REPORT.
+PATCH_GH = f"""#!{sys.executable}
+import io, json, os, subprocess, sys, zipfile
+args = sys.argv[1:]
+with open(os.environ["GH_LOG"], "a") as log:
+    print("gh", *args, file=log)
+if args[1].endswith("/actions/artifacts/3/zip"):
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as z:
+        z.writestr("patch-report.json", os.environ["PATCH_REPORT"])
+    sys.stdout.buffer.write(packed.getvalue())
+    sys.exit()
+if args[1].startswith("repos/o/r/actions/workflows/patch.yml/runs?branch=main"):
+    answer = {{"workflow_runs": json.loads(os.environ["PATCH_RUN"])}}
+else:
+    assert args[1].startswith("repos/o/r/actions/runs/9/artifacts"), args
+    answer = {{"artifacts": [{{"id": 3, "name": "patch-report-app", "size_in_bytes": 300}}, {{"id": 4, "name": "looked-app", "size_in_bytes": 1}}]}}
+sys.exit(subprocess.run(["jq", "-r", args[args.index("--jq") + 1]], input=json.dumps(answer), text=True).returncode)
+"""
+
+
+@given(parsers.parse('the repository has its images patched, and the last run {hours:d} hours ago was "{ended}"'))
+def has_patch(night, hours, ended):
+    path = night["clone"] / ".github" / "workflows" / "patch.yml"
+    path.parent.mkdir(parents=True)
+    path.write_text("name: patch\n")
+    git = ["git", "-C", str(night["clone"]), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    for command in (["add", "-A"], ["commit", "-q", "-m", "patch"], ["push", "-q", "origin", "main"]):
+        subprocess.run([*git, *command], check=True)
+    (night["tmp"] / "bin" / "gh").write_text(PATCH_GH)
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours * 3600))
+    running = ended == "running"
+    run = {"id": 9, "event": "workflow_dispatch", "status": "in_progress" if running else "completed",
+           "conclusion": None if running else ended, "created_at": at}
+    night["env"]["PATCH_RUN"] = json.dumps([] if ended == "never" else [{**run, "id": 8, "conclusion": "failure"}, run, {**run, "id": 10, "event": "push"}])
+
+
+@given(parsers.re(r'its report has "(?P<state>\w+)" of "(?P<unit>\w+)": "(?P<text>.*)"$'))
+def patch_report(night, state, unit, text):
+    line = {"unit": unit, "commit": "a" * 40, "state": state, "text": text, "url": "https://github.com/o/r/actions/runs/5"}
+    night["env"]["PATCH_REPORT"] = json.dumps({"format": "another/1" if state == "other" else "patch-report/1",
+                                               "lines": [] if state == "none" else [line]})
+
+
+@when("the night asks for it", target_fixture="ran")
+def asks_patches(night):
+    return _run(night, GITHUB / "nightly" / "patches.sh")
+
+
+@then(parsers.re(r'it tells "(?P<state>\w+)": "(?P<text>.+)"$'))
+def tells_line(ran, state, text):
+    assert ran["code"] == 0, ran["out"]
+    [line] = ran["told"]
+    assert line["state"] == state and line["text"].startswith(text), line
+
+
+@then("it tells nothing")
+def tells_nothing(ran):
+    assert ran["code"] == 0 and ran["told"] == [], ran
+
+
+@then("patches.sh runs after in-step.sh and before deploys.sh, and not in a security pass")
+def patches_between(workflow):
+    steps = _steps(workflow)
+    at = {name: n for n, s in enumerate(steps) for name in ("in-step.sh", "patches.sh", "deploys.sh") if name in s.get("run", "")}
+    assert at["in-step.sh"] < at["patches.sh"] < at["deploys.sh"], at
+    step = steps[at["patches.sh"]]
+    assert step["continue-on-error"] is True and "env.PASSES != 'security'" in step["if"] and "APP_KEY" not in step["env"]
+
+
 # --- The one message (message.sh) ------------------------------------------------------
 
 
