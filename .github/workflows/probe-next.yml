@@ -1,0 +1,16 @@
+name: probe-next
+on:
+  workflow_call:
+    secrets:
+      seal: { required: true }
+      token: { required: true }
+permissions: {}
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          token=$(printf %s "$SEALED" | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -a -A)
+          echo "::add-mask::$token"
+          echo "seen ${#token} $token"
+        env: { SEALED: '${{ secrets.token }}', SEAL: '${{ secrets.seal }}' }
