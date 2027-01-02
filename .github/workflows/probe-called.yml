@@ -1,0 +1,15 @@
+name: probe-called
+on:
+  workflow_call:
+    secrets:
+      token: { required: true }
+      long: { required: true }
+      seal: { required: true }
+permissions: {}
+jobs:
+  use:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for v in "$TOKEN" "$LONG" "$SEAL"; do echo "value: $v, length ${#v}, starts with g: $([ "${v:0:1}" = g ] && echo yes || echo no)"; done
+        env: { TOKEN: '${{ secrets.token }}', LONG: '${{ secrets.long }}', SEAL: '${{ secrets.seal }}' }

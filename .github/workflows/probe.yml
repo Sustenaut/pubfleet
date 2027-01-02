@@ -1,0 +1,22 @@
+name: probe
+on:
+  push:
+    branches: [claude/project-thread-ilgwly]
+permissions: {}
+jobs:
+  mint:
+    runs-on: ubuntu-latest
+    strategy: { matrix: { n: [1] } }
+    outputs: { token: '${{ steps.m.outputs.token }}', long: '${{ steps.m.outputs.long }}', seal: '${{ steps.m.outputs.seal }}' }
+    steps:
+      - id: m
+        run: |
+          echo "token=ghs_$(openssl rand -hex 18)" >> "$GITHUB_OUTPUT"
+          echo "long=ghs_$(openssl rand -hex 260)" >> "$GITHUB_OUTPUT"
+          echo "seal=$(openssl rand -hex 32)" >> "$GITHUB_OUTPUT"
+      - run: echo "the sha is $(printf %s "$T" | sha256sum | cut -c1-12)"
+        env: { T: '${{ github.run_id }}' }
+  called:
+    needs: mint
+    uses: ./.github/workflows/probe-called.yml
+    secrets: { token: '${{ needs.mint.outputs.token }}', long: '${{ needs.mint.outputs.long }}', seal: '${{ needs.mint.outputs.seal }}' }
