@@ -593,9 +593,19 @@ have this commit.
 once all are done the message job puts it in one message (`.github/nightly/message.sh`):
 the counts, then what failed, what one cause holds below an advisory floor (one line for
 every repository it holds, with a warning sign from its seventh day), what waits for a
-person, and what merged. With the notify
+person, what the [outside packages](#third-party-updates) bring, and what merged. With the notify
 secrets it is one Slack DM. Without them nothing is sent, and the caller finds the text in
 the workflow's output `message`, to send with what it has to say itself.
+
+For the outside packages, `.github/nightly/reports.sh` reads the report on each of the night's
+pull requests with a token of its own that can only read, and
+`pubfleet third-party --told` counts what it says. The message has how many versions are new,
+to look at and not read, each version once however many repositories take it, and names the
+first ten to look at. A name there points to the report and proves nothing: whoever published
+the package chose it, so one that doesn't look like a name is only counted. Nothing new is no
+line. A report that isn't there is a line with the reason: the night ended first, its run
+failed, GitHub started no machine for it (as in a private repository without minutes), or it
+could not be read.
 
 **The security pass.** Before that, when the `floors` input hands in the fleet's
 advisory floors (release-state's `floors.json`, checked with `pubfleet floors

@@ -10,6 +10,10 @@
 # its seventh day; a line that says no more than that (only_left) is left out above. What merged
 # is a list of links, and so are the open pull requests brought in step with main, and those that
 # conflict with it in more than versions (in-step.sh). A repository whose job left no file did not get that far, so it failed.
+# Before the merged ones: the outside packages the night's pull requests bring, from the
+# *.third-party.json beside those files (reports.sh), each version once however many
+# repositories take it, with those to look at named. A name there points to the report, and proves
+# nothing. Where there is no report to read, a line for each reason says so.
 #
 # Env: REPOS (the governed repositories, a JSON array of OWNER/NAME), RUN_URL, and
 # optionally CYCLES (the cycles job's result) and NOW (seconds since the epoch, for tests).
@@ -19,7 +23,34 @@ dir=$1
 lines=$(find "$dir" -type f -name '*.jsonl' -exec cat {} + | jq -cs 'sort_by(.repo)')  # find has no order of its own
 ran=$(find "$dir" -type f -name '*.jsonl' -exec basename {} .jsonl \; | jq -R . | jq -cs .)
 
-jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" \
+# Apart from the rest, and from a pipe: it may be long, and if it can't be read the message goes without.
+outside=$(find "$dir" -type f -name '*.third-party.json' -exec cat {} + | jq -cs '
+  def links: map("\(.repo | split("/")[1]) <https://github.com/\(.repo)/\(
+      if .run then "actions/runs/\(.run)" else "pull/\(.pr)" end)|#\(.pr)>") as $all
+    | ($all[:5] | join(", ")) + (if ($all | length) > 5 then " and \(($all | length) - 5) more" else "" end);
+  def more($n; $shown): if $n > $shown then "• and \($n - $shown) more, in the reports" else empty end;
+  sort_by(.repo, .pr)
+  | map(select(.why)) as $none
+  | map(select(.why | not)) as $read
+  | def without($why; title): $none | map(select(.why == $why)) | if . == [] then empty else "*\(title)*: \(links)" end;
+    .
+  | [$read[] | {repo, pr, run} as $at | .versions[] + {$at}] | group_by(.is)
+  | map({says: .[0].says, look: any(.look), unread: any(.unread), at: map(select(.look) | .at)}) as $versions
+  | def count(what): [$read[] | .unnamed[what]] | add // 0;
+    (($versions | length) + count("new")) as $new
+  | ($versions | map(select(.look))) as $named
+  | (($named | length) + count("look")) as $look
+  | (($versions | map(select(.unread)) | length) + count("unread")) as $unread
+  | [(if $new == 0 then empty else
+       "*Outside packages*: \($new) new \(if $new == 1 then "version" else "versions" end), \($look) to look at, \($unread) not read",
+       ($named[:10][] | "• `\(.says)`: \(.at | links)"), more($look; $named[:10] | length) end),
+     without("pending"; "Reports on outside packages not ready when the night ended"),
+     without("failed"; "Reports on outside packages that failed"),
+     without("unstarted"; "No report on outside packages, because GitHub started no machine for it"),
+     without("unreadable"; "Reports on outside packages that could not be read")]') \
+  || outside='["*Outside packages*: what the reports say could not be read."]'
+
+jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" --argjson outside "$outside" \
   --arg run "$RUN_URL" --arg cycles "${CYCLES:-}" --argjson now "${NOW:-$(date +%s)}" '
   def name: split("/")[1];
   def link: if .pr == "" then (.repo | name)
@@ -52,6 +83,7 @@ jq -rn --argjson repos "$REPOS" --argjson lines "$lines" --argjson ran "$ran" \
         if .since then " since \(.since[:10])" else "" end): \(.links)") end),
     (if $cycles == "failure" then "*Dependency cycles*: the check failed; its job says which." else empty end),
     ($person | map(select(own)) | listed("For you")),
+    $outside[],
     ($merged | map(select(.text | test("approve its release"))) | listed("Merged, with a release to approve")),
     ($merged | map(select(.text | test("approve its release") | not))
       | if length == 0 then empty else "*Merged*: \(map(link) | join(", "))" end),
