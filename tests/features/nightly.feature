@@ -487,6 +487,11 @@ Feature: The nightly keeps every governed repository current, through a pull req
       | has something else for a tree  | what was handed over can't be read                                   |
       | is nothing                     | no commits were handed over                                          |
 
+  Scenario: A workflow older than its scripts says which pin to move
+    Given the workflow hands nothing over, since it is older than the scripts
+    When the update script runs
+    Then it fails before it pushes, and the log says "move the caller's pin of pubfleet's nightly.yml to that release"
+
   Scenario: Whether it merges, and its label, come from main and not from what was handed over
     Given pubrules nightly makes the commits "pins"
     And what is handed over says in its own files that it merges by itself and has a label

@@ -182,6 +182,8 @@ jobs:
       automerge: ${{ steps.report.outputs.automerge }}
       tag: ${{ steps.wheel.outputs.tag }}
       app: ${{ steps.app.outputs.app }}
+      pubdeploy: ${{ steps.latest.outputs.pubdeploy }}
+      pubrel: ${{ steps.latest.outputs.pubrel }}
     steps:
       # A passes value it doesn't know, or a security pass with no floors to apply, stops
       # the run here, before any repository is touched.
@@ -212,6 +214,15 @@ jobs:
       # the one pubfleet was tested on, else its lock's, or the release the pubrules
       # input names.
       - run: pubfleet/.github/nightly/install.sh "${{ steps.wheel.outputs.tag }}"
+        env: { GH_TOKEN: '${{ github.token }}' }
+      # Asked once, so that every repository of the night gets the same.
+      - id: latest
+        run: |
+          latest() { gh release view --repo "$1" --json tagName --jq .tagName; }
+          pubdeploy=$(latest Sustenaut/pubdeploy)
+          # The newest pubrel crates.io has: a tag can come before its crate.
+          pubrel=$(pubfleet/.github/nightly/pubrel-version.sh "$(latest Sustenaut/pubrel)")
+          { echo "pubdeploy=$pubdeploy"; echo "pubrel=$pubrel"; } >> "$GITHUB_OUTPUT"
         env: { GH_TOKEN: '${{ github.token }}' }
       - id: report
         run: |
@@ -285,6 +296,8 @@ jobs:
       tag: '${{ needs.report.outputs.tag }}'
       pubfleet: '${{ inputs.pubfleet || github.repository }}'
       pubrules: '${{ inputs.pubrules }}'
+      pubdeploy: '${{ needs.report.outputs.pubdeploy }}'
+      pubrel: '${{ needs.report.outputs.pubrel }}'
       floors: '${{ inputs.floors }}'
       healing: '${{ inputs.healing }}'
       passes: "${{ inputs.passes || 'all' }}"

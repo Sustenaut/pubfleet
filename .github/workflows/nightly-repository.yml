@@ -28,6 +28,14 @@ on:
         type: string
         default: ''
         description: The nightly's input of that name
+      pubdeploy:
+        type: string
+        required: true
+        description: "The release of pubdeploy that moves the pins of its own"
+      pubrel:
+        type: string
+        required: true
+        description: "The version of pubrel the repositories move to"
       floors:
         type: string
         default: ''
@@ -89,6 +97,8 @@ jobs:
       tag: '${{ inputs.tag }}'
       pubfleet: '${{ inputs.pubfleet }}'
       pubrules: '${{ inputs.pubrules }}'
+      pubdeploy: '${{ inputs.pubdeploy }}'
+      pubrel: '${{ inputs.pubrel }}'
       floors: '${{ inputs.floors }}'
       healing: '${{ inputs.healing }}'
     secrets:
@@ -124,6 +134,8 @@ jobs:
       tag: '${{ inputs.tag }}'
       pubfleet: '${{ inputs.pubfleet }}'
       pubrules: '${{ inputs.pubrules }}'
+      pubdeploy: '${{ inputs.pubdeploy }}'
+      pubrel: '${{ inputs.pubrel }}'
       floors: '${{ inputs.floors }}'
       healing: '${{ inputs.healing }}'
     secrets:

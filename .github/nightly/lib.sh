@@ -101,7 +101,11 @@ take() {
   local data bundle heads
   git fetch -q origin main
   git checkout -q --detach origin/main  # merges_here and hand_on read main's files
-  [[ -s "${HANDOVER:-}" ]] || { echo "::error::$REPO: no commits were handed over"; return 1; }
+  if [[ -z "${HANDOVER:-}" ]]; then
+    echo "::error::$REPO: this workflow is older than the scripts it runs, which come from pubfleet's latest release: move the caller's pin of pubfleet's nightly.yml to that release"
+    return 1
+  fi
+  [[ -s "$HANDOVER" ]] || { echo "::error::$REPO: no commits were handed over"; return 1; }
   data=$(mktemp)
   bundle=$(mktemp)
   jq -e 'def clean: strings | gsub("[\\x00-\\x1f\\x7f]+"; " ");
@@ -138,7 +142,8 @@ take() {
   [[ -z "$pins" ]] || { on_main pins "$pins" && alone=$(git rev-parse refs/handed/pins); } || return 1
 }
 
-# Whether the handed-over branch $1 is main and then the commits named in $2, each on the one before.
+# Whether the handed-over branch $1 is main, or what main was a while ago, and then the commits named
+# in $2, each on the one before.
 on_main() {
   local words
   read -ra words <<<"$2"

@@ -193,12 +193,13 @@ def ask_pubrel(pubtest_ctx, monkeypatch, tag):
 
 
 @then("it chooses pubrel with pubrel-version.sh, and installs that version")
-def chooses():
+def chooses(workflow):
     steps = _make_steps()
-    latest = next(s for s in steps if s.get("id") == "latest")
+    latest = next(s for s in workflow["data"]["jobs"]["report"]["steps"] if s.get("id") == "latest")
     assert 'pubrel=$(pubfleet/.github/nightly/pubrel-version.sh "$(latest Sustenaut/pubrel)")' in latest["run"]
     install = next(s for s in steps if "cargo install --locked pubrel" in s.get("run", ""))
-    assert install["env"]["PUBREL"] == "${{ steps.latest.outputs.pubrel }}"
+    assert install["env"]["PUBREL"] == "${{ inputs.pubrel }}"
+    assert workflow["data"]["jobs"]["update"]["with"]["pubrel"] == "${{ needs.report.outputs.pubrel }}"
 
 
 @when("I read the nightly's update script", target_fixture="script")
@@ -373,7 +374,7 @@ def _make(night, script):
 
 
 def _run(night, script):
-    said = _make(night, script) if script in MAKES else ""
+    said = _make(night, script) if script in MAKES and "HANDOVER" in night["env"] else ""
     result = subprocess.run([str(script)], cwd=night["clone"], env=night["env"],  # noqa: PLW1510 - its code is the result
                             capture_output=True, text=True, timeout=60)
 
@@ -1149,6 +1150,11 @@ def refused(ran, text):
     assert ran["code"] != 0 and text in ran["out"], ran["out"]
     assert "gh pr create" not in ran["gh"] and "stopped before its pull request" in ran["summary"], ran
     assert _git(ran["night"]["tmp"] / "remote.git", "for-each-ref", "--format=%(refname)") == "refs/heads/main"
+
+
+@given("the workflow hands nothing over, since it is older than the scripts")
+def older_workflow(night):
+    del night["env"]["HANDOVER"]
 
 
 @given("GitHub's debug log is on")

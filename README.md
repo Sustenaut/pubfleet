@@ -553,13 +553,21 @@ each pass is two of them:
 The second job reads what it is given as data (`take` in `.github/nightly/lib.sh`). It takes only
 the commits that were named, on main as GitHub has it. It never checks one out, and decides the
 branch, the label and whether it merges from GitHub and main's own files. So updated code can
-change what a pull request holds, which its CI judges, and what is said of it, and nothing else. What
+change what a pull request holds and what is said of it. What
 is said includes that a repair is on trial, which is known only where the repair is made.
+
+One way from there is still open: a commit that changes `.github/workflows` is pushed like any
+other, and GitHub runs it in the repository with that repository's secrets ([#173](https://github.com/Sustenaut/pubfleet/issues/173)).
 
 The first job's token and the key its file is encrypted with are minted just before, in a job that
 holds the App's key (`.github/nightly/mint.sh`), and passed on as a called workflow's secrets. A
 public control plane's artifacts are public, hence the encryption. Nothing is minted while
-GitHub's debug log is on, so such a run fails.
+GitHub's step debug log is on (`ACTIONS_STEP_DEBUG`), so such a run fails. Don't switch on the
+runner's own log either (`ACTIONS_RUNNER_DEBUG`), which no script can see.
+
+The scripts come from pubfleet's latest release, and the workflow from the caller's pin. After a
+release that changes how the two fit, as the one that split the jobs, move that pin at once, before
+the next pass. An older workflow fails in every repository until then, and says so.
 
 **Merging.** A green pull request is handed on (`hand_on` in `.github/nightly/lib.sh`), so
 that a person's only step is to approve a release. Where the repository releases its one
