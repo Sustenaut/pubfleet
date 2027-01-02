@@ -196,10 +196,46 @@ def ask_pubrel(pubtest_ctx, monkeypatch, tag):
 def chooses(workflow):
     steps = _make_steps()
     latest = next(s for s in workflow["data"]["jobs"]["report"]["steps"] if s.get("id") == "latest")
-    assert 'pubrel=$(pubfleet/.github/nightly/pubrel-version.sh "$(latest Sustenaut/pubrel)")' in latest["run"]
+    assert 'pubrel=$(pubfleet/.github/nightly/pubrel-version.sh "$tag")' in latest["run"]
     install = next(s for s in steps if "cargo install --locked pubrel" in s.get("run", ""))
     assert install["env"]["PUBREL"] == "${{ inputs.pubrel }}"
     assert workflow["data"]["jobs"]["update"]["with"]["pubrel"] == "${{ needs.report.outputs.pubrel }}"
+
+
+@given(parsers.parse("GitHub fails the first {count:d} questions of the night"), target_fixture="asking")
+def github_fails_first(tmp_path, count):
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "gh").write_text(
+        f'#!/usr/bin/env bash\necho asked >> "{tmp_path}/asked"\n'
+        f'(( $(wc -l < "{tmp_path}/asked") > {count} )) || exit 1\necho "v1.2.3 of $4"\n')
+    (bin_ / "sleep").write_text("#!/bin/sh\n")
+    version = tmp_path / "pubfleet" / ".github" / "nightly" / "pubrel-version.sh"
+    version.parent.mkdir(parents=True)
+    version.write_text('#!/bin/sh\necho "${1#v}"\n')
+    for stand_in in (bin_ / "gh", bin_ / "sleep", version):
+        stand_in.chmod(0o755)
+    return tmp_path
+
+
+@when("the report job finds the night's releases", target_fixture="found")
+def finds_releases(asking):
+    report = yaml.safe_load((GITHUB / "workflows" / "nightly.yml").read_text())["jobs"]["report"]["steps"]
+    run = next(s["run"] for s in report if s.get("id") == "latest")
+    (asking / "output").touch()
+    done = subprocess.run(["bash", "-e", "-c", run], cwd=asking, capture_output=True, text=True, env={
+        **os.environ, "PATH": f"{asking / 'bin'}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(asking / "output")})
+    return done.returncode, (asking / "output").read_text()
+
+
+@then("every repository gets the releases GitHub then names")
+def releases_found(found):
+    assert found == (0, "pubdeploy=v1.2.3 of Sustenaut/pubdeploy\npubrel=1.2.3 of Sustenaut/pubrel\n"), found
+
+
+@then("the report job fails and names no release")
+def no_releases(found):
+    assert found[0] != 0 and found[1] == "", found
 
 
 @when("I read the nightly's update script", target_fixture="script")
@@ -1246,6 +1282,100 @@ def deploy_failed(ran, text):
 @then("it asks GitHub nothing")
 def asks_nothing(ran):
     assert ran["code"] == 0 and ran["gh"] == "", ran
+
+
+# --- The night's look at the images (patches.sh) ---------------------------------------
+
+# GitHub with the newest patch.yml run in $PATCH_RUN and its report in $PATCH_REPORT.
+PATCH_GH = f"""#!{sys.executable}
+import io, json, os, subprocess, sys, zipfile
+args = sys.argv[1:]
+with open(os.environ["GH_LOG"], "a") as log:
+    print("gh", *args, file=log)
+if args[1].endswith("/actions/artifacts/3/zip"):
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as z:
+        z.writestr("patch-report.json", os.environ["PATCH_REPORT"])
+    sys.stdout.buffer.write(packed.getvalue())
+    sys.exit()
+if args[1].startswith("repos/o/r/actions/workflows/patch.yml/runs?branch=main"):
+    answer = {{"workflow_runs": json.loads(os.environ["PATCH_RUN"])}}
+else:
+    assert args[1].startswith("repos/o/r/actions/runs/9/artifacts"), args
+    answer = {{"artifacts": [{{"id": 3, "name": "patch-report-app", "size_in_bytes": 300}}, {{"id": 4, "name": "looked-app", "size_in_bytes": 1}}]}}
+sys.exit(subprocess.run(["jq", "-r", args[args.index("--jq") + 1]], input=json.dumps(answer), text=True).returncode)
+"""
+
+
+@given(parsers.parse('the repository has its images patched, and the last run {hours:d} hours ago was "{ended}"'))
+def has_patch(night, hours, ended):
+    path = night["clone"] / ".github" / "workflows" / "patch.yml"
+    path.parent.mkdir(parents=True)
+    path.write_text("name: patch\n")
+    git = ["git", "-C", str(night["clone"]), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    for command in (["add", "-A"], ["commit", "-q", "-m", "patch"], ["push", "-q", "origin", "main"]):
+        subprocess.run([*git, *command], check=True)
+    (night["tmp"] / "bin" / "gh").write_text(PATCH_GH)
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours * 3600))
+    running = ended == "running"
+    run = {"id": 9, "event": "workflow_dispatch", "status": "in_progress" if running else "completed",
+           "conclusion": None if running else ended, "created_at": at}
+    night["env"]["PATCH_RUN"] = json.dumps([] if ended == "never" else [{**run, "id": 8, "conclusion": "failure"}, run, {**run, "id": 10, "event": "push"}])
+
+
+@given(parsers.re(r'its report has "(?P<state>\w+)" of "(?P<unit>\w+)": "(?P<text>.*)"$'))
+def patch_report(night, state, unit, text):
+    line = {"unit": unit, "commit": "a" * 40, "state": state, "text": text, "url": "https://github.com/o/r/actions/runs/5"}
+    night["env"]["PATCH_REPORT"] = json.dumps({"format": "another/1" if state == "other" else "patch-report/1",
+                                               "lines": [] if state == "none" else [line]})
+
+
+@when("the night asks for it", target_fixture="ran")
+def asks_patches(night):
+    return _run(night, GITHUB / "nightly" / "patches.sh")
+
+
+@then(parsers.re(r'it tells "(?P<state>\w+)": "(?P<text>.+)"$'))
+def tells_line(ran, state, text):
+    assert ran["code"] == 0, ran["out"]
+    [line] = ran["told"]
+    assert line["state"] == state and line["text"].startswith(text), line
+
+
+@then("it tells nothing")
+def tells_nothing(ran):
+    assert ran["code"] == 0 and ran["told"] == [], ran
+
+
+@given(parsers.re(r'the job told "(?P<state>\w+)" of its (?P<of>images|update)$'))
+def told_before(night, state, of):
+    told_of, text = ("images", "the image of app failed") if of == "images" else ("", "the update failed")
+    subprocess.run(["bash", "-c", f'. "{GITHUB / "nightly" / "lib.sh"}"; told_of={told_of}; tell {state} "{text}"'],
+                   env=night["env"], check=True, capture_output=True)
+
+
+@when(parsers.parse('the job\'s last step runs after a "{status}"'), target_fixture="ran")
+def last_step(night, status):
+    [step] = [s for s in _land_steps() if "its job stopped" in s.get("run", "")]
+    (night["tmp"] / "last.sh").write_text(f"#!/usr/bin/env bash\nset -e\n{step['run']}")
+    (night["tmp"] / "last.sh").chmod(0o755)
+    night["env"].update(STATUS=status, NIGHTLY_RESULT="", REPORTS=str(night["tmp"] / "none"))
+    return _run(night, night["tmp"] / "last.sh")
+
+
+@then(parsers.re(r'the message\'s lines are "(?P<first>[^"]+)"(?: and "(?P<second>[^"]+)")?$'))
+def told_lines(ran, first, second):
+    assert ran["code"] == 0 and [line["text"] for line in ran["told"]] == [text for text in (first, second) if text], ran
+
+
+@then("patches.sh runs after in-step.sh and before deploys.sh, and not in a security pass")
+def patches_between(workflow):
+    steps = _steps(workflow)
+    at = {name: n for n, s in enumerate(steps) for name in ("in-step.sh", "patches.sh", "deploys.sh") if name in s.get("run", "")}
+    assert at["in-step.sh"] < at["patches.sh"] < at["deploys.sh"], at
+    step = steps[at["patches.sh"]]
+    assert step["continue-on-error"] is True and "inputs.pass == 'updates'" in step["if"]
+    assert step["env"] == {"GH_TOKEN": "${{ steps.app-deploys.outputs.token }}"}
 
 
 # --- The one message (message.sh) ------------------------------------------------------

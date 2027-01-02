@@ -619,6 +619,13 @@ still holds where the pull request's own change (`git diff origin/main...HEAD`) 
 before and after; the commit names the files it settled, which are the ones to look at. Before you push to a branch of yours, fetch it: it may
 have this commit.
 
+**Patched images.** A repository with a `patch.yml` has its images scanned and patched by
+pubdeploy's `k8s-patch.yml`. Start that before the nightly, in `fleet-runs.json`: a merge then
+builds on the patched layers, and `.github/nightly/patches.sh` puts what the same night's run
+left for a person in the message. That is a patched image that failed, a version that is not
+tried again until a day it names, a fix that has waited over a week for the image it is built
+on, and a run that failed, hasn't ended or hasn't been for 36 hours.
+
 **One message.** Each repository's job writes down what it did (`tell` in `lib.sh`), and
 once all are done the message job puts it in one message (`.github/nightly/message.sh`):
 the counts, then what failed, what one cause holds below an advisory floor (one line for

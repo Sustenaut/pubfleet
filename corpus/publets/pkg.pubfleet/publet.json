@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.19.2 is released as v0.19.2 from commit ab44248357a919c432f0fb0a9c7e34abfe416389.",
+      "content": "pubfleet 0.19.4 is released as v0.19.4 from commit be7136791222dd07b5da89ba05fb0cd15f8e1962.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.19.2",
+            "0.19.4",
             "pubfleet --version",
-            "pubfleet 0.19.2",
-            "v0.19.2",
-            "ab44248357a919c432f0fb0a9c7e34abfe416389"
+            "pubfleet 0.19.4",
+            "v0.19.4",
+            "be7136791222dd07b5da89ba05fb0cd15f8e1962"
           ]
         ]
       },
-      "scope": "the published release v0.19.2 of pubfleet",
+      "scope": "the published release v0.19.4 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
+          "revision": "be7136791222dd07b5da89ba05fb0cd15f8e1962"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.19.2 was released on 2026-12-31 from commit ab44248357a919c432f0fb0a9c7e34abfe416389 with these changes.",
+      "content": "pubfleet 0.19.4 was released on 2027-01-02 from commit be7136791222dd07b5da89ba05fb0cd15f8e1962 with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,25 @@
         ],
         "rows": [
           [
-            "fixed",
-            "`raise-in-manifest` leaves a package alone when package.json asks for another major than the held copy's, and says so, before npm runs"
+            "added",
+            "The nightly's message says what a repository's patch.yml (pubdeploy's k8s-patch.yml) left for a person: a patched image that failed, a version not tried again for a week, a fix that has waited over a week, and a run that failed or never came (patches.sh)"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.2 of pubfleet",
+      "scope": "the published release v0.19.4 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
+          "revision": "be7136791222dd07b5da89ba05fb0cd15f8e1962"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.19.2 passed these security checks before release on 2026-12-31.",
+      "content": "pubfleet 0.19.4 passed these security checks before release on 2027-01-02.",
       "data": {
         "columns": [
           {
@@ -107,44 +107,44 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/52941518800"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/53264669926"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "13ba9e5cbb5a48c01c9f39bbfd4f4d103076ec9bb74ad5c410d1e6188ffa20f8"
+            "e619ea41cf526f20be2672cdddfc9b8502202c9904fc730c1c630442460f5e72"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "ab44248357a919c432f0fb0a9c7e34abfe416389"
+            "be7136791222dd07b5da89ba05fb0cd15f8e1962"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "ab44248357a919c432f0fb0a9c7e34abfe416389"
+            "be7136791222dd07b5da89ba05fb0cd15f8e1962"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.2 of pubfleet",
+      "scope": "the published release v0.19.4 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "ab44248357a919c432f0fb0a9c7e34abfe416389"
+          "revision": "be7136791222dd07b5da89ba05fb0cd15f8e1962"
         }
       ]
     }
   },
-  "created": "2026-12-31T00:00:00Z",
+  "created": "2027-01-02T00:00:00Z",
   "sections": [
     {
       "heading": "Identity",

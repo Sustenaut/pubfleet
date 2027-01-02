@@ -1,4 +1,0 @@
-{
-  "category": "fixed",
-  "change": "`pubfleet cycles` no longer counts the `pubdep==` line pubrules writes into tests/requirements-pubrules.txt as a dependency, which made a cycle of pubtest, pubdep and integrations"
-}

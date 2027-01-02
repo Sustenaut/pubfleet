@@ -200,17 +200,25 @@ jobs:
           repositories: '${{ steps.where.outputs.name }}'
           permission-contents: read
           permission-actions: read
+      # What the night's look at its images left for a person, where it has one. Before the wait for a
+      # deploy, which may outlive this token. Not in a security pass alone, which runs at any hour.
+      - if: "!cancelled() && inputs.last && inputs.pass == 'updates' && steps.app-deploys.outputs.token != ''"
+        working-directory: repo
+        run: ../pubfleet/.github/nightly/patches.sh
+        timeout-minutes: 10
+        continue-on-error: true
+        env: { GH_TOKEN: '${{ steps.app-deploys.outputs.token }}' }
       - if: "!cancelled() && inputs.last && steps.app-deploys.outputs.token != ''"
         working-directory: repo
         run: ../pubfleet/.github/nightly/deploys.sh
         env:
           GH_TOKEN: '${{ steps.app-deploys.outputs.token }}'
           APP_KEY: '${{ secrets.app-key }}'
-      # A job that failed before it said why still gets its line, and its file goes to the
-      # message job, or to the next pass.
+      # A job that failed before it said why still gets its line, whatever its images left, and its
+      # file goes to the message job, or to the next pass.
       - if: always()
         run: |
-          if [ "$STATUS" != success ] && ! grep -q '"state":"failed"' "$TOLD"; then
+          if [ "$STATUS" != success ] && ! jq -se 'any(.[]; .state == "failed" and .of != "images")' "$TOLD" > /dev/null; then
             left=$(pubfleet nightly-causes --repo "$REPO" --stopped --result "$NIGHTLY_RESULT") || left="[]"
             jq -cn --arg repo "$REPO" --argjson left "${left:-[]}" \
               '{$repo, state: "failed", text: "its job stopped; the log says why", pr: "", $left}' >> "$TOLD"

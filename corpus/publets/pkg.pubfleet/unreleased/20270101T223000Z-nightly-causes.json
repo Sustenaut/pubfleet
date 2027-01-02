@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "The nightly names why an update failed (`pubfleet nightly-causes`): no set of versions, a job GitHub never started, one that waits for a runner, tests, or unknown, each once in the message for every repository and in an issue in the state repository. A red pull request that did not change since last night is named again, and the pins are not tried alone where no job began. healing.json takes `nightly/` rules at `report`"
-}
