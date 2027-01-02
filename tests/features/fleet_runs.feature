@@ -146,6 +146,26 @@ Feature: pubfleet fleet-runs checks the fleet-wide runs a control plane starts o
       | passes, package | succeeds |
       | passes          | fails    |
 
+  Scenario Outline: An input the workflow requires, with no default, must have a value: <case>
+    Given the run "updates" in "fleet-runs.json" has <part> set to <value>
+    And the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" requires the input "package"<default>
+    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    Then it <ends>
+    And stderr <says> "fleet-nightly.yml requires the input package and gives it no default"
+
+    Examples:
+      | case                 | part   | value               | default               | ends     | says             |
+      | asked for            | asks   | {"package": "due"}  |                       | fails    | mentions         |
+      | neither asked nor given | inputs | {"passes": "all"} |                       | fails    | mentions         |
+      | it has a default     | asks   | {"package": "due"}  | , with the default "" | succeeds | does not mention |
+
+  Scenario: An input the workflow requires passes where each run gives it
+    Given the run "updates" in "fleet-runs.json" has inputs set to {"package": "x"}
+    And the run "security" in "fleet-runs.json" has inputs set to {"package": "x"}
+    And the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" requires the input "package"
+    When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
+    Then it succeeds
+
   Scenario: A workflow that can't be dispatched fails the check
     Given the workflow "Sustenaut/release-controlplane/.github/workflows/fleet-nightly.yml" in "workflows" runs only on a schedule
     When I run "pubfleet fleet-runs --check --workflows workflows fleet-runs.json"
