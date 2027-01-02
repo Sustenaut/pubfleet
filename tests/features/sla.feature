@@ -4,7 +4,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
   the block: it checks its shape, reads an older version through its transformers,
   and derives the senders' settings, the uptime checks, the GitHub variables and the
   budget against Cloud Monitoring's free tiers, and gives the whole to the two
-  repositories it names: monitoring (whose collector reads --derive; it gets no variable) and observability. The
+  repositories it names: monitoring (whose collector reads `sla derive`; it gets no variable) and observability. The
   sound block names shared-infra and watch (observability's stand-in), and has a tight tier
   (30 s deadline, 60 s heartbeat, 2 misses, back in 20 minutes), an idle one (8 h,
   1 h, 3 misses) and an on-demand one (no heartbeat); service one has a tight app, an
@@ -139,7 +139,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --apply"
+    When I run "pubfleet variables set --yes"
     Then it succeeds
     And it prints "o/watch: 1 of 1 variables differ from the state"
     And it does not print "o/infra"
@@ -289,7 +289,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"deploy\": {\"host\": \"one.example.eu\"}}\n"}}
       """
-    When I run "pubfleet sla --derive"
+    When I run "pubfleet sla derive"
     Then it succeeds
     And the JSON it prints has "uptime.0.address" equal to "https://one.example.eu/"
 
@@ -301,14 +301,14 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\"}\n"}}
       """
-    When I run "pubfleet sla --derive"
-    Then the exit code is 1
+    When I run "pubfleet sla derive"
+    Then the exit code is 65
     And stderr mentions "its pubrules.json's deploy block names no host: give it an address"
 
   Scenario: --derive prints the whole, offline when every uptime service has an address
     Given a sound SLA block
     And the state file holds it
-    When I run "pubfleet sla --derive --offline"
+    When I run "pubfleet sla derive --offline"
     Then it succeeds
     And the JSON it prints has "version" equal to "1"
     And the JSON it prints has "budget.within" equal to "true"
@@ -330,7 +330,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     And its tier 'tight' is '{"deadline_seconds": 30, "recovery_minutes": 4}'
     And its 7 services 'site' each have their address checked by 'tight'
     And the state file holds it
-    When I run "pubfleet sla --budget"
+    When I run "pubfleet sla budget"
     Then the exit code is 1
     And stderr mentions "its uptime checks would run 1,036,800 times a month, past the free 1,000,000"
 
@@ -338,21 +338,21 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
     Given a sound SLA block
     And its tier 'tight' is '{"deadline_seconds": 30, "heartbeat_seconds": 1, "recovery_minutes": 20}'
     And the state file holds it
-    When I run "pubfleet sla --budget --replicas one/app=8"
+    When I run "pubfleet sla budget --replicas one/app=8"
     Then the exit code is 1
     And stderr mentions "past the free 150 MiB"
 
   Scenario: A malformed --replicas is refused
     Given a sound SLA block
     And the state file holds it
-    When I run "pubfleet sla --budget --replicas one=2"
-    Then the exit code is 1
+    When I run "pubfleet sla budget --replicas one=2"
+    Then the exit code is 2
     And stderr mentions "--replicas takes SERVICE/SENDER=N, not one=2"
 
   Scenario: A state file with no SLA block has nothing to derive
     Given a state file with no SLA block
-    When I run "pubfleet sla --derive --offline"
-    Then the exit code is 1
+    When I run "pubfleet sla derive --offline"
+    Then the exit code is 65
     And stderr mentions "has no SLA block"
 
   # --- The state check ---------------------------------------------------------------
@@ -477,7 +477,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --apply"
+    When I run "pubfleet variables set --yes"
     Then it succeeds
     And the GitHub repository "o/one" is now:
       """
@@ -496,7 +496,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"SLA\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --apply o/shared-infra"
+    When I run "pubfleet variables set --yes o/shared-infra"
     Then it fails
     And stderr mentions "the state gives shared-infra no variables"
 
@@ -515,7 +515,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --apply"
+    When I run "pubfleet variables set --yes"
     Then it succeeds
     And it prints "o/one: the SLA block gives it CALL_LOG_DEADLINE_SECONDS, CALL_LOG_METRIC_SECONDS, which its pubrules.json doesn't declare yet, so they are left alone"
     And it prints "o/two: the SLA block gives it CALL_LOG_DEADLINE_SECONDS, which it doesn't declare yet, so they are left alone"
@@ -539,7 +539,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --check o/one"
+    When I run "pubfleet variables check o/one"
     Then it fails
     And it prints "CALL_LOG_DEADLINE_SECONDS:"
 
@@ -560,7 +560,7 @@ Feature: The SLA block of a state file: tiers once, each service's, and what pub
       """
       {"files": {"pubrules.json": "{\"kind\": \"service\", \"variables\": {\"names\": [\"OBSERVABILITY_SENDERS\"], \"deploy\": \"deploy.yml\"}}\n", ".github/workflows/deploy.yml": "on: workflow_dispatch\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n"}}
       """
-    When I run "pubfleet variables --apply o/one"
+    When I run "pubfleet variables set --yes o/one"
     Then the exit code is 1
     And it prints "o/one: its pubrules.json can't be read for its variables, so none is set"
     And it does not print "doesn't declare yet"

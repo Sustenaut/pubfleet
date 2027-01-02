@@ -1,7 +1,7 @@
 """The healing loop: a known failure repaired by a known repair, by a rule a file gives.
 
-    pubfleet healing --check FILE
-    pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--out FILE]
+    pubfleet healing check FILE
+    pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--output FILE]
 
 One loop for every use: heal_floors.py, and nightly_causes.py, which repairs nothing. A use looks and names what is wrong,
 each by a cause of its own. The loop finds the cause's rule, runs the repair the rule
@@ -32,15 +32,14 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .git import git
+from .notes import problem
 
-NAME = "pubfleet healing"
 VERSION = 1
 # What a repair or a look may raise: pubrules ends a command it can't finish with SystemExit.
 STOPS = (Exception, SystemExit)
@@ -177,7 +176,7 @@ def read(path: Path | None, uses: Mapping[str, Use]) -> tuple[dict[str, dict], l
 def check(path: Path, uses: Mapping[str, Use]) -> int:
     rules, problems = read(path, uses)
     for p in problems:
-        print(f"{NAME}: {p}", file=sys.stderr)
+        problem(p)
     if problems:
         return 1
     print(f"{len(rules)} {'rule' if len(rules) == 1 else 'rules'}, sound")

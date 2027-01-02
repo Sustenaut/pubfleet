@@ -29,6 +29,10 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from pubcli import UsageError
+
+from .files import read_json
+
 BLOCK = "automerge"
 TERRAFORM = "terraform"
 # The name on any line that isn't a comment: YAML lets `uses:` be written in many ways.
@@ -71,12 +75,15 @@ def answer(*, queue: bool, automerge: dict[str, Any], config: Any, releases: boo
 def run(queue: bool, automerge: str) -> int:
     """`answer` for the directory this runs in."""
     here = Path()
-    block = json.loads(automerge or "{}")
+    try:
+        block = json.loads(automerge or "{}")
+    except ValueError as e:
+        raise UsageError(f"--automerge is not JSON: {e}") from None
     if bad := problems({BLOCK: block}):
-        raise ValueError("; ".join(bad))
+        raise UsageError("; ".join(bad))
     own = here / "pubrules.json"
     found = answer(queue=queue, automerge=block, releases=(here / "release.json").is_file(),
-                   config=json.loads(own.read_text(encoding="utf-8")) if own.is_file() else None,
+                   config=read_json(own) if own.is_file() else None,
                    workflows=[p.read_text(encoding="utf-8") for p in sorted((here / WORKFLOWS).glob("*.y*ml"))])
     if found.answer == "yes":
         return 0

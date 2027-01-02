@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from pathlib import Path
 
+from pubcli import UsageError
 from pubrules.api import conform, pinned_pubrules, read_repos
 from pubrules.api import version as pubrules_version
+
 
 
 def row(repo: Path) -> dict:
@@ -68,19 +69,21 @@ def governed_rows(repos_file: Path, where: Path) -> list[dict]:
     return rows
 
 
-def freshness(dirs: list[Path], as_json: bool, repos_file: Path | None = None) -> int:
+def rows(dirs: list[str], repos_file: Path | None = None) -> list[dict]:
+    """A row for each checkout named, or for each repository the repos file governs."""
     if repos_file:
         if len(dirs) > 1:
-            sys.exit("pubfleet freshness: --repos takes one directory, where the checkouts are")
-        rows = governed_rows(repos_file, dirs[0] if dirs else Path("."))
-    elif dirs:
-        rows = [row(d.resolve()) for d in dirs]
-    else:
-        sys.exit("pubfleet freshness: name the checkouts, or pass --repos FILE")
-    text = json.dumps(rows, indent=2) + "\n" if as_json else table(rows)
+            raise UsageError("--repos takes one directory, where the checkouts are")
+        return governed_rows(repos_file, Path(dirs[0]) if dirs else Path("."))
+    if not dirs:
+        raise UsageError("name the checkouts, or pass --repos FILE")
+    return [row(Path(d).resolve()) for d in dirs]
+
+
+def show(found: list[dict]) -> None:
+    """The rows as a table, in the job's summary too."""
+    text = table(found)
     print(text, end="")
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary and not as_json:
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as out:
             out.write(text)
-    return 0

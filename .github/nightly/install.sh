@@ -7,7 +7,7 @@
 #
 # It installs TAG's tests/requirements.lock, by hash, then pubrules' latest
 # release, checked against the sha256 GitHub gives for its wheel, and keeps it
-# only when `pubfleet pubrules-api --check` says its api has the names and
+# only when `pubfleet pubrules-api` says its api has the names and
 # shapes pubfleet was tested on. Otherwise it goes back to the pubrules the
 # lock pins, with a warning. So a pubrules release reaches governed
 # repositories the next night, with no pubfleet release in between, unless it
@@ -46,7 +46,7 @@ else
     echo "::warning::pubrules $latest's wheel could not be read and checked against its sha256: staying on the pubrules pubfleet $tag is tested with."
   else
     "${pip[@]}" --no-deps "$dir/$wheel"
-    if ! pubfleet pubrules-api --check; then
+    if ! pubfleet pubrules-api; then
       echo "::warning::pubrules $latest changed what pubfleet imports from pubrules.api: staying on the pubrules pubfleet $tag is tested with, until a pubfleet release is."
       "${pip[@]}" --force-reinstall --no-deps --only-binary ':all:' --require-hashes -r "$here/tests/requirements.lock"
     fi

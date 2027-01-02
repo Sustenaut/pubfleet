@@ -1,9 +1,9 @@
-"""`pubfleet state --discover [FILE] [--body PATH]`: add the owner's repositories
+"""`pubfleet state discover [FILE] [--body PATH]`: add the owner's repositories
 a state file does not list yet.
 
 It lists the owner's repositories, leaving out archived ones and forks, and gives
 each one the file lacks an entry: on the board, protected when its own
-pubrules.json has a protect block (`state --check` refuses protect without one), and
+pubrules.json has a protect block (`state check` refuses protect without one), and
 not governed, so its nightly waits until someone turns it on. No project and no
 deploy. It rewrites the file as state files are kept (two-space JSON, repositories
 in name order), writes a pull request's description to --body when given (what it
@@ -17,12 +17,13 @@ add the one it made.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
+
+from pubcli import Unavailable
 
 
 from .github import GITHUB_FAILED, GitHub, said
-from .state import shape
+from .state import load
 
 PAGE = 100
 
@@ -69,7 +70,7 @@ def discover(state: dict, listed: list[dict], entry_for) -> tuple[dict, list[str
 def body(state: dict, added: list[str], gone: list[str], listed: list[dict]) -> str:
     """The description of the pull request that adds them."""
     visibility = {r["name"]: r.get("visibility", "unknown") for r in listed}
-    lines = ["Repositories `state.json` did not list yet, found by `pubfleet state --discover`. "
+    lines = ["Repositories `state.json` did not list yet, found by `pubfleet state discover`. "
              "Each is on the board and not governed; protect is on where its own "
              "`pubrules.json` has a protect block.", "",
              "| Repository | Visibility | protect |", "|---|---|---|"]
@@ -86,28 +87,21 @@ def body(state: dict, added: list[str], gone: list[str], listed: list[dict]) -> 
     return "\n".join(lines) + "\n"
 
 
-def run(path: Path, body_path: Path | None = None, api: GitHub | None = None) -> int:
-    """Add the missing repositories to the state file at `path`."""
+def run(path: Path, body_path: Path | None = None, api: GitHub | None = None, *, look: bool = False) -> int:
+    """Add the missing repositories to the state file at `path`, and print how many. With `look`,
+    write nothing, and end with 1 when there are any."""
     api = api or GitHub()
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        print(f"pubfleet: {path} can't be read ({e})", file=sys.stderr)
-        return 2
-    if problems := shape(state):
-        print(f"pubfleet: {path}: {'; '.join(problems)}", file=sys.stderr)
-        return 2
+    state = load(path)
     owner = state["owner"]
     try:
         listed = listing(owner, api)
     except GITHUB_FAILED as e:
-        print(f"pubfleet: GitHub would not list {owner}'s repositories ({said(e)})", file=sys.stderr)
-        return 2
+        raise Unavailable(f"GitHub would not list {owner}'s repositories ({said(e)})") from None
     new, added, gone = discover(state, listed, lambda name: entry(owner, name, api))
-    if added:
+    if added and not look:
         path.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    if body_path is not None and added:
+    if body_path is not None and added and not look:
         body_path.write_text(body(new, added, gone, listed), encoding="utf-8")
     print(len(added))
-    return 0
+    return 1 if look and added else 0
 

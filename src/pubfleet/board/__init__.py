@@ -20,6 +20,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+from pubcli import BadData
 from pubrules.api import version as pubrules_version
 
 from .. import __version__
@@ -93,7 +94,7 @@ def run(out: Path, rules_path: Path | None, replay: Path | None, record: Path | 
     try:
         rules = grading.load(rules_path)
     except (OSError, ValueError) as e:
-        raise SystemExit(f"pubfleet board: the rules: {e}") from e
+        raise BadData(f"the rules: {e}") from e
     if replay:
         transport: Transport = Replay(replay)
         built = transport.recorded_at

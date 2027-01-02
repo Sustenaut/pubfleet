@@ -38,7 +38,7 @@ Feature: pubfleet uses pubrules as a library, through pubrules.api only
   Scenario: The installed pubrules is the one pubfleet was tested on
     Given a scratch directory
     And the program under test is "pubfleet"
-    When I run "pubfleet pubrules-api --check"
+    When I run "pubfleet pubrules-api"
     Then it succeeds
     And it prints "api is the one pubfleet was tested on"
 

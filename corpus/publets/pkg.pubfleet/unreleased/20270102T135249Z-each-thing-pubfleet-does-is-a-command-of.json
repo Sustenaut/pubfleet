@@ -1,0 +1,4 @@
+{
+  "category": "changed",
+  "change": "Each thing pubfleet does is a command of its own, in place of an option: `state repos ROLE`, `state discover`, `variables set`, `runners set`, `sla derive`, `waves next`, `waves scope`, `floors propose`, `floors prune`, `floors advisories`, `heal floors`, `healing check`, `healing issues`, `fleet-runs set`, `third-party locks`, `third-party read`. The old options are gone. The caller of `nightly.yml` and `board.yml` moves its pin and its own pubfleet calls the same day"
+}

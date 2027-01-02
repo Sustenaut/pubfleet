@@ -1,5 +1,5 @@
-"""`pubfleet state --check`: is a state repository's state.json sound?
-`pubfleet state --repos-for ROLE`: the repos file for one of its roles.
+"""`pubfleet state check`: is a state repository's state.json sound?
+`pubfleet state repos ROLE`: the repos file for one of its roles.
 
     {"owner": "OWNER",
      "repos": {"NAME": {"project": "some-group", "profile": "service", "board": true, "protect": true, "govern": false,
@@ -38,12 +38,14 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 from pathlib import Path
 from typing import Any
 
+from pubcli import BadData
+
 
 from . import variables
+from .files import read_json
 from .github import GITHUB_FAILED, GitHub, said, status
 
 OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
@@ -205,13 +207,16 @@ def repos_file(state: dict, role: str) -> dict:
             **({"automerge": state["automerge"]} if "automerge" in state else {})}
 
 
-def repos_for(path: Path, role: str) -> int:
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        sys.exit(f"pubfleet state: {path}: {e}")
+def load(path: Path) -> dict:
+    """The state file, or a refusal saying what is wrong with it."""
+    state = read_json(path)
     if bad := shape(state):
-        sys.exit(f"pubfleet state: {path}: {'; '.join(bad)}")
+        raise BadData(f"{path}: {'; '.join(bad)}")
+    return state
+
+
+def repos_for(path: Path, role: str) -> int:
+    state = load(path)
     print(json.dumps(repos_file(state, role), separators=(",", ":")))
     return 0
 
@@ -227,10 +232,7 @@ def here(api: GitHub, path: Path) -> GitHub:
 
 
 def check(path: Path, api: GitHub | None = None) -> int:
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        sys.exit(f"pubfleet state: {path}: {e}")
+    state = read_json(path)
     bad = shape(state) or on_github(here(api or GitHub(), path), state["owner"], state["repos"])
     for line in bad:
         print(f"{path}: {line}")

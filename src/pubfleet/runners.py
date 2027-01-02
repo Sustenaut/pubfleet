@@ -1,4 +1,4 @@
-"""`pubfleet runners --check | --apply`: where an owner's private repositories run their CI.
+"""`pubfleet runners check` and `set`: where an owner's private repositories run their CI.
 
 A state file's `ci` block names the runners the private repositories' jobs on their
 ci.runs-on default take, the labels that may be named, and the owner's billing page:
@@ -14,13 +14,13 @@ to the owner's private repositories only, so a public one never sees it. A chang
 request to the state file; merging it moves every private repository's next jobs, with no
 sync anywhere.
 
-`--check` changes nothing: it prints how the variable differs, and fails when it does.
-`--apply` creates or updates it. Both then say, for this month or `--month YYYY-MM`, what the private repositories' Actions have
+`check` changes nothing: it prints how the variable differs, and fails when it does.
+`set` creates or updates it. Both then say, for this month or `--month YYYY-MM`, what the private repositories' Actions have
 cost this month, from GitHub's usage report, beside the billing page: public repositories'
 use is free and left out, and `included-compute-usd`, where the block gives it, is what the
 plan includes. A report that can't be read is said, and fails nothing. Reading the variable
 and the report takes a token with the organization permissions Variables (write, for
---apply) and Administration (read).
+`set`) and Administration (read).
 
 Later the block moves into pubforge with the rest of an owner's GitHub state.
 """
@@ -30,8 +30,9 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
-import sys
 from pathlib import Path
+
+from pubcli import UsageError
 
 from .github import GITHUB_FAILED, GitHub, said, status
 
@@ -156,23 +157,21 @@ def month(text: str | None) -> dt.date:
     try:
         return dt.datetime.strptime(text, "%Y-%m").date()
     except ValueError:
-        sys.exit(f"pubfleet runners: --month takes YYYY-MM, not {text!r}")
+        raise UsageError(f"--month takes YYYY-MM, not {text!r}") from None
 
 
-def run(path: Path, apply: bool, api: GitHub | None = None, today: dt.date | None = None) -> int:
-    from .state import shape  # noqa: PLC0415 - state reads this module's problems
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        sys.exit(f"pubfleet runners: {path}: {e}")
-    if bad := shape(state):
-        sys.exit(f"pubfleet runners: {path}: {'; '.join(bad)}")
+def run(path: Path, apply: bool, api: GitHub | None = None,
+        today: dt.date | None = None) -> tuple[bool, bool]:
+    """Print how the variable differs, set it with `apply`, and say whether it differs and whether
+    something failed."""
+    from .state import load  # noqa: PLC0415 - state reads this module's problems
+    state = load(path)
     if BLOCK not in state:
         print(f"{path}: no {BLOCK} block, so {VARIABLE} is left as it is")
-        return 0
+        return False, False
     api = api or GitHub()
     owner, block = state["owner"], state[BLOCK]
     lines, differs, failed = converge(api, owner, block, apply)
     lines += usage(api, owner, block, today or month(None))
     print("\n".join(lines))
-    return 1 if failed or (differs and not apply) else 0
+    return differs, failed

@@ -1,6 +1,6 @@
 """An issue for each cause without a healing rule, in the private state repository.
 
-    pubfleet healing --issues TOLD --repo OWNER/NAME --governed JSON [FILE]
+    pubfleet healing issues TOLD --repo OWNER/NAME --governed JSON [FILE]
 
 TOLD is what the nightly's jobs told of each repository (message.sh reads it too), FILE the
 healing rules (healing.py). For each cause something is held by:
@@ -28,13 +28,13 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from .github import GITHUB_FAILED, status
 from .healing import IN, Column, Use, read
+from .notes import note
 
 # What GitHub is asked with: method, path, body.
 Ask = Callable[..., Any]
@@ -158,19 +158,29 @@ def run(told: Path, rules_file: Path, repo: str, governed: set[str], uses: Mappi
     rules, problems = read(rules_file, uses)
     if problems:
         # A cause whose rule can't be read looks as if it had none.
-        print("::warning::healing: the rules have problems, so no issue was opened or closed", file=sys.stderr)
+        note("::warning::healing: the rules have problems, so no issue was opened or closed")
         return
     try:
         opened, updated, closed, odd = keep(told, rules, repo, governed, uses, ask, skipped)
     except GITHUB_FAILED as e:
-        print(f"::warning::healing: GitHub refused a call for the issues ({status(e) or 'no answer'})", file=sys.stderr)
+        note(f"::warning::healing: GitHub refused a call for the issues ({status(e) or 'no answer'})")
         return
     except PublicRepository:
-        print("::warning::healing: the issues input names a repository that isn't private, so no issue was written", file=sys.stderr)
+        note("::warning::healing: the issues input names a repository that isn't private, so no issue was written")
         return
     print(f"Issues for causes without a healing rule: {opened} opened, {updated} updated, {closed} closed")
     if odd:
-        print(f"::warning::healing: {odd} of the lines told were not understood", file=sys.stderr)
+        note(f"::warning::healing: {odd} of the lines told were not understood")
+
+
+def shown(ask: Ask) -> Ask:
+    """`ask`, but each change is said and not made."""
+    def only_read(method: str, path: str, body: Any = None) -> Any:
+        if method == "GET":
+            return ask(method, path, body)
+        note(f"would {method} {path}: {body.get('title') or body.get('state') or 'its text'}")
+        return {}
+    return only_read
 
 
 def keep(told: Path, rules: Mapping[str, dict], repo: str, governed: set[str], uses: Mapping[str, Use],

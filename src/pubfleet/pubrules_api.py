@@ -1,7 +1,7 @@
 """The pubrules.api pubfleet was tested on: the names it imports and their
 shapes, kept in pubrules-api.txt beside this module.
 
-    pubfleet pubrules-api --check
+    pubfleet pubrules-api
 
 compares them with the pubrules installed beside pubfleet and exits 1 on a
 name it lacks or a shape that differs. The nightly's install.sh runs it after
@@ -19,8 +19,9 @@ from __future__ import annotations
 import importlib
 import inspect
 import re
-import sys
 from importlib import resources
+
+from .notes import problem
 
 FIXTURE = "pubrules-api.txt"
 
@@ -80,10 +81,9 @@ def check() -> int:
     found = differences()
     version = getattr(importlib.import_module("pubrules.api"), "version", "?")
     if found:
-        print(f"pubfleet pubrules-api: pubrules {version}'s api is not the one pubfleet was tested on:",
-              file=sys.stderr)
+        problem(f"pubrules {version}'s api is not the one pubfleet was tested on:")
         for line in found:
-            print(f"  {line}", file=sys.stderr)
+            problem(f"  {line}")
         return 1
     print(f"pubrules {version}'s api is the one pubfleet was tested on.")
     return 0

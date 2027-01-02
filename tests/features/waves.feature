@@ -1,4 +1,4 @@
-Feature: pubfleet waves --next finds the next wave of the night's releases
+Feature: pubfleet waves next finds the next wave of the night's releases
   pubrules' release-wave workflow keeps each repository's `pubrel ready --json` report, with
   what `pubdep facts` says of its code, in a directory. A repository is due when its report is
   ready and plans its package. The order comes from the code each package uses
@@ -147,7 +147,7 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     When I find the next wave of "<package>" only
     Then it fails
     And the wave is empty
-    And stderr mentions "pubfleet waves: no wave: <why>"
+    And stderr mentions "pubfleet: no wave: <why>"
 
     Examples:
       | package | why                                                          |
@@ -203,7 +203,7 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
     Then it succeeds
     And the wave is base 0.2.0
 
-  Scenario: Without --out the wave is printed
+  Scenario: Without --output the wave is printed
     Given "example-org/base" is due to release 0.2.0
     When I find the next wave, printed
     Then it succeeds
@@ -384,8 +384,8 @@ Feature: pubfleet waves --next finds the next wave of the night's releases
       Then it is a usage error: "<why>"
 
       Examples:
-        | options                                | why                                                                   |
-        | --scope base --out x                   | --scope takes no --ready, --only, --wave or --out                     |
-        | --scope base --wave x                  | --scope takes no --ready, --only, --wave or --out                     |
-        | --next                                 | --next needs --ready DIR                                              |
-        | --next --ready ready --only a --wave x | --only and --wave don't go together: a wave's list says what is in it |
+        | options                              | why                                                                   |
+        | scope base --output x                | unrecognized arguments: --output x                                    |
+        | scope base --wave x                  | unrecognized arguments: --wave x                                      |
+        | next                                 | the following arguments are required: --ready                         |
+        | next --ready ready --only a --wave x | --only and --wave don't go together: a wave's list says what is in it |

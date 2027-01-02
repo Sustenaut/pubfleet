@@ -501,6 +501,18 @@ def keep(kept, capsys, passes="all"):
     return capsys.readouterr()
 
 
+@when("the issues are shown", target_fixture="said")
+def show(kept, capsys):
+    healing_issues.run(kept["told"], kept["rules"], "o/state", {"o/a", "o/b"}, heal_floors.USES | nightly_causes.USES,
+                       healing_issues.shown(kept["github"]))
+    return capsys.readouterr()
+
+
+@then(parsers.parse('it notes "{text}"'))
+def notes(said, text):
+    assert text in said.err, said
+
+
 @then(parsers.parse('it opens the issue "{title}" with the rows:'))
 def opens_issue(kept, title, datatable):
     [issue] = kept["github"].all

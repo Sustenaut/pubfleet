@@ -11,13 +11,13 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
 
   Scenario: A sound rules file passes
     Given the healing rule "floors/exact-override" to "raise-override" at "heal"
-    When I run "pubfleet healing --check healing.json"
+    When I run "pubfleet healing check healing.json"
     Then it succeeds
     And it prints "1 rule, sound"
 
   Scenario Outline: A rule the nightly can't use fails the check: <fault>
     Given a file "healing.json" holding "{"version": 1, "rules": {"<cause>": <rule>}}"
-    When I run "pubfleet healing --check healing.json"
+    When I run "pubfleet healing check healing.json"
     Then it fails
     And stderr mentions "<why>"
 
@@ -35,7 +35,7 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
 
   Scenario Outline: A rules file the nightly can't use at all fails the check: <text>
     Given a file "healing.json" holding "<text>"
-    When I run "pubfleet healing --check healing.json"
+    When I run "pubfleet healing check healing.json"
     Then it fails
     And stderr mentions "<why>"
 
@@ -282,13 +282,13 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
 
   Scenario: A rule at report needs no repair, and says that a person handles the cause
     Given a file "healing.json" holding "{"version": 1, "rules": {"floors/audit": {"mode": "report", "why": "an audit is a statement of trust"}}}"
-    When I run "pubfleet healing --check healing.json"
+    When I run "pubfleet healing check healing.json"
     Then it succeeds
     And it prints "1 rule, sound"
 
   Scenario Outline: Only a rule at report may leave its repair out: <rule>
     Given a file "healing.json" holding "{"version": 1, "rules": {"floors/audit": <rule>}}"
-    When I run "pubfleet healing --check healing.json"
+    When I run "pubfleet healing check healing.json"
     Then it fails
     And stderr mentions "is not a repair"
 
@@ -386,6 +386,12 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
     Then no issue is written
     And it warns "isn't private" and nothing of what GitHub said
 
+  Scenario: Shown and not kept, the issues are as they were
+    Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
+    When the issues are shown
+    Then no issue is written
+    And it notes "would POST repos/o/state/issues"
+
   Scenario: A refused call is warned of by its status alone
     Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
     And GitHub refuses
@@ -431,6 +437,6 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
 
   Scenario: Keeping issues needs to be told where
     Given a file "healing.json" holding "{"version": 1, "rules": {}}"
-    When I run "pubfleet healing --issues told healing.json"
+    When I run "pubfleet healing issues told healing.json"
     Then it fails
-    And stderr mentions "--issues needs --repo"
+    And stderr mentions "the following arguments are required: --repo"

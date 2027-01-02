@@ -1,6 +1,6 @@
 """Advisory floors, the healing loop's first use (healing.py).
 
-    pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--out FILE]
+    pubfleet heal floors FLOORS [--rules FILE] [--no-trial] [--output FILE]
 
 Run in a repository's clone. pubrules raises what an update alone can raise
 (`raise_floors`, which `pubrules floors apply` runs too) and says why it left the rest. For an npm copy
@@ -27,7 +27,7 @@ A repair can free what pubrules could not raise before it, so pubrules raises ag
 one, and what is still left is looked at once more.
 
 It prints what moved, a line each, then `left: ` lines, as `pubrules floors apply` does, and
-writes the same to --out as JSON, with causes, each floor and the day it was added, for the
+writes the same to --output as JSON, with causes, each floor and the day it was added, for the
 nightly's message and its issues (healing_issues.py).
 """
 
@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
@@ -55,6 +54,7 @@ from pubrules.api import (
 
 from .git import git
 from .healing import IN, STOPS, Column, Found, Outcome, Repair, Use, changed, heal, put_back, read, reason
+from .notes import note
 
 USE = "floors"
 FILE = "floors.json"
@@ -145,7 +145,7 @@ def recognized(root: Path, copy: LockedCopy) -> str:
     try:
         return what_holds(root, copy)
     except STOPS as e:
-        print(f"::warning::healing: what holds {copy.package} {copy.version} can't be told: {reason(e)}", file=sys.stderr)
+        note(f"::warning::healing: what holds {copy.package} {copy.version} can't be told: {reason(e)}")
         return "unknown"
 
 
@@ -163,7 +163,7 @@ def parents_of(root: Path, below: CopyBelow) -> dict[str, str]:
         return {} if any(named_elsewhere(root, p, has[lock, f"node_modules/{p}"], manifest_of(lock)) for p in parents) \
             else parents
     except STOPS as e:
-        print(f"::warning::healing: what brings {below.copy.package} can't be told: {reason(e)}", file=sys.stderr)
+        note(f"::warning::healing: what brings {below.copy.package} can't be told: {reason(e)}")
         return {}
 
 
@@ -307,7 +307,7 @@ def healed(root: Path, raised: RaisedFloors, rules: Mapping[str, dict], trial: b
     try:
         floor_use.look()
     except STOPS as e:  # no repair, then, and what pubrules raised still goes in
-        print(f"::warning::healing: nothing could be looked at: {reason(e)}", file=sys.stderr)
+        note(f"::warning::healing: nothing could be looked at: {reason(e)}")
         done = Outcome(left=[Found(f"{USE}/{x.cause if x.cause in SAID else 'unknown'}", x.copy.package, x.why)
                              for x in raised.left if x.copy])
     else:
@@ -323,7 +323,7 @@ def again(root: Path, floors: Path) -> RaisedFloors | None:
         return raise_floors(root, floors)
     except STOPS as e:
         put_back(root, before, changed(root))
-        print(f"::warning::healing: nothing more could be raised after a repair: {reason(e)}", file=sys.stderr)
+        note(f"::warning::healing: nothing more could be raised after a repair: {reason(e)}")
         return None
 
 
@@ -332,7 +332,7 @@ def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Pat
     """`uses` are those the rules file may have rules for, this one among them."""
     rules, problems = read(rules_file, uses)
     for p in problems:
-        print(f"::warning::healing: {p}", file=sys.stderr)
+        note(f"::warning::healing: {p}")
     raised = raise_floors(root, floors)
     moved = list(raised.moved)
     done = healed(root, raised, rules, trial)
@@ -356,7 +356,7 @@ def run(root: Path, floors: Path, rules_file: Path | None, trial: bool, out: Pat
     for f in done.left:
         print(f"left: {f.line}")
     for line in raised.waiting:
-        print(f"waits: {line}", file=sys.stderr)
+        note(f"waits: {line}")
     if out:
         out.write_text(json.dumps(done.record(CAUSES), indent=2) + "\n", encoding="utf-8")
     return 0

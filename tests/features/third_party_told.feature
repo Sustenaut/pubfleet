@@ -1,6 +1,6 @@
 Feature: The nightly says what the package reports found
   reports.sh finds the third-party run on each pull request the night told of, and
-  `pubfleet third-party --told` reads its report. The job that wrote the report had opened
+  `pubfleet third-party told` reads its report. The job that wrote the report had opened
   archives made by others, so the report is only counted, and a name is passed on only
   when it looks like one.
 
@@ -100,9 +100,9 @@ Feature: The nightly says what the package reports found
         | its artifacts    | its run |
 
     Scenario: The command says what it needs
-      When --told is run without the pull request
-      Then it stops with "third-party --told takes --repo, --pr and --run"
+      When told is run without the pull request
+      Then it stops with "the following arguments are required: --repo, --pr, --run"
 
     Scenario: The other commands still need a place to write
-      When --read is run without --out
-      Then it stops with "third-party --locks and --read take --out"
+      When read is run without --output
+      Then it stops with "the following arguments are required: -o/--output"

@@ -46,6 +46,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pubcli import BadData
+
 from .board.connectors.base import Fact, Ledger, Network, Recording, Replay, Transport, now
 from .board.connectors.github import GitHub
 from .board.connectors.repos import Repos
@@ -321,7 +323,7 @@ def build(repos_file: Path, transport: Transport) -> tuple[Graph, list[str]]:
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or None
     listed = Repos(ledger, transport).listed(repos_file)
     if listed.value is None:
-        raise SystemExit(f"pubfleet cycles: {listed.note}")
+        raise BadData(str(listed.note))
     gh = GitHub(ledger, transport, token)
     read_repos = [read(gh, entry["repo"]) for entry in listed.value]
     return graph(read_repos), [p for r in read_repos for p in r.problems]

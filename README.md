@@ -10,16 +10,13 @@ stays in [pubrules](https://github.com/Sustenaut/pubrules): `sync`, `protect`,
 `bump`, and `pubrules nightly`, which makes the nightly's commits in each
 checkout.
 
-    pubfleet board --out DIR --repos FILE [--rules FILE] [--replay FILE] [--record FILE]
-    pubfleet board-publish --url URL --tenant TENANT [--file FILE]
-    pubfleet state --check | --repos-for board|govern|deploy | --discover [--body PATH] [FILE]
-    pubfleet variables --check|--apply [--state FILE] [--repos FILE | REPO...]
-    pubfleet runners --check|--apply [--state FILE] [--month YYYY-MM]
-    pubfleet freshness [--json] (DIR... | --repos FILE [DIR])
-    pubfleet cycles --repos FILE [--replay FILE] [--record FILE]
-    pubfleet pubrules-api --check
-    pubfleet floors --check [--base FILE] | --propose ADVISORIES [--today DATE] | --expired [--write] --repos DIR... | --advisories OUT [--ready] --repos DIR... [FILE]
-    pubfleet third-party --locks BASE HEAD --out FILE | --read FILE --out DIR [--minutes M]
+    pubfleet state check [FILE]
+    pubfleet state repos board|govern|deploy [FILE]
+    pubfleet floors check [--base FILE] [FILE]
+    pubfleet healing check [FILE]
+    pubfleet fleet-runs check [--owner OWNER] [--workflows DIR] [FILE]
+    pubfleet fleet-runs set NAME [--at HH:MM,...] [--days DAY,...|every] [--late-after MINUTES] [FILE]
+    pubfleet --describe
     pubfleet --version
 
 ## Installing
@@ -82,7 +79,7 @@ public methods, a pattern's text and flags, a constant's value, as pubrules'
 own `tests/fixtures/api.txt` writes them), and `tests/features/pubrules.feature` holds it to the
 imports and to the locked pubrules.
 
-    pubfleet pubrules-api --check
+    pubfleet pubrules-api
 
 compares it with the pubrules installed beside pubfleet and fails on a name it
 lacks or a shape that differs. pubrules' suite fails on a change to its api, but
@@ -91,7 +88,7 @@ running pubfleet on a pubrules it was not tested on.
 
 ## The release board
 
-    pubfleet board --out DIR --repos FILE [--rules FILE]
+    pubfleet board --output DIR --repos FILE [--rules FILE]
 
 grades every repository the repos file (or the two lists) names, public and private, A to E for
 quality, security and delivery, and writes `DIR/board.json` and a static
@@ -196,12 +193,12 @@ write` and no secret, and the tenant must let that job write.
 
 ### State files
 
-    pubrules state --check [FILE]
-    pubrules state --repos-for board|govern|deploy [FILE]
-    pubrules state --discover [--body PATH] [FILE]
+    pubfleet state check [FILE]
+    pubfleet state repos board|govern|deploy [FILE]
+    pubfleet state discover [--body PATH] [FILE]
 
-`--check` checks a state repository's `state.json` (by default in the working directory),
-which a control plane keeps for one GitHub owner, and `--repos-for` prints the repos file
+`state check` checks a state repository's `state.json` (by default in the working directory),
+which a control plane keeps for one GitHub owner, and `state repos` prints the repos file
 for one of its roles:
 
 ```json
@@ -212,9 +209,9 @@ for one of its roles:
 } }
 ```
 
-`--discover` adds the owner's repositories the file does not list yet, archived ones
+`state discover` adds the owner's repositories the file does not list yet, archived ones
 and forks left out: each on the board, protected when its own `pubrules.json` has a protect
-block (which `--check` requires of protect), and not governed, with no project and no
+block (which `state check` requires of protect), and not governed, with no project and no
 deploy. It rewrites the file as state files are kept (two-space JSON, repositories in name
 order), prints how many it added, and with `--body` writes a pull request's description:
 each one added, its visibility and why protect is on or off, and the listed repositories
@@ -241,7 +238,8 @@ in those repositories, whatever `queue` says (`pubfleet merges`, The nightly).
 
 ### Variables from a state file
 
-    pubfleet variables --check|--apply [--state FILE] [--repos FILE | REPO...]
+    pubfleet variables check [--state FILE] [--repos FILE | REPO...]
+    pubfleet variables set [--yes | --dry-run] [--state FILE] [--repos FILE | REPO...]
 
 A repository's GitHub variables that aren't secret can live in the state file, so a
 change to one is a reviewed pull request with a history. The repository's own
@@ -261,17 +259,18 @@ The state file gives their values, under the repository:
 
 A string goes to GitHub as it is; anything else is JSON, kept structured in the state
 so that a diff shows the entry that changed, and sent compact, in the file's order. A
-JSON value matches what GitHub holds if that parses to the same thing. `state --check`
+JSON value matches what GitHub holds if that parses to the same thing. `state check`
 refuses a name the repository doesn't declare, and an empty value.
 
-`--check` changes nothing: it prints how each repository's variables differ, a diff of
+`check` changes nothing: it prints how each repository's variables differ, a diff of
 the changed entries for JSON, and fails when one does, which suits a pull request's
-plan and a nightly drift report. `--apply` sets those that differ, each value on
+plan and a nightly drift report. `set` sets those that differ, each value on
 `gh`'s standard input, and then runs the repository's `deploy` workflow on its default
-branch, once. Both act on every repository the state gives variables, those named, or
+branch, once. Without `--yes` it shows them and asks first, and where nobody can answer, as
+in CI, it stops. Both act on every repository the state gives variables, those named, or
 those a repos file lists, and neither touches a variable the state leaves out nor
 removes one. The token needs to read the repositories' contents and variables, and for
-`--apply` to write variables and run workflows (the Variables and Actions permissions,
+`set` to write variables and run workflows (the Variables and Actions permissions,
 for a GitHub App).
 
 A repository's block of version 2 (pubrules 0.49.1) may give a name a `defaults`
@@ -286,11 +285,12 @@ GitHub would hold it.
 
 A state file may hold an `access` block: who may do what in the team realm, which the
 convergence engine keeps Keycloak to. It is pubdeploy's block, checked by `pubdeploy
-access-check`; `pubfleet state --check` takes it and leaves it alone.
+access-check`; `pubfleet state check` takes it and leaves it alone.
 
 ### The ci block of a state file: where private repositories' CI runs
 
-    pubfleet runners --check|--apply [--state FILE] [--month YYYY-MM]
+    pubfleet runners check [--state FILE] [--month YYYY-MM]
+    pubfleet runners set [--yes | --dry-run] [--state FILE] [--month YYYY-MM]
 
 ```json
 "ci": {"version": 1, "private-runner": "my-runners", "runners": ["my-runners", "ubuntu-latest"],
@@ -303,12 +303,12 @@ label that repository's runs-on names (pubrules' README). `pubfleet runners` kee
 variable to `private-runner`, visible to private repositories only, so moving every private
 repository between the owner's runners and GitHub's is one pull request to the state file.
 `private-runner` must be one of `runners`, and `billing` the owner's billing page;
-`pubfleet state --check` refuses anything else. `--check` prints how the variable differs and
-fails; `--apply` creates or updates it. Both then print what the private repositories'
+`pubfleet state check` refuses anything else. `check` prints how the variable differs and
+fails; `set` creates or updates it, asking first as `variables set` does. Both then print what the private repositories'
 Actions cost in the month (GitHub's usage report, its Actions rows for the owner's private
 repositories: public ones are free), against `included-compute-usd` where given, and the
 billing page. A report that can't be read is said and fails nothing. The token needs the
-organization permissions Variables (write, for --apply) and Administration (read). The block
+organization permissions Variables (write, for `set`) and Administration (read). The block
 moves into pubforge with the rest of an owner's GitHub state.
 
 ### The SLA block of a state file
@@ -365,7 +365,7 @@ transformers, one a version, chained to the latest.
 
 Version 2 also names its `repositories` by role: `observability`, which is given
 `OBSERVABILITY_SENDERS` and `OBSERVABILITY_SERVICES`, and `monitoring`, the repository whose collector reads
-`pubfleet sla --derive` into its selection files and which is given no variable.
+`pubfleet sla derive` into its selection files and which is given no variable.
 Version 1's transformer names `shared-infra` and `observability`, where they were.
 Version 3 has `recovery_minutes` where version 2 had `uptime_minutes`, the time to notice
 alone; its transformer doubles it, so the checks stay as they were.
@@ -388,7 +388,7 @@ From it pubfleet derives:
   `seconds` within which it is found down) and its `senders`
   (each its `tier`, and the `seconds` after which its silence is found), so a page can say
   which service a signal is about. The monitoring repository is given no variable: its collector splits
-  `--derive`'s output into its selection files, which its Terraform reads. A tier's
+  `sla derive`'s output into its selection files, which its Terraform reads. A tier's
   `heartbeat_seconds` is its Cloud Monitoring metric's: the call log's file heartbeat, `CALL_LOG_HEARTBEAT_SECONDS`, a file in storage
   each time, is never derived, and stays a plain variable of the state while there is one.
   `pubfleet variables` gives them as it gives the state's own; the state may not set one
@@ -397,11 +397,11 @@ From it pubfleet derives:
   bytes (8 a point, each replica its own) against Cloud Monitoring's free 1 million runs
   and 150 MiB.
 
-`pubfleet state --check` refuses a block of the wrong shape, one naming a service the
+`pubfleet state check` refuses a block of the wrong shape, one naming a service the
 state doesn't list and no other project, one giving such a service senders, numbers Cloud Monitoring can't take, and one past a free tier.
-`pubfleet sla --derive` prints everything derived as JSON, for the monitoring repository's
+`pubfleet sla derive` prints everything derived as JSON, for the monitoring repository's
 collector (`--offline` reads no pubrules.json, so every uptime service needs an address),
-and `pubfleet sla --budget` the budget alone, failing past a free tier. `--replicas
+and `pubfleet sla budget` the budget alone, failing past a free tier. `--replicas
 SERVICE/SENDER=N` counts a sender run N at once (1 by default).
 
 ## Dependency cycles
@@ -431,7 +431,7 @@ file and line of each edge; a cycle, or a file that could not be read, exits 1.
 
 ## The next wave of releases
 
-`pubfleet waves --next --repos FILE --ready DIR [--only PACKAGE | --wave FILE] [--out FILE]` finds the next wave of the
+`pubfleet waves next --repos FILE --ready DIR [--only PACKAGE | --wave FILE] [--output FILE]` finds the next wave of the
 night's releases for pubrules' release-wave workflow. DIR holds one JSON file per
 repository, `{"repository", "sha", "package", "ready"}`, where `ready` is what `pubrel ready
 --json` printed on that commit and `package` is release.json's `name`.
@@ -464,7 +464,7 @@ With `--wave FILE` in place of `--only`, it finds the next tier of a wave a pers
   wait for another or that no report came for, each as `{"repository", "package", "why"}`. One of `out` also has the `outcome`
   the list gives it from then on. When `packages` is empty, the wave is over.
 
-`pubfleet waves --scope PACKAGE --repos FILE` prints which repository a wave of that package has to
+`pubfleet waves scope PACKAGE --repos FILE` prints which repository a wave of that package has to
 look at, as a JSON array: the one that releases it. No other can change whether it goes, so `pubrel
 ready` needs to run in no other. It exits 1 and prints none when no listed repository, or more than
 one, is known to release the package.
@@ -514,8 +514,8 @@ It is for a person to read and blocks nothing: don't make it a required check. T
 doesn't wait for it either, by the name of the calling workflow, so keep `third-party`.
 
 An archive may have been written to attack what reads it. So one job compares the locks
-with `pubfleet third-party --locks`, which opens nothing else, and a second fetches and
-reads with `--read`, holding no token, no secret and no checkout of the repository. Only
+with `pubfleet third-party locks`, which opens nothing else, and a second fetches and
+reads with `third-party read`, holding no token, no secret and no checkout of the repository. Only
 bytes with a hash the lock gives are opened, each pair in two processes of its own with a
 limit on their time and memory: one finds the source and reads no code, and one reads the
 code and asks nobody anything. Our own packages are left out.
@@ -607,7 +607,7 @@ the workflow's output `message`, to send with what it has to say itself.
 
 For the outside packages, `.github/nightly/reports.sh` reads the report on each of the night's
 pull requests with a token of its own that can only read, and
-`pubfleet third-party --told` counts what it says. The message has how many versions are new,
+`pubfleet third-party told` counts what it says. The message has how many versions are new,
 to look at and not read, each version once however many repositories take it, and names the
 first ten to look at. A name there points to the report and proves nothing: whoever published
 the package chose it, so one that doesn't look like a name is only counted. Nothing new is no
@@ -617,7 +617,7 @@ could not be read.
 
 **The security pass.** Before that, when the `floors` input hands in the fleet's
 advisory floors (release-state's `floors.json`, checked with `pubfleet floors
---check`), `.github/nightly/security.sh` runs `pubfleet heal floors` on a
+check`), `.github/nightly/security.sh` runs `pubfleet heal floors` on a
 `pubrules-security` branch made fresh from main each night, and keeps one pull
 request, "Security: advisory floors", that lists the locked copies raised and
 those left for a person (a requirement that excludes the floor, a crate cargo vet
@@ -658,7 +658,7 @@ bumps wait, so a trial should be short; the bumps' own pull request carries no s
 `heal` lets it merge where the nightly merges anyway. A new rule starts at `propose`,
 and has earned `heal` after three repairs that a person merged unchanged. The file can only take away: without
 it, or where a rule can't be used, the cause is reported with a warning and the ordinary floors go
-in. `pubfleet healing --check` refuses such a rule, and one whose `why` names a repository,
+in. `pubfleet healing check` refuses such a rule, and one whose `why` names a repository,
 since the nightly's logs are public. It should be a required check where the file lives,
 and only a person should merge a change to it.
 
@@ -670,7 +670,7 @@ whose job failed keeps the rows it had, and a repository that isn't private gets
 `report` may leave `repair` and `within` out: it records that a person handles the cause.
 `floors/too-new` gets no issue, since it goes by itself. The job's token, the App's, may write
 issues in that repository and nothing else, so the App needs the permission Issues, read and
-write; without it the job warns and opens none (`pubfleet healing --issues`,
+write; without it the job warns and opens none (`pubfleet healing issues`,
 `src/pubfleet/healing_issues.py`). A copy counts as held since the day its floor was added.
 
 **Why updates failed.** The loop's second use, `nightly` (`src/pubfleet/nightly_causes.py`),
@@ -695,16 +695,16 @@ one of pubrules' own. A rule can only be at `report`. `nightly/unknown` takes no
 would silence every later one: its issue asks for a name, a cause of its own here, and a
 person closes it. A run of one pass alone (`passes`) leaves the other's issues as they are.
 
-**Where floors come from.** `pubfleet floors --advisories OUT --repos DIR...
+**Where floors come from.** `pubfleet floors advisories --output OUT --checkout DIR...
 floors.json` asks OSV, through integrations' `osv.audit`, which advisories affect
 each version locked in the checked-out repositories, and writes to OUT those that
 may become floors: from a source in `floors.TRUSTED` (GitHub-reviewed GHSA, RustSec,
-PyPA; David, 2026-12-15), with a `fixed` event, and not withdrawn. `--propose OUT`
+PyPA; David, 2026-12-15), with a `fixed` event, and not withdrawn. `floors propose OUT`
 then adds them, and refuses a file holding any other source. The rest are printed
 as `alert:` and `withdrawn:` lines; an advisory a floor names that OSV withdrew
 since is a `withdrawn floor:` line, to take out by hand, and one OSV would not
 answer for is `unchecked:`. The lines carry ids, ecosystems, packages, versions and
-sources, never an advisory's text. `--advisories` and `--expired` fail, removing
+sources, never an advisory's text. `floors advisories` and `floors prune` fail, removing
 nothing, when a repository handed in has no locked copy ("check its checkout"):
 the caller hands in every governed repository expected to hold locks, decided
 from something other than the checkout, since one left out counts as past every
@@ -720,8 +720,8 @@ security pull request is open. Neither `all` nor `security` opens a security pul
 where only `floors.json` would change, so a new floor redeploys nothing it has no fix for. The `cycles` job runs with `all` and `updates`.
 
 **Which pubrules.** The nightly installs pubrules' latest release, its wheel
-checked against the sha256 GitHub gives for it, when `pubfleet pubrules-api
---check` says its `pubrules.api` has the names and shapes the latest pubfleet
+checked against the sha256 GitHub gives for it, when `pubfleet pubrules-api`
+says its `pubrules.api` has the names and shapes the latest pubfleet
 release was tested on (see "What pubfleet takes from pubrules"). Otherwise it
 goes back to the pubrules that release's `tests/requirements.lock` pins, by hash,
 with a warning (`.github/nightly/install.sh`). `pubrules nightly` then moves each
@@ -801,13 +801,13 @@ person who starts it may fill in, each with the place its values come from:
 `branches` names the branches the run pushes in the fleet's repositories, so the CI
 it causes there counts in its usage.
 
-`pubfleet fleet-runs --set NAME [--at HH:MM,...] [--days DAY,...|every]
+`pubfleet fleet-runs set NAME [--at HH:MM,...] [--days DAY,...|every]
 [--late-after MINUTES] [FILE]` changes when an existing run starts and nothing else,
-refuses what `--check` would, and writes the file back in one canonical form (sorted
+refuses what `fleet-runs check` would, and writes the file back in one canonical form (sorted
 keys, two-space indent): the writer for a person or a scheduler, so each change
 committed to git is a small diff. Adding or removing a run stays a person's edit.
 
-`pubfleet fleet-runs --check [--owner OWNER] [--workflows DIR] [FILE]` fails on a
+`pubfleet fleet-runs check [--owner OWNER] [--workflows DIR] [FILE]` fails on a
 file that breaks any of that; with `--owner`, on another owner's workflow; with
 `--workflows DIR` (each workflow fetched to `DIR/OWNER/REPO/PATH` by the caller:
 the command reads no network), on a workflow without `workflow_dispatch` or an

@@ -1,6 +1,6 @@
-"""`pubfleet third-party --told`: what one pull request's report says, for the nightly's message.
+"""`pubfleet third-party told`: what one pull request's report says, for the nightly's message.
 
-    pubfleet third-party --told REPORT.zip --repo OWNER/NAME --pr N --run ID
+    pubfleet third-party told REPORT.zip --repo OWNER/NAME --pr N --run ID
 
 REPORT.zip is the artifact third-party.yml leaves. The job that wrote it had opened archives
 that may have been written to attack it, and this command runs beside the nightly's token.
