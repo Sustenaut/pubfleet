@@ -417,10 +417,11 @@ Feature: a known failure is repaired by a known repair, by a rule a file gives
   Scenario: Lines that are not what tell writes are counted, and the rest is read
     Given "o/a" told "[1, 2]"
     And "o/a" told "{"
+    And "o/a" told "{"repo": ["o/a"], "state": "person", "left": [{"cause": "floors/unknown", "about": "tar", "floor": "8.2.1"}]}"
     And "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"
     When the issues are kept
     Then it prints only "1 opened, 0 updated, 0 closed"
-    And it warns that 2 lines were not understood
+    And it warns that 3 lines were not understood
 
   Scenario: Rules that can't be read open and close nothing
     Given "o/a" told that "tar" is held below "8.2.1" by "floors/unknown" since "2026-12-30"

@@ -702,7 +702,8 @@ failed job, on the pull request and on main after a merge, and at what
 
 The message says each once, with every repository it happened in, and a red pull request
 that is the same as last night's is named again. Where the cause says all there is, the
-repository's own line is left out; `unknown` keeps that line alone. The issues work as for
+repository's own line is left out, but not when a check failed beside `no-versions`, which may
+have its own reason; `unknown` keeps that line alone. A job cancelled because another failed is not named. The issues work as for
 floors, with the repository, the pull request, where it failed and the job's name when it is
 one of pubrules' own. A rule can only be at `report`. `nightly/unknown` takes no rule, which
 would silence every later one: its issue asks for a name, a cause of its own here, and a

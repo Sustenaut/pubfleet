@@ -80,7 +80,7 @@ def cause_of(job: dict, now: dt.datetime) -> str:
         return ""
     if job.get("conclusion") == "failure" and not job.get("runner_id") and not job.get("steps"):
         return "no-job"
-    return "tests" if called(job["name"]) in TESTS else "unknown"
+    return "tests" if called(job["name"]) in TESTS and job.get("conclusion") != "cancelled" else "unknown"
 
 
 def pages(ask: Ask, path: str, key: str) -> list[dict]:
@@ -104,11 +104,12 @@ def failed_jobs(ask: Ask, repo: str, commit: str, now: dt.datetime) -> list[tupl
     for run in runs:
         if run["name"] in beside or (run["status"] == "completed" and run["conclusion"] in FINE):
             continue
-        found = [(cause, called(job["name"])) for job in pages(ask, f"repos/{repo}/actions/runs/{run['id']}/jobs", "jobs")
+        found = [(cause, called(job["name"]), job.get("conclusion") == "cancelled") for job in pages(ask, f"repos/{repo}/actions/runs/{run['id']}/jobs", "jobs")
                  if (cause := cause_of(job, now))]
         # A job that fails cancels others, and the one that sums up fails with it.
         blamed = [f for f in found if f[1] != SUMMARY]
-        out += blamed or ([("unknown", OTHER)] if run["status"] == "completed" else [])
+        blamed = [f for f in blamed if not f[2]] or blamed
+        out += [f[:2] for f in blamed] or ([("unknown", OTHER)] if run["status"] == "completed" else [])
     return out
 
 

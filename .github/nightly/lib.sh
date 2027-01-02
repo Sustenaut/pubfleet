@@ -42,11 +42,15 @@ only_causes() {
   jq -e 'length > 0 and all(.[]; .cause | IN($ARGS.positional[]))' --args "$@" <<<"${left_causes:-[]}" > /dev/null
 }
 
-# For a failed update: the message's line for the cause says all there is to say, unless a
-# person must look at the run itself.
+# For a failed update, $1 the links of the runs that failed: the message's line for the cause
+# says all there is to say, unless a person must look at a run itself. A check that failed beside
+# no-versions is put down to it, and may have failed for another reason.
 said_by_cause() {
   only_left=false
-  ! only_causes nightly/no-versions nightly/no-job nightly/no-runner || only_left=true
+  if only_causes nightly/no-job nightly/no-runner \
+      || { [[ -z "$1" ]] && only_causes nightly/no-versions nightly/no-job nightly/no-runner; }; then
+    only_left=true
+  fi
 }
 
 # The App's tokens last an hour, and a pass may wait on CI and the merge queue for longer.

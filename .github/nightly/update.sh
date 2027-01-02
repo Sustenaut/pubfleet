@@ -71,7 +71,7 @@ if [[ -n "$pr" ]] && grep -qF "tree=$tree" <<<"$(gh pr view "$pr" --repo "$REPO"
   red=$(red_runs "$open_head")
   name_causes "$open_head" pr "$pr"
   if [[ "$left_causes" != "[]" ]]; then
-    said_by_cause
+    said_by_cause "$red"
     if [[ -n "$red" ]]; then tell failed "updates still fail: $red" "$pr"
     else tell person "updates are open, and can't all be made or tested" "$pr"; fi
   fi
@@ -100,7 +100,7 @@ if wait_ci "$head"; then
 fi
 with_updates=$failed
 name_causes "$head" pr "$pr"
-said_by_cause
+said_by_cause "$with_updates"
 
 # Re-test the pins alone: if they pass, the dependency updates caused the
 # failure and stay out. Where no job began, none would for the pins either.

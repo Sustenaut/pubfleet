@@ -87,7 +87,6 @@ jobs:
       TOLD: '${{ github.workspace }}/told.jsonl'
       REPORTS: '${{ github.workspace }}/third-party.json'
       MERGED_FILE: '${{ github.workspace }}/merged'
-      NIGHTLY_RESULT: '${{ github.workspace }}/result.json'
       QUEUE_MARKED: '${{ inputs.queue }}'
       AUTOMERGE: '${{ inputs.automerge }}'
       CLIENT_ID: '${{ secrets.client-id }}'
@@ -98,6 +97,10 @@ jobs:
           echo "owner=${REPO%%/*}" >> "$GITHUB_OUTPUT"
           echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
           : > "$TOLD"
+          # What pubrules found, as it was handed over, for lib.sh's name_causes. Here, since pubfleet
+          # takes no path outside the folder it runs in (repo/) but a temporary one, and a job's env
+          # can't say where that is.
+          echo "NIGHTLY_RESULT=$RUNNER_TEMP/result.json" >> "$GITHUB_ENV"
       # What the pass before told and merged, so that the night ends with one file for this repository.
       - if: inputs.pass == 'updates'
         continue-on-error: true
