@@ -1,4 +1,0 @@
-{
-  "category": "added",
-  "change": "`pubfleet --describe` lists every command as JSON, with who it is for: a person, an LLM or a machine"
-}
