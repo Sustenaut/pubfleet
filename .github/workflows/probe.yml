@@ -1,0 +1,19 @@
+name: probe
+on:
+  push:
+    branches: [claude/project-thread-ilgwly]
+permissions: {}
+jobs:
+  mint:
+    runs-on: ubuntu-latest
+    strategy: { matrix: { n: [1] } }
+    outputs: { token: '${{ steps.m.outputs.token }}' }
+    steps:
+      - id: m
+        run: echo "token=dummy_$(openssl rand -hex 20)" >> "$GITHUB_OUTPUT"
+      - run: echo "the sha is $(printf %s "$T" | sha256sum | cut -c1-12)"
+        env: { T: '${{ github.run_id }}' }
+  called:
+    needs: mint
+    uses: ./.github/workflows/probe-called.yml
+    secrets: { token: '${{ needs.mint.outputs.token }}' }
