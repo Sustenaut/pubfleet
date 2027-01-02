@@ -2,7 +2,7 @@
   "claims": {
     "identity": {
       "class": "archival",
-      "content": "pubfleet 0.19.4 is released as v0.19.4 from commit be7136791222dd07b5da89ba05fb0cd15f8e1962.",
+      "content": "pubfleet 0.20.0 is released as v0.20.0 from commit b963391417488316e2bf582c1351b736803cfd3b.",
       "data": {
         "columns": [
           {
@@ -27,25 +27,25 @@
         "rows": [
           [
             "pubfleet",
-            "0.19.4",
+            "0.20.0",
             "pubfleet --version",
-            "pubfleet 0.19.4",
-            "v0.19.4",
-            "be7136791222dd07b5da89ba05fb0cd15f8e1962"
+            "pubfleet 0.20.0",
+            "v0.20.0",
+            "b963391417488316e2bf582c1351b736803cfd3b"
           ]
         ]
       },
-      "scope": "the published release v0.19.4 of pubfleet",
+      "scope": "the published release v0.20.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "be7136791222dd07b5da89ba05fb0cd15f8e1962"
+          "revision": "b963391417488316e2bf582c1351b736803cfd3b"
         }
       ]
     },
     "release": {
       "class": "archival",
-      "content": "pubfleet 0.19.4 was released on 2027-01-02 from commit be7136791222dd07b5da89ba05fb0cd15f8e1962 with these changes.",
+      "content": "pubfleet 0.20.0 was released on 2027-01-02 from commit b963391417488316e2bf582c1351b736803cfd3b with these changes.",
       "data": {
         "columns": [
           {
@@ -57,25 +57,45 @@
         ],
         "rows": [
           [
+            "changed",
+            "Each thing pubfleet does is a command of its own, in place of an option: `state repos ROLE`, `state discover`, `variables set`, `runners set`, `sla derive`, `waves next`, `waves scope`, `floors propose`, `floors prune`, `floors advisories`, `heal floors`, `healing check`, `healing issues`, `fleet-runs set`, `third-party locks`, `third-party read`. The old options are gone. The caller of `nightly.yml` and `board.yml` moves its pin and its own pubfleet calls the same day"
+          ],
+          [
+            "changed",
+            "A file is written to `--output`, which was `--out`, and `floors prune` and `floors advisories` take `--checkout DIR` once for each repository"
+          ],
+          [
+            "changed",
+            "`variables set`, `runners set`, `healing issues` and `board-publish` show what they would change and ask first. In CI they need `--yes`, and without it they change nothing and exit 77"
+          ],
+          [
+            "changed",
+            "A wrong option exits 2, a file that is missing 66, one that is wrong 65 and a service that does not answer 69. Exit 1 of `variables check` and `runners check` means a difference only"
+          ],
+          [
+            "changed",
+            "`freshness --json` prints an object with `repositories`, where it printed a list"
+          ],
+          [
             "added",
-            "The nightly's message says what a repository's patch.yml (pubdeploy's k8s-patch.yml) left for a person: a patched image that failed, a version not tried again for a week, a fix that has waited over a week, and a run that failed or never came (patches.sh)"
+            "`pubfleet --describe` lists every command as JSON, with who it is for: a person, an LLM or a machine"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.4 of pubfleet",
+      "scope": "the published release v0.20.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "be7136791222dd07b5da89ba05fb0cd15f8e1962"
+          "revision": "b963391417488316e2bf582c1351b736803cfd3b"
         }
       ]
     },
     "security": {
       "class": "archival",
-      "content": "pubfleet 0.19.4 passed these security checks before release on 2027-01-02.",
+      "content": "pubfleet 0.20.0 passed these security checks before release on 2027-01-02.",
       "data": {
         "columns": [
           {
@@ -107,39 +127,39 @@
             "approval",
             "",
             "",
-            "https://github.com/Sustenaut/release-controlplane/actions/runs/53264669926"
+            "https://github.com/Sustenaut/release-controlplane/actions/runs/53321710934"
           ],
           [
             "approval",
             "approved_plan",
             "",
             "",
-            "e619ea41cf526f20be2672cdddfc9b8502202c9904fc730c1c630442460f5e72"
+            "3a336b9acaba7ff9867175eb40eeb593d7c5a2a56c3755830ee0fb54c9c8bb55"
           ],
           [
             "approval",
             "approved_sha",
             "",
             "",
-            "be7136791222dd07b5da89ba05fb0cd15f8e1962"
+            "b963391417488316e2bf582c1351b736803cfd3b"
           ],
           [
             "approval",
             "cut_sha",
             "",
             "",
-            "be7136791222dd07b5da89ba05fb0cd15f8e1962"
+            "b963391417488316e2bf582c1351b736803cfd3b"
           ]
         ]
       },
       "depends": [
         "#identity"
       ],
-      "scope": "the published release v0.19.4 of pubfleet",
+      "scope": "the published release v0.20.0 of pubfleet",
       "sources": [
         {
           "ref": "pubfleet",
-          "revision": "be7136791222dd07b5da89ba05fb0cd15f8e1962"
+          "revision": "b963391417488316e2bf582c1351b736803cfd3b"
         }
       ]
     }
